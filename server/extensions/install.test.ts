@@ -4,7 +4,16 @@
 // and link / list / remove on the machine running the tests (CI runs Linux; run on
 // Windows, the second block takes the Windows path end to end).
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tempDir } from "../../test/events.js";
@@ -12,6 +21,8 @@ import { addSkin, linkSkin, listSkins, removeSkin } from "../skins/install.js";
 import { extractCommand, linkFolder, npmCommand } from "./install.js";
 
 const NO_BUNDLED = { bundledDir: "/nonexistent/spgui-bundled" };
+/** chmod 000 makes a file unreadable here: not on Windows, and not for root. */
+const CHMOD_DENIES = process.platform !== "win32" && process.getuid?.() !== 0;
 
 function makeSkin(dir: string, id: string, name = "Mint"): string {
   mkdirSync(dir, { recursive: true });
@@ -236,6 +247,50 @@ describe("add and link on this machine", () => {
     expect(removeSkin(skins, "mint").message).toBe("removed mint (the link; the folder it pointed to is untouched)");
     expect(existsSync(dest)).toBe(false);
     expect(existsSync(path.join(src, "skin.json"))).toBe(true);
+  });
+
+  it.skipIf(!CHMOD_DENIES)("keeps the installed copy when the new one cannot be copied", async () => {
+    const v1 = makeSkin(path.join(tmp.dir, "keep-v1", "keep"), "keep", "Keep 1");
+    touch(path.join(v1, "assets", "a.css"));
+    expect((await addSkin(skins, v1)).replaced).toBe(false);
+    const v2 = makeSkin(path.join(tmp.dir, "keep-v2", "keep"), "keep", "Keep 2");
+    const locked = path.join(v2, "assets", "locked.css");
+    touch(locked);
+    chmodSync(locked, 0o000);
+    try {
+      await expect(addSkin(skins, v2)).rejects.toThrow(/^cannot copy .*: EACCES.*; keep is unchanged$/);
+      // Not an empty or half-copied folder: the old copy, whole, and nothing left beside it.
+      expect(listSkins(skins, NO_BUNDLED).find((s) => s.id === "keep")).toMatchObject({
+        name: "Keep 1",
+        version: "0.1.0",
+      });
+      expect(existsSync(path.join(skins, "keep", "assets", "a.css"))).toBe(true);
+      expect(readdirSync(skins).filter((n) => n.startsWith(".add-"))).toEqual([]);
+      // A first add that fails leaves nothing.
+      const fresh = makeSkin(path.join(tmp.dir, "fresh", "fresh"), "fresh");
+      touch(path.join(fresh, "f.css"));
+      chmodSync(path.join(fresh, "f.css"), 0o000);
+      await expect(addSkin(skins, fresh)).rejects.toThrow(/^cannot copy .*; nothing was installed$/);
+      expect(existsSync(path.join(skins, "fresh"))).toBe(false);
+    } finally {
+      chmodSync(locked, 0o644);
+      const f = path.join(tmp.dir, "fresh", "fresh", "f.css");
+      if (existsSync(f)) chmodSync(f, 0o644);
+    }
+    // Once the file can be read, the add goes through and leaves no staging folder.
+    expect((await addSkin(skins, v2)).replaced).toBe(true);
+    expect(listSkins(skins, NO_BUNDLED).find((s) => s.id === "keep")).toMatchObject({ name: "Keep 2" });
+    expect(existsSync(path.join(skins, "keep", "assets", "a.css"))).toBe(false);
+    expect(readdirSync(skins).filter((n) => n.startsWith(".add-"))).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("gives the installed folder the source folder's mode", async () => {
+    const src = makeSkin(path.join(tmp.dir, "mode", "modal"), "modal");
+    chmodSync(src, 0o755);
+    await addSkin(skins, src);
+    expect(statSync(path.join(skins, "modal")).mode & 0o777).toBe(0o755);
+    await addSkin(skins, src);
+    expect(statSync(path.join(skins, "modal")).mode & 0o777).toBe(0o755);
   });
 
   it("replaces a link with an installed copy, leaving the linked folder alone", async () => {
