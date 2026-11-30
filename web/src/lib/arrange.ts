@@ -12,6 +12,7 @@
 import {
   ARRANGEMENT_FOLDER_NAME_MAX,
   ARRANGEMENT_FOLDERS_MAX,
+  ARRANGEMENT_TITLE_MAX,
   type Arrangement,
   type ArrangementFolder,
   type ArrangementPatch,
@@ -20,10 +21,10 @@ import {
   type SessionKey,
   type SessionSummary,
 } from "@shared/api";
-import { sanitizeFolderName } from "@shared/arrangement";
+import { sanitizeFolderName, sanitizeSessionTitle } from "@shared/arrangement";
 import type { MenuList } from "../components/ContextMenu";
 import type { AppState, Store } from "../data/store";
-import { sessionTitle } from "./format";
+import { autoSessionTitle, sessionTitle } from "./format";
 import { hiddenNow } from "./hidden";
 import { calmNextCommit } from "./motion";
 import { pushToast, pushUndo } from "./toasts";
@@ -418,6 +419,39 @@ export function renameFolder(store: Store, folderId: string, rawName: string): b
   return true;
 }
 
+/** Sets or clears a session's custom title (display only, synced across devices). Passing
+ *  `null` or an empty string resets it to the automatic title. Returns true if changed. */
+export function renameSession(store: Store, key: SessionKey, rawName: string | null): boolean {
+  const state = store.get();
+  const s = state.sessions.get(key);
+  const prevCustom = state.arrangement.titles?.[key] ?? null;
+  const cleaned = rawName === null ? "" : sanitizeSessionTitle(rawName);
+  if (cleaned.length > ARRANGEMENT_TITLE_MAX) return false;
+  const autoName = s ? autoSessionTitle(s) : null;
+  // Typing the exact automatic title clears the override so future title updates still apply cleanly.
+  const nextCustom = cleaned.length === 0 || (autoName !== null && cleaned === autoName) ? null : cleaned;
+  if (prevCustom === nextCustom) return false;
+  if (nextCustom !== null && !s) return false;
+  store.patchArrangement({ titles: { [key]: nextCustom } }).catch(() => {
+    folderFailToast(`rename:${key}`, "Couldn't rename session. Try again.");
+  });
+  const title = nextCustom ? `Renamed to “${nextCustom}”` : "Reset session name";
+  const spoken = nextCustom ? `Session renamed to ${nextCustom}.` : "Session name reset.";
+  const undone = prevCustom ? `Session renamed back to ${prevCustom}.` : "Session name reset.";
+  pushUndo({
+    id: "arrange",
+    title,
+    quiet: true,
+    undo: () => {
+      calmNextCommit();
+      void store.patchArrangement({ titles: { [key]: prevCustom } }).catch(() => {});
+      for (const l of spokenListeners) l(undone);
+    },
+  });
+  for (const l of spokenListeners) l(spoken);
+  return true;
+}
+
 /** Sets or clears a custom folder's subtle Finder dot color. Returns true if changed. */
 export function recolorFolder(store: Store, folderId: string, color: LabelColor | null): boolean {
   const prevFolders = store.get().arrangement.folders ?? [];
@@ -574,6 +608,23 @@ export function onFolderPrompt(l: (req: FolderPromptRequest) => void): () => voi
   };
 }
 
+export interface SessionRenameRequest {
+  key: SessionKey;
+  fromTree?: boolean;
+}
+const sessionRenameListeners = new Set<(req: SessionRenameRequest) => void>();
+/** Opens a lightweight dialog/sheet to rename a session (touch, or non-tree surfaces). */
+export function requestSessionRename(key: SessionKey, o?: { fromTree?: boolean }): void {
+  const req: SessionRenameRequest = { key, ...(o?.fromTree ? { fromTree: true } : {}) };
+  for (const l of sessionRenameListeners) l(req);
+}
+export function onSessionRename(l: (req: SessionRenameRequest) => void): () => void {
+  sessionRenameListeners.add(l);
+  return () => {
+    sessionRenameListeners.delete(l);
+  };
+}
+
 /** The sessions `key` may be moved under: every one the tree holds but itself, the
  *  sessions under it and the one it is under now, in the tree's order (top to bottom, as
  *  the sidebar draws it). */
@@ -594,7 +645,11 @@ export function moveTargets(tree: Tree, key: SessionKey): SessionSummary[] {
 /** Pin or Unpin; Move to folder ▸; Move under…; Move to top level where it is under a
  *  session; Move up and Move down among the pinned. For every session's menu, on every
  *  surface (lib/menus.ts). */
-export function arrangeItems(s: SessionSummary, store: Store, o?: { inTree?: boolean }): MenuList {
+export function arrangeItems(
+  s: SessionSummary,
+  store: Store,
+  o?: { inTree?: boolean; onRename?: () => void },
+): MenuList {
   const state = store.get();
   if (isEmptySession(s)) return [];
   const { tree } = personTree(state);
@@ -604,6 +659,7 @@ export function arrangeItems(s: SessionSummary, store: Store, o?: { inTree?: boo
   const pinned = at >= 0;
   const folders = state.arrangement.folders ?? [];
   const curFolder = state.arrangement.inFolder?.[s.key];
+  const hasCustomTitle = !!state.arrangement.titles?.[s.key];
   // Every surface (desktop, iPad, and phone Board's Organized view) can pin and arrange sessions.
   const showPin = true;
   const run = (move: Move) => () => void arrange(store, s.key, move, o?.inTree ? { source: "menu" } : undefined);
@@ -627,6 +683,15 @@ export function arrangeItems(s: SessionSummary, store: Store, o?: { inTree?: boo
     },
   ];
   return [
+    {
+      label: o?.onRename ? "Rename" : "Rename…",
+      action: o?.inTree ? "tree.rename" : undefined,
+      run: () => (o?.onRename ? o.onRename() : requestSessionRename(s.key, { fromTree: o?.inTree })),
+    },
+    hasCustomTitle && {
+      label: "Reset name",
+      run: () => void renameSession(store, s.key, null),
+    },
     showPin &&
       (pinned
         ? { label: "Unpin", action: "tree.pin", run: run({ kind: "unpin" }) }

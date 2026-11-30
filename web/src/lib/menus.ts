@@ -86,6 +86,8 @@ export interface SessionMenuContext {
   under?: readonly SessionSummary[];
   /** Opened from the sidebar session tree: arrangement moves return focus to the row. */
   inTree?: boolean;
+  /** Inline rename handler when the surface supports editing the title in place. */
+  onRename?: () => void;
   /** After a successful forget, beyond the default (close its tab, leave its page). */
   onForgotten?: () => void;
 }
@@ -170,7 +172,7 @@ export function sessionItems(s: SessionSummary, ctx: SessionMenuContext): MenuIt
     labelMenu(ctx.store, [s.key]),
     notifyMenu(ctx.store, s),
     { sep: true },
-    ...arrangeItems(s, ctx.store, { inTree: ctx.inTree }),
+    ...arrangeItems(s, ctx.store, { inTree: ctx.inTree, onRename: ctx.onRename }),
     { sep: true },
     s.parentId && {
       label: "Open parent session",

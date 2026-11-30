@@ -784,7 +784,8 @@
     height: 32px;
   }
 }
-.stree-folder-row--editing {
+.stree-folder-row--editing,
+.stree-row--editing {
   background-color: var(--sel);
 }
 

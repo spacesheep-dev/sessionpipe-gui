@@ -83,6 +83,7 @@ import {
   ATTENTION_LABEL,
   attentionMessage,
   basename,
+  customSessionTitle,
   harnessMark,
   isPlanReview,
   isQuestion,
@@ -1331,7 +1332,12 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   const kids = s ? (children.length ? children : childrenFromStore(store, key)) : [];
   // The session's own title once it has one; until then a start's first message, never
   // the folder's name.
-  const title = s?.title?.trim() ? sessionTitle(s) : (startTitle(started) ?? (s ? sessionTitle(s) : "New session"));
+  const custom = s ? customSessionTitle(s.key) : undefined;
+  const title = custom
+    ? custom
+    : s?.title?.trim()
+      ? sessionTitle(s)
+      : (startTitle(started) ?? (s ? sessionTitle(s) : "New session"));
   const startState: SessionState = !started?.outcome ? "idle" : isFinal(started) ? "idle" : "working";
   const copyOf = original
     ? {

@@ -123,6 +123,16 @@ export function rememberStartTitles(m: ReadonlyMap<string, string>): void {
   startTitles = m;
 }
 
+/** Custom session titles set by the person (`arrangement.titles`), kept by data/store.ts. */
+let customTitles: Readonly<Record<string, string>> = {};
+export function rememberCustomTitles(titles: Readonly<Record<string, string>> | undefined): void {
+  customTitles = titles ?? {};
+}
+export function customSessionTitle(key: string | undefined): string | undefined {
+  if (!key) return undefined;
+  return Object.hasOwn(customTitles, key) ? customTitles[key] : undefined;
+}
+
 /** Each session's uncut title once seen, by key and cut title: the next turn's prompt
  *  takes the first ask's place in the summary, and the title must not shrink back to the
  *  cut one then (a row that changes its name mid-session, the board and the panel
@@ -141,7 +151,8 @@ function keptUncut(s: Pick<SessionSummary, "title" | "lastUser" | "progress"> & 
   return full;
 }
 
-export function sessionTitle(
+/** The automatic title from the session's events/start/cwd/id, ignoring any custom rename. */
+export function autoSessionTitle(
   s: Pick<SessionSummary, "title" | "cwd" | "id" | "lastUser" | "progress"> & { key?: string },
 ): string {
   if (s.title?.trim()) return plainTitle(keptUncut(s) ?? cleanTitle(s.title));
@@ -149,6 +160,14 @@ export function sessionTitle(
   if (started) return started;
   if (s.cwd) return basename(s.cwd);
   return s.id.slice(0, 8);
+}
+
+export function sessionTitle(
+  s: Pick<SessionSummary, "title" | "cwd" | "id" | "lastUser" | "progress"> & { key?: string },
+): string {
+  const custom = customSessionTitle(s.key);
+  if (custom) return custom;
+  return autoSessionTitle(s);
 }
 
 export function basename(p: string): string {

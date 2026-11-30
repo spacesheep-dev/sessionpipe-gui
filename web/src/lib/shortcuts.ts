@@ -428,6 +428,7 @@ export const ACTIONS: readonly Action[] = [
     keys: [IS_MAC ? "ctrl+mod+left" : "alt+shift+left"],
   },
   { id: "tree.pin", label: "Pin or unpin", group: "Session tree", scope: "lists", keys: ["shift+p"] },
+  { id: "tree.rename", label: "Rename session", group: "Session tree", scope: "lists", keys: ["f2"] },
   { id: "tree.moveUnder", label: "Move under…", group: "Session tree", scope: "lists", keys: ["m"] },
   { id: "tree.moveFolder", label: "Move to folder…", group: "Session tree", scope: "lists", keys: ["shift+m"] },
   { id: "tree.newFolder", label: "New folder", group: "Session tree", scope: "lists", keys: ["shift+n"] },

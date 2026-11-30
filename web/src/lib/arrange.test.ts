@@ -17,9 +17,11 @@ import {
   planMove,
   recolorFolder,
   renameFolder,
+  renameSession,
   reorderFolder,
 } from "./arrange";
 import { PHONE_QUERY, TOUCH_QUERY } from "./device";
+import { rememberCustomTitles, sessionTitle } from "./format";
 import { peekToasts, undoLatest } from "./toasts";
 import { arrangeTree } from "./tree";
 
@@ -210,15 +212,30 @@ describe("arrangeItems", () => {
   const labels = (arrangement: Arrangement, x: SessionSummary) =>
     tidy(arrangeItems(x, store(arrangement))).map((i) => ("label" in i ? i.label : "─"));
 
-  it("Pin, Move to folder, Move under…; Move to top level only where it is under a session", () => {
-    expect(labels(EMPTY_ARRANGEMENT, C)).toEqual(["Pin", "Move to folder", "Move under…"]);
-    expect(labels(EMPTY_ARRANGEMENT, B)).toEqual(["Pin", "Move to folder", "Move under…", "Move to top level"]);
+  it("Rename…, Pin, Move to folder, Move under…; Move to top level only where it is under a session", () => {
+    expect(labels(EMPTY_ARRANGEMENT, C)).toEqual(["Rename…", "Pin", "Move to folder", "Move under…"]);
+    expect(labels(EMPTY_ARRANGEMENT, B)).toEqual([
+      "Rename…",
+      "Pin",
+      "Move to folder",
+      "Move under…",
+      "Move to top level",
+    ]);
+  });
+
+  it("shows Reset name only when a custom title is set, and Rename without ellipsis when inline onRename is passed", () => {
+    const renamed: Arrangement = { rev: 1, placed: {}, pinned: [], titles: { [C.key]: "My custom name" } };
+    expect(labels(renamed, C)).toEqual(["Rename…", "Reset name", "Pin", "Move to folder", "Move under…"]);
+    const inlineLabels = tidy(arrangeItems(C, store(EMPTY_ARRANGEMENT), { inTree: true, onRename: () => {} })).map(
+      (i) => ("label" in i ? i.label : "─"),
+    );
+    expect(inlineLabels[0]).toBe("Rename");
   });
 
   it("Unpin, and Move up and down in Pinned where there is a pin to pass", () => {
     const pins = { rev: 1, placed: {}, pinned: [A.key, C.key] };
-    expect(labels(pins, A)).toEqual(["Unpin", "Move down in Pinned", "Move to folder", "Move under…"]);
-    expect(labels(pins, C)).toEqual(["Unpin", "Move up in Pinned", "Move to folder", "Move under…"]);
+    expect(labels(pins, A)).toEqual(["Rename…", "Unpin", "Move down in Pinned", "Move to folder", "Move under…"]);
+    expect(labels(pins, C)).toEqual(["Rename…", "Unpin", "Move up in Pinned", "Move to folder", "Move under…"]);
   });
 
   it("lists folders with checked on current, Remove from folder, and New folder… in submenu", () => {
@@ -259,8 +276,14 @@ describe("arrangeItems", () => {
     const pins = { rev: 1, placed: {}, pinned: [A.key, C.key] };
     const phoneLabels = (arr: Arrangement, x: SessionSummary) =>
       tidy(phoneItems(x, store(arr))).map((i) => ("label" in i ? i.label : "─"));
-    expect(phoneLabels(pins, A)).toEqual(["Unpin", "Move down in Pinned", "Move to folder", "Move under…"]);
-    expect(phoneLabels(EMPTY_ARRANGEMENT, B)).toEqual(["Pin", "Move to folder", "Move under…", "Move to top level"]);
+    expect(phoneLabels(pins, A)).toEqual(["Rename…", "Unpin", "Move down in Pinned", "Move to folder", "Move under…"]);
+    expect(phoneLabels(EMPTY_ARRANGEMENT, B)).toEqual([
+      "Rename…",
+      "Pin",
+      "Move to folder",
+      "Move under…",
+      "Move to top level",
+    ]);
   });
 
   it("offers Search folders… in the Move to folder submenu when more than 8 folders exist", () => {
@@ -339,5 +362,34 @@ describe("folder CRUD and atomic Undo", () => {
     });
     expect(undoLatest()).toBe(true);
     expect(live.get().arrangement.folders?.map((f) => f.name)).toEqual(["Alpha", "Beta Renamed", "Remote"]);
+  });
+
+  it("renames a session, resets to automatic title, and supports Undo", () => {
+    const st = makeStore();
+    const live = st as unknown as { get(): { arrangement: Arrangement } };
+    expect(renameSession(st, C.key, "  Deploy   staging  ")).toBe(true);
+    expect(live.get().arrangement.titles).toEqual({ [C.key]: "Deploy staging" });
+    rememberCustomTitles(live.get().arrangement.titles);
+    expect(sessionTitle(C)).toBe("Deploy staging");
+
+    // No-op when unchanged.
+    expect(renameSession(st, C.key, "Deploy staging")).toBe(false);
+
+    // Undo restores automatic title.
+    expect(undoLatest()).toBe(true);
+    expect(live.get().arrangement.titles).toBeUndefined();
+    rememberCustomTitles(live.get().arrangement.titles);
+    expect(sessionTitle(C)).toBe("Gamma");
+
+    // Rename, then typing the exact automatic title clears the override cleanly.
+    expect(renameSession(st, C.key, "Custom C")).toBe(true);
+    expect(live.get().arrangement.titles).toEqual({ [C.key]: "Custom C" });
+    expect(renameSession(st, C.key, "Gamma")).toBe(true);
+    expect(live.get().arrangement.titles).toBeUndefined();
+
+    // Undo brings back "Custom C".
+    expect(undoLatest()).toBe(true);
+    expect(live.get().arrangement.titles).toEqual({ [C.key]: "Custom C" });
+    rememberCustomTitles(undefined);
   });
 });

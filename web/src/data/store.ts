@@ -28,6 +28,7 @@ import {
 } from "@shared/api";
 import { applyArrangement } from "@shared/arrangement";
 import { noteMachineControl } from "../control/remoteRp";
+import { rememberCustomTitles } from "../lib/format";
 import type { Transport } from "./transport";
 
 export type Connection = "connecting" | "live" | "reconnecting" | "offline";
@@ -169,7 +170,9 @@ export class Store {
   /** A look at /api/ui/info after a drop is under way (keyCheck). */
   private checking = false;
 
-  constructor(public readonly transport: Transport) {}
+  constructor(public readonly transport: Transport) {
+    rememberCustomTitles(this.state.arrangement.titles);
+  }
 
   get = (): AppState => this.state;
 
@@ -305,7 +308,30 @@ export class Store {
   };
 
   private set(patch: Partial<AppState>) {
-    this.state = { ...this.state, ...patch, version: this.state.version + 1 };
+    const prevArr = this.state.arrangement;
+    let nextPatch = patch;
+    if (patch.arrangement && patch.arrangement !== prevArr) {
+      const prevTitles = prevArr.titles ?? {};
+      const nextTitles = patch.arrangement.titles ?? {};
+      rememberCustomTitles(patch.arrangement.titles);
+      const baseSessions = patch.sessions ?? this.state.sessions;
+      const changedKeys: SessionKey[] = [];
+      for (const k of Object.keys(prevTitles)) {
+        if (prevTitles[k] !== nextTitles[k] && baseSessions.has(k)) changedKeys.push(k);
+      }
+      for (const k of Object.keys(nextTitles)) {
+        if (!Object.hasOwn(prevTitles, k) && baseSessions.has(k)) changedKeys.push(k);
+      }
+      if (changedKeys.length > 0) {
+        const cloned = new Map(baseSessions);
+        for (const k of changedKeys) {
+          const cur = cloned.get(k);
+          if (cur) cloned.set(k, { ...cur });
+        }
+        nextPatch = { ...patch, sessions: cloned };
+      }
+    }
+    this.state = { ...this.state, ...nextPatch, version: this.state.version + 1 };
     for (const l of this.listeners) l();
   }
 

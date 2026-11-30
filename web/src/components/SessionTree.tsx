@@ -16,6 +16,7 @@
 // the Sessions heading or a Project heading it returns to unfoldered Sessions.
 import {
   ARRANGEMENT_FOLDER_NAME_MAX,
+  ARRANGEMENT_TITLE_MAX,
   type Arrangement,
   type ArrangementFolder,
   type ControlActivity,
@@ -57,12 +58,14 @@ import {
   onArranged,
   planMove,
   renameFolder,
+  renameSession,
   requestFolderPrompt,
   requestMoveFolder,
   requestMoveUnder,
+  requestSessionRename,
 } from "../lib/arrange";
 import { useFolded } from "../lib/folded";
-import { harnessMark, sessionTitle } from "../lib/format";
+import { autoSessionTitle, harnessMark, sessionTitle } from "../lib/format";
 import { haptic } from "../lib/haptics";
 import { isHidden, useHidden } from "../lib/hidden";
 import { isUnread } from "../lib/marks";
@@ -343,15 +346,17 @@ export const SessionTree = memo(function SessionTree({
     [grouped, roots, roll, unreadOf, frozen],
   );
 
-  // Inline create / rename state for custom folders on desktop.
+  // Inline create / rename state for custom folders and session titles on desktop.
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [folderDraft, setFolderDraft] = useState("");
+  const [renamingSessionKey, setRenamingSessionKey] = useState<SessionKey | null>(null);
+  const [sessionDraft, setSessionDraft] = useState("");
   const inlineInputRef = useRef<HTMLInputElement>(null);
   const settledEdit = useRef(false);
   const returnFocusTo = useRef<HTMLElement | null>(null);
   const editingFolderRef = useRef(false);
-  editingFolderRef.current = creatingFolder || renamingFolderId !== null;
+  editingFolderRef.current = creatingFolder || renamingFolderId !== null || renamingSessionKey !== null;
 
   const focusRowNextFrame = useCallback((key: string, force: boolean) => {
     requestAnimationFrame(() => {
@@ -378,6 +383,8 @@ export const SessionTree = memo(function SessionTree({
     setCreatingFolder(false);
     setRenamingFolderId(null);
     setFolderDraft("");
+    setRenamingSessionKey(null);
+    setSessionDraft("");
     requestAnimationFrame(() => {
       if (prev?.isConnected) prev.focus({ preventScroll: true });
     });
@@ -386,7 +393,7 @@ export const SessionTree = memo(function SessionTree({
   cancelFolderEditRef.current = cancelFolderEdit;
 
   // Registered on mount (before Shell's overlayShown listener) so Esc cancels inline folder
-  // create/rename without closing a narrow desktop sidebar overlay.
+  // or session create/rename without closing a narrow desktop sidebar overlay.
   useEffect(() => {
     const onEsc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || !editingFolderRef.current) return;
@@ -399,12 +406,12 @@ export const SessionTree = memo(function SessionTree({
   }, []);
 
   useEffect(() => {
-    if (!creatingFolder && !renamingFolderId) return;
+    if (!creatingFolder && !renamingFolderId && !renamingSessionKey) return;
     const inp = inlineInputRef.current;
     if (!inp) return;
     inp.focus({ preventScroll: true });
-    if (renamingFolderId) inp.select();
-  }, [creatingFolder, renamingFolderId]);
+    if (renamingFolderId || renamingSessionKey) inp.select();
+  }, [creatingFolder, renamingFolderId, renamingSessionKey]);
 
   const startCreateFolder = useCallback(() => {
     if (touch) {
@@ -414,6 +421,8 @@ export const SessionTree = memo(function SessionTree({
     returnFocusTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     settledEdit.current = false;
     setRenamingFolderId(null);
+    setRenamingSessionKey(null);
+    setSessionDraft("");
     setFolderDraft("");
     setCreatingFolder(true);
   }, [touch]);
@@ -430,10 +439,49 @@ export const SessionTree = memo(function SessionTree({
         (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       settledEdit.current = false;
       setCreatingFolder(false);
+      setRenamingSessionKey(null);
+      setSessionDraft("");
       setFolderDraft(f.name);
       setRenamingFolderId(f.id);
     },
     [touch],
+  );
+
+  const startRenameSession = useCallback(
+    (s: SessionSummary) => {
+      if (touch) {
+        requestSessionRename(s.key, { fromTree: true });
+        return;
+      }
+      returnFocusTo.current =
+        box.current?.querySelector<HTMLElement>(`[data-tree-row="${CSS.escape(s.key)}"]`) ??
+        (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      settledEdit.current = false;
+      setCreatingFolder(false);
+      setRenamingFolderId(null);
+      setFolderDraft("");
+      setSessionDraft(sessionTitle(s));
+      setRenamingSessionKey(s.key);
+    },
+    [touch],
+  );
+
+  const commitSessionRename = useCallback(
+    (key: SessionKey, fromKey = false) => {
+      if (settledEdit.current) return;
+      settledEdit.current = true;
+      returnFocusTo.current = null;
+      const text = sessionDraft.trim();
+      const hadCustom = !!store.get().arrangement.titles?.[key];
+      setRenamingSessionKey(null);
+      setSessionDraft("");
+      if (text || hadCustom) {
+        calmNextCommit();
+        renameSession(store, key, text || null);
+      }
+      focusRowNextFrame(key, fromKey);
+    },
+    [sessionDraft, store, focusRowNextFrame],
   );
 
   const commitFolderCreate = useCallback(
@@ -880,6 +928,24 @@ export const SessionTree = memo(function SessionTree({
     own,
   );
   useShortcut(
+    "tree.rename",
+    () => {
+      const s = focusedRow();
+      if (s) {
+        startRenameSession(s);
+        return;
+      }
+      const fid = focusedEl.current?.dataset.folderId;
+      const folder = fid ? store.get().arrangement.folders?.find((f) => f.id === fid) : undefined;
+      if (folder) {
+        startRenameFolder(folder);
+        return;
+      }
+      return false;
+    },
+    own,
+  );
+  useShortcut(
     "tree.moveUnder",
     () => {
       const s = focusedRow();
@@ -1125,8 +1191,26 @@ export const SessionTree = memo(function SessionTree({
   });
 
   // One set of handlers for every row, stable, so a row redraws only when what it shows does.
-  const latest = useRef({ setFocusKey, setFolded, foldSubtree, onRowDown });
-  latest.current = { setFocusKey, setFolded, foldSubtree, onRowDown };
+  const latest = useRef({
+    setFocusKey,
+    setFolded,
+    foldSubtree,
+    onRowDown,
+    startRenameSession,
+    setSessionDraft,
+    commitSessionRename,
+    cancelFolderEdit,
+  });
+  latest.current = {
+    setFocusKey,
+    setFolded,
+    foldSubtree,
+    onRowDown,
+    startRenameSession,
+    setSessionDraft,
+    commitSessionRename,
+    cancelFolderEdit,
+  };
   const actions = useMemo<RowActions>(
     () => ({
       down: (e, s) => latest.current.onRowDown(e, s),
@@ -1149,6 +1233,10 @@ export const SessionTree = memo(function SessionTree({
         e.preventDefault();
         openSession(key, howOf(e));
       },
+      startRename: (s) => latest.current.startRenameSession(s),
+      changeRenameDraft: (v) => latest.current.setSessionDraft(v),
+      commitRename: (key, fromKey) => latest.current.commitSessionRename(key, fromKey),
+      cancelRename: () => latest.current.cancelFolderEdit(),
     }),
     [],
   );
@@ -1207,6 +1295,9 @@ export const SessionTree = memo(function SessionTree({
         lifted={drag?.key === key}
         touch={touch}
         up={parent?.s.key ?? groupUp}
+        renaming={renamingSessionKey === key}
+        renameDraft={renamingSessionKey === key ? sessionDraft : ""}
+        renameInputRef={renamingSessionKey === key ? inlineInputRef : undefined}
         actions={actions}
       >
         {shown.length > 0 && (
@@ -2296,6 +2387,10 @@ interface RowActions {
   focus: (key: string) => void;
   fold: (key: SessionKey, fold: boolean, deep?: boolean) => void;
   click: (e: ReactMouseEvent<HTMLAnchorElement>, key: SessionKey) => void;
+  startRename: (s: SessionSummary) => void;
+  changeRenameDraft: (v: string) => void;
+  commitRename: (key: SessionKey, fromKey?: boolean) => void;
+  cancelRename: () => void;
 }
 
 interface RowProps {
@@ -2326,6 +2421,9 @@ interface RowProps {
   touch: boolean;
   /** The row it is drawn under (← goes there). */
   up?: string;
+  renaming: boolean;
+  renameDraft: string;
+  renameInputRef?: RefObject<HTMLInputElement | null>;
   actions: RowActions;
 }
 
@@ -2354,6 +2452,9 @@ function TreeRow({ children, ...p }: RowProps & { children?: ReactNode }) {
         target={p.target}
         touch={p.touch}
         up={p.up}
+        renaming={p.renaming}
+        renameDraft={p.renameDraft}
+        renameInputRef={p.renameInputRef}
         actions={p.actions}
       />
       {children}
@@ -2384,20 +2485,33 @@ const RowLine = memo(function RowLine({
   target,
   touch,
   up,
+  renaming,
+  renameDraft,
+  renameInputRef,
   actions,
 }: Omit<RowProps, "n" | "lifted"> & { s: SessionSummary; level: number; placed: boolean }) {
   const store = useStore();
   const rowRef = useRef<HTMLAnchorElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const title = sessionTitle(s);
-  const menu = useContextMenu(() => sessionItems(s, { store, surface: "list", under, inTree: true }), {
-    title: () => sessionMenuTitle(s),
-    subtitle: () => sessionMenuSubtitle(s),
-  });
+  const menu = useContextMenu(
+    () =>
+      sessionItems(s, {
+        store,
+        surface: "list",
+        under,
+        inTree: true,
+        onRename: touch ? undefined : () => actions.startRename(s),
+      }),
+    {
+      title: () => sessionMenuTitle(s),
+      subtitle: () => sessionMenuSubtitle(s),
+    },
+  );
   // Refresh the app tooltip right before TipHost reads it, so cut-title detection and
   // elapsed time are always live without measuring on render.
   useEffect(() => {
-    if (touch) return;
+    if (touch || renaming) return;
     const el = rowRef.current;
     if (!el) return;
     const prepare = () => {
@@ -2407,13 +2521,14 @@ const RowLine = memo(function RowLine({
     };
     el.addEventListener("tip:prepare", prepare);
     return () => el.removeEventListener("tip:prepare", prepare);
-  }, [touch, s, placed]);
+  }, [touch, renaming, s, placed]);
   const disclose = hasKids && (
     <span
       className="stree-disc"
       aria-hidden="true"
       data-folded={folded ? "" : undefined}
       onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -2430,6 +2545,64 @@ const RowLine = memo(function RowLine({
     `${agent ? `, ${agent}` : ""}` +
     `${placed ? ", placed by you" : ""}` +
     `${away && s.machine ? `, on ${s.machine}` : ""}`;
+  if (renaming) {
+    return (
+      <div
+        role="treeitem"
+        aria-label={rowName}
+        aria-level={ariaLevel}
+        aria-posinset={pos}
+        aria-setsize={size}
+        aria-expanded={hasKids ? !folded : undefined}
+        aria-owns={hasKids && !folded ? groupId : undefined}
+        aria-selected={open}
+        tabIndex={-1}
+        className="stree-row stree-row--editing"
+        data-tree-row={s.key}
+        data-tree-nav=""
+        data-up={up}
+        data-level={level}
+        data-group={group}
+        data-folder-id={folderId}
+        data-state={s.state}
+        data-open={open ? "" : undefined}
+        style={{ "--lvl": level } as CSSProperties}
+      >
+        <span className="stree-lead">
+          <HarnessGlyph name={s.harness} size={touch ? "md" : "sm"} decorative />
+        </span>
+        <input
+          ref={renameInputRef}
+          type="text"
+          className="stree-inline-input"
+          value={renameDraft}
+          maxLength={ARRANGEMENT_TITLE_MAX}
+          placeholder={autoSessionTitle(s)}
+          aria-label="Session name"
+          autoComplete="off"
+          spellCheck={false}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onChange={(e) => actions.changeRenameDraft(e.target.value)}
+          onBlur={() => actions.commitRename(s.key, false)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              actions.commitRename(s.key, true);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              actions.cancelRename();
+            }
+          }}
+        />
+        <span className="stree-lamp">
+          <Lamp s={s} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
+        </span>
+      </div>
+    );
+  }
   return (
     <a
       ref={rowRef}
@@ -2464,6 +2637,12 @@ const RowLine = memo(function RowLine({
       data-tip-side={touch ? undefined : "right"}
       style={{ "--lvl": level } as CSSProperties}
       onClick={(e) => actions.click(e, s.key)}
+      onDoubleClick={(e) => {
+        if (touch) return;
+        e.preventDefault();
+        e.stopPropagation();
+        actions.startRename(s);
+      }}
       onFocus={() => actions.focus(s.key)}
       onPointerDown={(e) => actions.down(e, s)}
       onDragStart={(e) => e.preventDefault()}

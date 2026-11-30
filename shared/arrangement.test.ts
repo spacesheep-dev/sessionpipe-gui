@@ -8,6 +8,8 @@ import {
   ARRANGEMENT_FOLDERS_MAX,
   ARRANGEMENT_PINNED_MAX,
   ARRANGEMENT_PLACED_MAX,
+  ARRANGEMENT_TITLE_MAX,
+  ARRANGEMENT_TITLES_MAX,
   type Arrangement,
   EMPTY_ARRANGEMENT,
 } from "./api.js";
@@ -18,6 +20,7 @@ import {
   isSessionKey,
   placedLoop,
   sanitizeFolderName,
+  sanitizeSessionTitle,
 } from "./arrangement.js";
 
 const A = "claude-code:a";
@@ -332,5 +335,65 @@ describe("custom folders and inFolder", () => {
       folders: [{ id: "f1", name: "Work" }],
       inFolder: { [B]: "f1" },
     });
+  });
+
+  it("sets, updates, clears, sanitizes, caps, and forgets custom session titles", () => {
+    expect(sanitizeSessionTitle("  Launch   week\n\tnotes\u200b  ")).toBe("Launch week notes");
+    expect(sanitizeSessionTitle("   \u200b\u202e  ")).toBe("");
+
+    let doc = applyArrangement(EMPTY_ARRANGEMENT, { titles: { [A]: "  Ship   BM25  " } }, all);
+    expect(doc).toEqual({ rev: 1, placed: {}, pinned: [], titles: { [A]: "Ship BM25" } });
+    // No-op returns same object.
+    expect(applyArrangement(doc, { titles: { [A]: "Ship BM25" } }, all)).toBe(doc);
+
+    // Clearing via null or empty string removes titles completely.
+    doc = applyArrangement(doc, { titles: { [A]: null } }, all);
+    expect(doc.titles).toBeUndefined();
+    doc = applyArrangement(doc, { titles: { [A]: "Alpha", [B]: "Beta" } }, all);
+    doc = applyArrangement(doc, { titles: { [A]: "   " } }, all);
+    expect(doc.titles).toEqual({ [B]: "Beta" });
+
+    // Forgetting a session drops its custom title.
+    const forgotten = forgetInArrangement(doc, B);
+    expect(forgotten.titles).toBeUndefined();
+    expect(forgotten.rev).toBe(doc.rev + 1);
+
+    // Validation & caps.
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { titles: [] }, all))).toBe("400 malformed");
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { titles: { bad: "Hi" } }, all))).toBe("400 malformed");
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { titles: { [A]: 42 as never } }, all))).toBe(
+      "400 malformed",
+    );
+    expect(
+      reason(() =>
+        applyArrangement(EMPTY_ARRANGEMENT, { titles: { [A]: "x".repeat(ARRANGEMENT_TITLE_MAX + 1) } }, all),
+      ),
+    ).toBe("400 malformed");
+    expect(
+      reason(() => applyArrangement(EMPTY_ARRANGEMENT, { titles: { "codex:gone": "Hi" } }, (k) => k !== "codex:gone")),
+    ).toBe("404 not_found");
+
+    const fullTitles = Object.fromEntries(
+      Array.from({ length: ARRANGEMENT_TITLES_MAX }, (_, i) => [`codex:s${i}`, `S${i}`]),
+    );
+    const full = applyArrangement(EMPTY_ARRANGEMENT, { titles: fullTitles }, all);
+    expect(Object.keys(full.titles ?? {})).toHaveLength(ARRANGEMENT_TITLES_MAX);
+    expect(reason(() => applyArrangement(full, { titles: { "codex:overflow": "One more" } }, all))).toBe(
+      "413 too_many",
+    );
+
+    // cleanArrangement sanitizes and drops invalid titles.
+    const cleaned = cleanArrangement({
+      rev: 2,
+      placed: {},
+      pinned: [],
+      titles: {
+        [A]: "  Clean\tTitle  ",
+        [B]: "   \u200b  ",
+        bad: "Ignored",
+        [C]: "z".repeat(ARRANGEMENT_TITLE_MAX + 1),
+      },
+    });
+    expect(cleaned.titles).toEqual({ [A]: "Clean Title" });
   });
 });
