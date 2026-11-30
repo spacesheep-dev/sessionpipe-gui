@@ -5,15 +5,19 @@
 // person compares them and approves, which sends a signed `key.add` carrying this key.
 // The machine verifies it like any command, adds the key and acks `delivered`; this page
 // polls until then. Nothing here is trusted on its own word.
+import { type MachineSummary, ROUTES } from "@shared/api";
 import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "../components/bits";
 import { BackButton, PageBar } from "../components/PageBar";
+import { useMachines } from "../data/hooks";
+import { apiFetch } from "../lib/net";
 import { back, Link, useSearchParam } from "../lib/router";
 import { ms, useNow } from "../lib/time";
+import { invoke } from "../native/bridge";
 import { controlApi, httpsHere, httpsPath, lastInfo } from "./api";
 import { useRpId } from "./hooks";
 import { sentence } from "./PendingDevices";
-import { canSign, deviceWords, setupLabel, signerKind, signHint } from "./signer";
+import { canSign, deviceKey, deviceWords, rereadOwnKeys, setupLabel, signerKind, signHint } from "./signer";
 import { NAME_MAX, useDeviceRequest } from "./useDeviceRequest";
 import { guessDeviceName } from "./webauthn";
 import { refusalWords } from "./words";
@@ -23,6 +27,9 @@ export function AddDevicePage() {
   const rp = useRpId();
   const secure = canSign(rp);
   const device = signerKind() === "device";
+  const machines = useMachines();
+  const remoteMachines = machines.filter((m) => m.control?.remote);
+  const localPaired = machines.filter((m) => m.control && !m.control.remote);
   const w = deviceWords();
   const now = useNow();
   const { phase, error, known, ask } = useDeviceRequest(rp);
@@ -30,12 +37,13 @@ export function AddDevicePage() {
   // `?ask=1` (the phone's connected sheet, "Ask now"): file the request as soon as the app
   // can sign, once, instead of waiting for a second tap here.
   const auto = useSearchParam("ask") === "1" && device;
+  const remoteOnly = device && remoteMachines.length > 0 && localPaired.length === 0;
   const asked = useRef(false);
   useEffect(() => {
-    if (!auto || asked.current || !secure || !rp || phase.k !== "idle") return;
+    if (!auto || remoteOnly || asked.current || !secure || !rp || phase.k !== "idle") return;
     asked.current = true;
     void ask(name);
-  }, [auto, secure, rp, phase.k, ask, name]);
+  }, [auto, remoteOnly, secure, rp, phase.k, ask, name]);
   const [paired, setPaired] = useState<number | null>(null);
   const httpsHref = secure || device ? null : httpsHere();
 
@@ -54,6 +62,15 @@ export function AddDevicePage() {
     };
   }, []);
 
+  if (remoteOnly) {
+    return (
+      <div className="page page--doc page--grouped pair add-device">
+        <PageBar title={setupLabel()} back={<BackButton onClick={() => back("/machines")} label="Machines" />} />
+        <RemoteRelayApprove remote={remoteMachines[0]!.control!.remote!} machines={remoteMachines} auto={auto} />
+      </div>
+    );
+  }
+
   const d = "d" in phase ? phase.d : null;
   const left = d ? ms(d.expiresAt) - now : 0;
   const digits = d?.check.padStart(6, "0");
@@ -64,6 +81,9 @@ export function AddDevicePage() {
         title={device ? setupLabel() : "Add this device"}
         back={<BackButton onClick={() => back("/machines")} label="Machines" />}
       />
+      {device && remoteMachines.length > 0 && (
+        <RemoteRelayApprove remote={remoteMachines[0]!.control!.remote!} machines={remoteMachines} auto={false} />
+      )}
       <p className="caption pair-lead">
         {device
           ? `To start and answer sessions from ${w.this}, the machine has to trust it. You approve that once; after that, ${w.auth} signs what you send. The key never leaves ${w.its} Secure Enclave.`
@@ -250,4 +270,188 @@ function countdown(msLeft: number): string {
   const s = Math.max(0, Math.ceil(msLeft / 1000));
   const m = Math.floor(s / 60);
   return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Approval for machines reached through a spacesheep relay (`control.remote`): enrolls
+ *  this app's Secure Enclave device key for `remote.rpId` on spacesheep via
+ *  `POST /api/ui/spacesheep/device`, shows the match code + Devices link, and polls until
+ *  approved so the person never gets routed into local-receiver passkey pairing. */
+function RemoteRelayApprove({
+  remote,
+  machines,
+  auto,
+}: {
+  remote: { origin: string; rpId: string };
+  machines: readonly MachineSummary[];
+  auto: boolean;
+}) {
+  const w = deviceWords();
+  const host = (() => {
+    try {
+      return new URL(remote.origin).host;
+    } catch {
+      return remote.origin;
+    }
+  })();
+  const [name, setName] = useState(w.app);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [asked, setAsked] = useState<{
+    code?: string;
+    keyId?: string;
+    devicesUrl: string;
+    trustedOn: string[];
+    pending: boolean;
+  } | null>(null);
+  const autoFired = useRef(false);
+
+  const openDevices = (url: string) => {
+    void invoke("app_open_external", { url }).catch(() => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+  };
+
+  const ask = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const key = await deviceKey(remote.rpId);
+      const res = await apiFetch(`${ROUTES.ui.spacesheep}/device`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ key, name: name.trim() || w.app }),
+      });
+      const j = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        keyId?: string;
+        trustedOn?: string[];
+        devicesUrl?: string;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(j.error ?? `HTTP ${res.status}`);
+      const trustedOn = Array.isArray(j.trustedOn) ? j.trustedOn : [];
+      setAsked({
+        code: j.code,
+        keyId: j.keyId ?? key.id,
+        devicesUrl: j.devicesUrl ?? `${remote.origin}/devices`,
+        trustedOn,
+        pending: !trustedOn.length || !!j.code,
+      });
+      if (trustedOn.length > 0) void rereadOwnKeys(remote.rpId);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!auto || autoFired.current || asked || busy) return;
+    autoFired.current = true;
+    void ask();
+  }, [auto]);
+
+  const pollKeyId = asked?.keyId;
+  const polling = !!asked?.pending && !!pollKeyId;
+  useEffect(() => {
+    if (!polling || !pollKeyId) return;
+    let alive = true;
+    const check = async () => {
+      try {
+        const res = await apiFetch(`${ROUTES.ui.spacesheep}/device?id=${encodeURIComponent(pollKeyId)}`);
+        if (!res.ok || !alive) return;
+        const j = (await res.json()) as { trustedOn?: string[]; pending?: boolean };
+        const trustedOn = Array.isArray(j.trustedOn) ? j.trustedOn : [];
+        const stillPending = !!j.pending;
+        setAsked((prev) => (prev ? { ...prev, trustedOn, pending: stillPending } : prev));
+        if (trustedOn.length > 0) void rereadOwnKeys(remote.rpId);
+      } catch {
+        // transient network error; next tick retries
+      }
+    };
+    const timer = window.setInterval(() => void check(), 3_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [polling, pollKeyId, remote.rpId]);
+
+  const names = machines.map((m) => m.name);
+  const done = !!asked && !asked.pending && asked.trustedOn.length > 0;
+  const code = asked?.code?.trim();
+
+  return (
+    <div data-remote-relay-approve>
+      <p className="caption pair-lead">
+        {names.length === 1 ? `${names[0]} is` : `${names.join(" and ")} are`} paired on <strong>{host}</strong>.
+        Approve {w.this} on {host} once, and {w.auth} signs what you send from here. The key never leaves {w.its} Secure
+        Enclave.
+      </p>
+
+      {asked && code && !done && (
+        <div className="pair-check">
+          <span className="pair-check-label">Approve on {host}. It shows</span>
+          <div className="pair-digits num" role="img" aria-label={`check code ${code.split("").join(" ")}`}>
+            {code}
+          </div>
+          <span className="pair-countdown">Waiting for approval on {host}…</span>
+        </div>
+      )}
+
+      {done ? (
+        <div className="pair-note pair-note--ok" role="status" data-added>
+          <strong>Done.</strong> {w.this} is approved on {host}.
+          <br />
+          <Link to="/">Open the board →</Link>
+        </div>
+      ) : asked ? (
+        <div className="pair-note">
+          Open <strong>Devices</strong> on {host}, confirm the number matches, and approve with your passkey.
+          <div className="pair-actions" style={{ marginTop: 12 }}>
+            <button type="button" className="btn btn--primary" onClick={() => openDevices(asked.devicesUrl)}>
+              Open {host}/devices →
+            </button>
+            <ActionButton type="button" className="btn btn--ghost" pending={busy} onClick={() => void ask()}>
+              Ask again
+            </ActionButton>
+          </div>
+        </div>
+      ) : (
+        <form
+          className="pair-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) void ask();
+          }}
+        >
+          <div className="pair-field">
+            <label htmlFor="add-remote-device-name">What to call this device</label>
+            <input
+              id="add-remote-device-name"
+              className="field"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={NAME_MAX}
+              autoComplete="off"
+              aria-label="Device name"
+              placeholder={w.app}
+              disabled={busy}
+            />
+          </div>
+          <div className="pair-actions">
+            <ActionButton type="submit" className="btn btn--primary" pending={busy} pendingLabel={`Asking ${host}…`}>
+              Approve {w.this} on {host}
+            </ActionButton>
+          </div>
+        </form>
+      )}
+
+      {err && (
+        <p className="pair-note pair-note--err" role="alert">
+          {err}
+        </p>
+      )}
+    </div>
+  );
 }

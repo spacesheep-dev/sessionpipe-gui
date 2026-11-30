@@ -11,7 +11,7 @@
 import type { MachineControl } from "@shared/api";
 import { useCallback } from "react";
 import { useRpId } from "../control/hooks";
-import { canSign, ownKeyKnown, updateWords, useOwnKeys } from "../control/signer";
+import { canSign, ownKeyKnown, ownKeys, updateWords, useOwnKeys } from "../control/signer";
 import { clock, SEND, ThisPhone, thisPhone } from "../native/accountWords";
 import type { ApproveView } from "./approve";
 import { accountBackend } from "./current";
@@ -39,7 +39,7 @@ export type SendState =
   | { kind: "unknown" };
 
 /** What of a machine's control status the state reads. */
-export type SendControl = Pick<MachineControl, "machineId" | "keys">;
+export type SendControl = Pick<MachineControl, "machineId" | "keys" | "remote">;
 
 const UNKNOWN: SendState = { kind: "unknown" };
 const CAN: SendState = { kind: "can" };
@@ -100,16 +100,21 @@ export function approvalOf(s: SendState, o: { device: boolean; keyKnown: boolean
 }
 
 /** `sendState` for any computer, from what this page knows now: drawn again as the signer,
- *  the device door and the rp id change. */
+ *  the device door and the rp id change. A machine paired on a remote spacesheep relay
+ *  (`control.remote.rpId`) is checked against this device's key for that remote rp id. */
 export function useSendStates(rp: string | null): (control: SendControl | undefined) => SendState {
-  const own = useOwnKeys(rp);
+  const localOwn = useOwnKeys(rp);
   const { view } = usePhone();
-  const secure = canSign(rp);
-  const keyKnown = !!rp && ownKeyKnown(rp);
   const account = accountBackend() !== null;
   return useCallback(
-    (control) => sendState(view, control, own, { keyKnown, secure, account }),
-    [view, own, keyKnown, secure, account],
+    (control) => {
+      const targetRp = control?.remote?.rpId ?? rp;
+      const own = targetRp === rp ? localOwn : targetRp ? ownKeys(targetRp) : [];
+      const keyKnown = !!targetRp && ownKeyKnown(targetRp);
+      const secure = canSign(targetRp);
+      return sendState(view, control, own, { keyKnown, secure, account });
+    },
+    [view, rp, localOwn, account],
   );
 }
 

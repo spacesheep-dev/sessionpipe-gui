@@ -146,20 +146,21 @@ export type SendGate = Pick<SessionSend, "rp" | "secure" | "tap" | "cooling" | "
  *  machine. `cooling`: the hour's line, where its end is known (approve.ts `exact`). */
 export function useSendGate(): (control: MachineControl | undefined) => SendGate {
   const rp = useRpId();
-  const secure = canSign(rp);
   const sendTo = useSendStates(rp);
   const catching = useCatching();
   const phase = usePhone().view?.phase;
   const cooling = phase?.kind === "cooling" && phase.exact ? SEND.long.from(ThisPhone(), clock(phase.until)) : null;
   const device = signerKind() === "device";
-  const keyKnown = !!rp && ownKeyKnown(rp);
   return useCallback(
     (control) => {
+      const effectiveRp = control?.remote?.rpId ?? rp;
+      const secure = canSign(effectiveRp);
+      const keyKnown = !!effectiveRp && ownKeyKnown(effectiveRp);
       const sendable = sendTo(control);
       const approval = approvalOf(sendable, { device, keyKnown });
-      return { rp, secure, tap: false, cooling, sendable, approval, catching };
+      return { rp: effectiveRp, secure, tap: false, cooling, sendable, approval, catching };
     },
-    [rp, secure, sendTo, catching, cooling, device, keyKnown],
+    [rp, sendTo, catching, cooling, device],
   );
 }
 
@@ -250,7 +251,8 @@ export function useSessionSend(
     draft?: string;
   } = {},
 ): SessionSend {
-  const rp = useRpId();
+  const localRp = useRpId();
+  const rp = control?.remote?.rpId ?? localRp;
   const notice = !!o.notice;
   const secure = canSign(rp);
   const grant = useGrant(rp);
