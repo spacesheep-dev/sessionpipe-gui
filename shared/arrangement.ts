@@ -9,6 +9,8 @@ import {
   ARRANGEMENT_FOLDERS_MAX,
   ARRANGEMENT_PINNED_MAX,
   ARRANGEMENT_PLACED_MAX,
+  ARRANGEMENT_TITLE_MAX,
+  ARRANGEMENT_TITLES_MAX,
   type Arrangement,
   type ArrangementFolder,
   type ArrangementPatch,
@@ -33,7 +35,7 @@ export class ArrangementError extends Error {
   }
 }
 
-const FIELDS = new Set<string>(["placed", "follow", "pinned", "folders", "inFolder"]);
+const FIELDS = new Set<string>(["placed", "follow", "pinned", "folders", "inFolder", "titles"]);
 const FOLDER_FIELDS = new Set<string>(["id", "name", "color"]);
 const COLORS = new Set<string>(LABEL_COLORS);
 const BAD_FOLDER_CHARS =
@@ -51,10 +53,18 @@ export function sanitizeFolderName(raw: string): string {
   return s;
 }
 
+/** Strips control, zero-width, and bidi override characters, collapses runs of whitespace
+ *  to single spaces, trims, and rejects titles with no visible non-format character. */
+export function sanitizeSessionTitle(raw: string): string {
+  const s = raw.replace(BAD_FOLDER_CHARS, " ").replace(/\s+/g, " ").trim();
+  if (!s.replace(/\p{Cf}/gu, "").trim()) return "";
+  return s;
+}
+
 const sameFolders = (a: readonly ArrangementFolder[], b: readonly ArrangementFolder[]): boolean =>
   a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.name === b[i]!.name && x.color === b[i]!.color);
 
-const sameInFolder = (
+const sameStringRecord = (
   a: Readonly<Record<SessionKey, string>> | undefined,
   b: Readonly<Record<SessionKey, string>>,
 ): boolean => {
@@ -70,10 +80,12 @@ function buildDoc(
   pinned: SessionKey[],
   folders: ArrangementFolder[],
   inFolder: Record<SessionKey, string>,
+  titles: Record<SessionKey, string>,
 ): Arrangement {
   const out: Arrangement = { rev, placed, pinned };
   if (folders.length > 0) out.folders = folders;
   if (Object.keys(inFolder).length > 0) out.inFolder = inFolder;
+  if (Object.keys(titles).length > 0) out.titles = titles;
   return out;
 }
 
@@ -110,6 +122,7 @@ export function applyArrangement(
   let pinned = doc.pinned;
   let folders: ArrangementFolder[] = doc.folders ? doc.folders.map((f) => ({ ...f })) : [];
   const inFolder: Record<SessionKey, string> = { ...(doc.inFolder ?? {}) };
+  const titles: Record<SessionKey, string> = { ...(doc.titles ?? {}) };
   let changed = false;
   const follow = p.follow;
   if (follow !== undefined) {
@@ -199,27 +212,52 @@ export function applyArrangement(
   for (const k of Object.keys(inFolder)) {
     if (pinSet.has(k) || (has(placed, k) && placed[k] !== null)) delete inFolder[k];
   }
-  if (!sameInFolder(doc.inFolder, inFolder)) changed = true;
-  return changed ? buildDoc(doc.rev + 1, placed, pinned, folders, inFolder) : doc;
+  if (!sameStringRecord(doc.inFolder, inFolder)) changed = true;
+  if (p.titles !== undefined) {
+    if (!isObject(p.titles)) throw new ArrangementError(400, "malformed");
+    for (const [key, raw] of Object.entries(p.titles)) {
+      if (!isSessionKey(key)) throw new ArrangementError(400, "malformed");
+      if (raw === null) {
+        if (has(titles, key)) delete titles[key];
+        continue;
+      }
+      if (typeof raw !== "string") throw new ArrangementError(400, "malformed");
+      const title = sanitizeSessionTitle(raw);
+      if (title.length === 0) {
+        if (has(titles, key)) delete titles[key];
+        continue;
+      }
+      if (title.length > ARRANGEMENT_TITLE_MAX) throw new ArrangementError(400, "malformed");
+      if (!known(key)) throw new ArrangementError(404, "not_found");
+      titles[key] = title;
+    }
+    if (Object.keys(titles).length > ARRANGEMENT_TITLES_MAX) throw new ArrangementError(413, "too_many");
+  }
+  if (!sameStringRecord(doc.titles, titles)) changed = true;
+  return changed ? buildDoc(doc.rev + 1, placed, pinned, folders, inFolder, titles) : doc;
 }
 
-/** The arrangement once the store forgot `key`: its own placement, its pin and its folder
- *  membership go (as its label does); a placement under it stays, inert, and works again
- *  if it comes back. */
+/** The arrangement once the store forgot `key`: its own placement, its pin, its folder
+ *  membership and its custom title go (as its label does); a placement under it stays,
+ *  inert, and works again if it comes back. */
 export function forgetInArrangement(doc: Arrangement, key: SessionKey): Arrangement {
   const pinnedHere = doc.pinned.includes(key);
   const inFolderHere = !!doc.inFolder && has(doc.inFolder, key);
-  if (!has(doc.placed, key) && !pinnedHere && !inFolderHere) return doc;
+  const titleHere = !!doc.titles && has(doc.titles, key);
+  if (!has(doc.placed, key) && !pinnedHere && !inFolderHere && !titleHere) return doc;
   const placed = { ...doc.placed };
   delete placed[key];
   const inFolder = { ...(doc.inFolder ?? {}) };
   delete inFolder[key];
+  const titles = { ...(doc.titles ?? {}) };
+  delete titles[key];
   return buildDoc(
     doc.rev + 1,
     placed,
     pinnedHere ? doc.pinned.filter((k) => k !== key) : doc.pinned,
     doc.folders ? doc.folders.map((f) => ({ ...f })) : [],
     inFolder,
+    titles,
   );
 }
 
@@ -265,5 +303,15 @@ export function cleanArrangement(raw: unknown): Arrangement {
       inFolder[key] = fid;
     }
   }
-  return buildDoc(rev, placed, pinned, folders, inFolder);
+  const titles: Record<SessionKey, string> = {};
+  if (isObject(r.titles)) {
+    for (const [key, val] of Object.entries(r.titles)) {
+      if (Object.keys(titles).length >= ARRANGEMENT_TITLES_MAX) break;
+      if (!isSessionKey(key) || typeof val !== "string") continue;
+      const title = sanitizeSessionTitle(val);
+      if (title.length < 1 || title.length > ARRANGEMENT_TITLE_MAX) continue;
+      titles[key] = title;
+    }
+  }
+  return buildDoc(rev, placed, pinned, folders, inFolder, titles);
 }

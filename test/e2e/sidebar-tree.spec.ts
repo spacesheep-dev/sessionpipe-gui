@@ -23,6 +23,7 @@ interface Arr {
   pinned: string[];
   folders?: { id: string; name: string; color?: string }[];
   inFolder?: Record<string, string>;
+  titles?: Record<string, string>;
 }
 const arrangement = async (request: APIRequestContext): Promise<Arr> =>
   (await (await request.get(ARRANGEMENT)).json()) as Arr;
@@ -1368,5 +1369,63 @@ test.describe("Sidebar project grouping and custom folders", () => {
     await expect(fRow).toBeVisible();
     await page.reload();
     await expect(page.locator('.stree [data-zone="folder"]', { hasText: "Quick Folder" })).toBeVisible();
+  });
+
+  test("inline session rename from sidebar via context menu, F2, double-click, Reset name, and Undo", async ({
+    page,
+    request,
+  }) => {
+    const tag = randomUUID().slice(0, 6);
+    const [s1] = await sessions(request, [{ title: `Rename ${tag} original`, state: "idle" }]);
+    await openPage(page, "/");
+    const r1 = row(page, s1!.key);
+    const card = page.locator(`article.card[data-flip="${s1!.key}"]`);
+    await expect(r1).toBeVisible();
+    await expect(card).toContainText(`Rename ${tag} original`);
+
+    // 1. Context menu Rename -> inline input in sidebar -> updates Sidebar + Board + persists.
+    await r1.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    const inp = page.locator(".stree .stree-inline-input");
+    await expect(inp).toBeFocused();
+    await inp.fill(`Launch ${tag}`);
+    await inp.press("Enter");
+    await expect(inp).toHaveCount(0);
+    await expect(r1).toContainText(`Launch ${tag}`);
+    await expect(card).toContainText(`Launch ${tag}`);
+    await expect.poll(async () => (await arrangement(request)).titles?.[s1!.key]).toBe(`Launch ${tag}`);
+
+    // Persists across reload.
+    await page.reload();
+    await expect(row(page, s1!.key)).toContainText(`Launch ${tag}`);
+    await expect(page.locator(`article.card[data-flip="${s1!.key}"]`)).toContainText(`Launch ${tag}`);
+
+    // 2. F2 opens inline edit; Escape cancels without changing the title and restores focus.
+    await row(page, s1!.key).focus();
+    await page.keyboard.press("F2");
+    await expect(inp).toBeFocused();
+    await inp.fill("Discarded title");
+    await inp.press("Escape");
+    await expect(inp).toHaveCount(0);
+    await expect(row(page, s1!.key)).toContainText(`Launch ${tag}`);
+    await expect(row(page, s1!.key)).toBeFocused();
+
+    // 3. Double-click edits inline and commits on Enter.
+    await row(page, s1!.key).dblclick();
+    await expect(inp).toBeFocused();
+    await inp.fill(`Renamed ${tag} twice`);
+    await inp.press("Enter");
+    await expect(row(page, s1!.key)).toContainText(`Renamed ${tag} twice`);
+    await expect.poll(async () => (await arrangement(request)).titles?.[s1!.key]).toBe(`Renamed ${tag} twice`);
+
+    // 4. Context menu Reset name reverts to automatic title; Undo restores custom name.
+    await row(page, s1!.key).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Reset name", exact: true }).click();
+    await expect(row(page, s1!.key)).toContainText(`Rename ${tag} original`);
+    await expect.poll(async () => (await arrangement(request)).titles?.[s1!.key]).toBeUndefined();
+
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(row(page, s1!.key)).toContainText(`Renamed ${tag} twice`);
+    await expect.poll(async () => (await arrangement(request)).titles?.[s1!.key]).toBe(`Renamed ${tag} twice`);
   });
 });

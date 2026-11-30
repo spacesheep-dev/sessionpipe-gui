@@ -5,13 +5,14 @@
 import {
   ARRANGEMENT_FOLDER_NAME_MAX,
   ARRANGEMENT_FOLDERS_MAX,
+  ARRANGEMENT_TITLE_MAX,
   type ArrangementFolder,
   LABEL_COLORS,
   LABEL_DEFAULT_NAMES,
   type LabelColor,
   type SessionKey,
 } from "@shared/api";
-import { sanitizeFolderName } from "@shared/arrangement";
+import { sanitizeFolderName, sanitizeSessionTitle } from "@shared/arrangement";
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAppState, useStore } from "../data/hooks";
 import {
@@ -21,12 +22,15 @@ import {
   type MoveFolderRequest,
   onFolderPrompt,
   onMoveFolder,
+  onSessionRename,
   recolorFolder,
   renameFolder,
+  renameSession,
+  type SessionRenameRequest,
 } from "../lib/arrange";
 import { usePhoneLayout } from "../lib/device";
 import { useFocusTrap } from "../lib/focus";
-import { sessionTitle } from "../lib/format";
+import { autoSessionTitle, sessionTitle } from "../lib/format";
 import { fuzzy } from "../lib/fuzzy";
 import { calmNextCommit, useSheetDrag } from "../lib/motion";
 import { usePath } from "../lib/router";
@@ -37,26 +41,32 @@ import "../styles/sidetree.css";
 export function MoveFolderHost() {
   const [pickReq, setPickReq] = useState<MoveFolderRequest | null>(null);
   const [promptReq, setPromptReq] = useState<FolderPromptRequest | null>(null);
+  const [renameReq, setRenameReq] = useState<SessionRenameRequest | null>(null);
   useEffect(() => onMoveFolder(setPickReq), []);
   useEffect(() => onFolderPrompt(setPromptReq), []);
+  useEffect(() => onSessionRename(setRenameReq), []);
   useEffect(() => {
     const close = () => {
       setPickReq(null);
       setPromptReq(null);
+      setRenameReq(null);
     };
     window.addEventListener("popstate", close);
     return () => window.removeEventListener("popstate", close);
   }, []);
-  if (!pickReq && !promptReq) return null;
+  if (!pickReq && !promptReq && !renameReq) return null;
   return (
     <MoveFolderOpen
       pickReq={pickReq}
       promptReq={promptReq}
+      renameReq={renameReq}
       closePick={() => setPickReq(null)}
       closePrompt={() => setPromptReq(null)}
+      closeRename={() => setRenameReq(null)}
       closeAll={() => {
         setPickReq(null);
         setPromptReq(null);
+        setRenameReq(null);
       }}
     />
   );
@@ -65,14 +75,18 @@ export function MoveFolderHost() {
 function MoveFolderOpen({
   pickReq,
   promptReq,
+  renameReq,
   closePick,
   closePrompt,
+  closeRename,
   closeAll,
 }: {
   pickReq: MoveFolderRequest | null;
   promptReq: FolderPromptRequest | null;
+  renameReq: SessionRenameRequest | null;
   closePick: () => void;
   closePrompt: () => void;
+  closeRename: () => void;
   closeAll: () => void;
 }) {
   const path = usePath();
@@ -94,6 +108,7 @@ function MoveFolderOpen({
           onClose={closePrompt}
         />
       )}
+      {renameReq && <SessionRenamePrompt key={renameReq.key} req={renameReq} onClose={closeRename} />}
     </>
   );
 }
@@ -412,6 +427,129 @@ function FolderPrompt({ req, onClose }: { req: FolderPromptRequest; onClose: () 
               </button>
               <button type="submit" className="btn btn--primary" disabled={!canSubmit}>
                 {submitLabel}
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
+    </>
+  );
+}
+
+function SessionRenamePrompt({ req, onClose }: { req: SessionRenameRequest; onClose: () => void }) {
+  const store = useStore();
+  const state = useAppState();
+  const ref = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const phone = usePhoneLayout();
+  const s = state.sessions.get(req.key);
+  const custom = state.arrangement.titles?.[req.key];
+  const auto = s ? autoSessionTitle(s) : "";
+  const [name, setName] = useState(() => (s ? sessionTitle(s) : (custom ?? "")));
+  const id = useId();
+  const formId = `${id}-form`;
+  useFocusTrap(ref, true, { onClose, initial: "input" });
+  useSheetDrag(ref, onClose, { handle: ".menu-grab, .menu-sheet-head, .pick-ios-bar-title", enabled: phone });
+  useEffect(() => {
+    if (!s) onClose();
+  }, [s, onClose]);
+  useEffect(() => {
+    inputRef.current?.select();
+  }, []);
+
+  if (!s) return null;
+  const clean = sanitizeSessionTitle(name);
+  const hasCustom = !!custom;
+  const canSubmit = (clean.length >= 1 || hasCustom) && clean.length <= ARRANGEMENT_TITLE_MAX;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    onClose();
+    calmNextCommit();
+    renameSession(store, req.key, clean || null);
+  };
+  const reset = () => {
+    onClose();
+    calmNextCommit();
+    renameSession(store, req.key, null);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className={phone ? "menu-scrim" : "menu-scrim menu-scrim--dialog"}
+        aria-label="Close"
+        onClick={onClose}
+        data-dismiss
+      />
+      <div
+        className={phone ? "menu-sheet pick-sheet" : "confirm pick-dialog"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        ref={ref}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key !== "Tab" && e.key !== "Escape") e.stopPropagation();
+        }}
+      >
+        {phone && <span className="menu-grab" aria-hidden="true" />}
+        {phone ? (
+          <header className="pick-ios-bar">
+            <button type="button" className="pick-ios-btn" onClick={onClose}>
+              Cancel
+            </button>
+            <h2 className="pick-ios-bar-title ellipsis" id={`${id}-title`}>
+              Rename session
+            </h2>
+            <button type="submit" form={formId} className="pick-ios-btn pick-ios-btn--primary" disabled={!canSubmit}>
+              Save
+            </button>
+          </header>
+        ) : (
+          <h2 className="confirm-title" id={`${id}-title`}>
+            Rename session
+          </h2>
+        )}
+        <form id={formId} onSubmit={submit} className="stree-folder-form">
+          <input
+            ref={inputRef}
+            className="field pick-field"
+            type="text"
+            value={name}
+            maxLength={ARRANGEMENT_TITLE_MAX}
+            placeholder={auto || "Session name"}
+            aria-label="Session name"
+            enterKeyHint="done"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                onClose();
+              }
+            }}
+          />
+          {phone && hasCustom && (
+            <div className="menu-sheet-group">
+              <button type="button" className="menu-sheet-item" onClick={reset}>
+                Reset to automatic name
+              </button>
+            </div>
+          )}
+          {!phone && (
+            <div className="confirm-actions">
+              {hasCustom && (
+                <button type="button" className="btn" onClick={reset} style={{ marginRight: "auto" }}>
+                  Reset name
+                </button>
+              )}
+              <button type="button" className="btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn--primary" disabled={!canSubmit}>
+                Save
               </button>
             </div>
           )}

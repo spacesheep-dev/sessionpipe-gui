@@ -43,6 +43,7 @@ import {
   askFitsRow,
   attentionMessage,
   codeSpans,
+  customSessionTitle,
   harnessMark,
   isCodeSpan,
   isPlanReview,
@@ -182,7 +183,7 @@ export const SessionCard = memo(function SessionCard({
   startTitle,
 }: SessionCardProps) {
   const store = useStore();
-  const title = !s.title?.trim() && startTitle ? startTitle : sessionTitle(s);
+  const title = !customSessionTitle(s.key) && !s.title?.trim() && startTitle ? startTitle : sessionTitle(s);
   const agents = s.agents ?? [];
   // A child session that is one of its agents shows once, as that agent's row.
   const twins = new Set(agents.map((a) => a.session).filter(Boolean));

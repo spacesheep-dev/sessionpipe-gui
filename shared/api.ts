@@ -813,6 +813,10 @@ export const ARRANGEMENT_PINNED_MAX = 100;
 export const ARRANGEMENT_FOLDERS_MAX = 50;
 /** Longest custom folder name (characters after trimming). */
 export const ARRANGEMENT_FOLDER_NAME_MAX = 40;
+/** Custom session titles the server keeps at most. */
+export const ARRANGEMENT_TITLES_MAX = 500;
+/** Longest custom session title (characters after trimming). */
+export const ARRANGEMENT_TITLE_MAX = 120;
 /** A custom folder's id: lowercase slug or generated id, 1..40 chars. */
 export const FOLDER_ID_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
@@ -839,17 +843,21 @@ export interface Arrangement {
   folders?: ArrangementFolder[];
   /** Root session key -> custom folder id. Omitted when empty for v1 compat. */
   inFolder?: Record<SessionKey, string>;
+  /** Custom session titles set by the person (display only). Omitted when empty for v1 compat. */
+  titles?: Record<SessionKey, string>;
 }
 
 /** A change (PATCH). `placed` sets placements, `follow` takes them away (the session
  *  follows its events again), `pinned` is the whole new list, `folders` is the whole new
- *  ordered list, and `inFolder` merges folder memberships (`null` removes). */
+ *  ordered list, `inFolder` merges folder memberships (`null` removes), and `titles` merges
+ *  custom session titles (`null` or empty clears back to automatic title). */
 export interface ArrangementPatch {
   placed?: Record<SessionKey, SessionKey | null>;
   follow?: SessionKey[];
   pinned?: SessionKey[];
   folders?: ArrangementFolder[];
   inFolder?: Record<SessionKey, string | null>;
+  titles?: Record<SessionKey, string | null>;
 }
 
 export const EMPTY_ARRANGEMENT: Arrangement = Object.freeze({ rev: 0, placed: {}, pinned: [] }) as Arrangement;
