@@ -6,6 +6,17 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.8.14] - 2026-11-30
+
+### Added
+
+- **Inline session renaming from the sidebar.** Right-click any session row and choose
+  **Rename**, double-click a desktop sidebar row, or press `F2` to rename it in place
+  (touch screens and non-sidebar menus open a lightweight rename sheet). Custom names are
+  stored in `arrangement.titles` alongside pins, custom folders, and tree placement —
+  updating the sidebar, Board, session header, split tabs, `⌘K` palette, and toasts
+  immediately, with **Reset name** and Undo support.
+
 ### Fixed
 
 - **A Windows folder spelled in another case is one project in the sidebar.** Sessions in
@@ -2421,7 +2432,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...HEAD
+[0.8.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...v0.8.14
 [0.8.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.12...v0.8.13
 [0.8.12]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.10...v0.8.11
