@@ -6,6 +6,26 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.8.15] - 2026-11-30
+
+### Added
+
+- **Change same-device `sessionpipe` settings directly in the GUI.** When running the
+  desktop app or opening the local receiver on the same computer (loopback-only), the
+  matching card on **Machines** is marked **This device** and lets you edit permission mode
+  (`Safe` / `Auto` / `Inherit`), allowed folders, agent-to-agent asking, Claude.ai session
+  titles, and automatic updates without leaving the app. In **New session**, when targeting
+  this device in `safe` or `inherit` mode, the Permission picker includes one-click
+  **Switch to Auto** / **Inherit** / **Machine settings…** actions. Remote machines remain
+  strictly read-only.
+
+### Fixed
+
+- **Usage / Pool `NaN% left` when using a SpaceSheep relay.** Normalizes snake_case pool
+  rate-limit windows returned by SpaceSheep (`utilization_pct`, `resets_at`, `limited_by`)
+  before rendering and guards against non-finite values so every account shows accurate
+  remaining quota.
+
 ## [0.8.14] - 2026-11-30
 
 ### Added
@@ -2440,7 +2460,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...HEAD
+[0.8.15]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...v0.8.15
 [0.8.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...v0.8.14
 [0.8.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.12...v0.8.13
 [0.8.12]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.11...v0.8.12
