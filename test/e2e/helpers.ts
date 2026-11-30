@@ -57,7 +57,9 @@ export async function holdBoard(page: Page): Promise<void> {
   await expect(list).toBeVisible();
   const at = await list.evaluate((el) => {
     const box = el.getBoundingClientRect();
-    const x = box.left + box.width / 2;
+    // Stay near the left edge of the board list so opening the right-hand split panel never
+    // slides over the pointer and releases `data-held`.
+    const x = box.left + Math.min(80, box.width / 4);
     const bottom = Math.min(box.bottom, innerHeight);
     for (let top = Math.max(box.top, 0); top < bottom; top++) {
       if (!el.contains(document.elementFromPoint(x, top))) continue;

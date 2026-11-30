@@ -17,12 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: typecheck · lint · unit · build · e2e
+  checks-fast:
+    name: typecheck · lint · unit · build
     runs-on: ubuntu-latest
-    # On GitHub's own runners the whole job takes 27 to 30 minutes (Playwright alone 24):
-    # at 30 it was cut off before it could say pass or fail, on main too.
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -58,6 +56,42 @@ jobs:
       # when it is absent, so a bare clone builds.
       - run: npm run build
 
+  e2e:
+    name: e2e (${{ matrix.label }})
+    needs: checks-fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: desktop 1/3
+            slug: desktop-1
+            browsers: chromium
+            args: --project=desktop --shard=1/3
+          - label: desktop 2/3
+            slug: desktop-2
+            browsers: chromium
+            args: --project=desktop --shard=2/3
+          - label: desktop 3/3
+            slug: desktop-3
+            browsers: chromium
+            args: --project=desktop --shard=3/3
+          - label: phone · duo
+            slug: phone-duo
+            browsers: chromium webkit
+            args: --project=phone --project=duo --project=duo-webkit
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
       # --with-deps asks apt for the libraries and fonts the browsers want. The runner's
       # image has Chromium's already, and apt there can lose Ubuntu's archive for an hour at
       # a time ("Temporary failure resolving 'archive.ubuntu.com'", 2026-11-11: every run red
@@ -65,10 +99,38 @@ jobs:
       # compares pixels, and a browser that cannot start fails the suites below all the same.
       # WebKit is the engine of the iPhone app's WKWebView: the duo-webkit project runs in it.
       - name: Playwright browsers
-        run: npx playwright install --with-deps chromium webkit || npx playwright install chromium webkit
+        run: npx playwright install --with-deps ${{ matrix.browsers }} || npx playwright install ${{ matrix.browsers }}
 
-      - name: Playwright (desktop, phone and the iPhone Duo's shapes; demo mode on :7311 / :7312)
-        run: npm run test:e2e
+      - name: Playwright (${{ matrix.label }})
+        run: npx playwright test ${{ matrix.args }}
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.slug }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  e2e-control:
+    name: e2e (control channel)
+    needs: checks-fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Playwright browsers
+        run: npx playwright install --with-deps chromium || npx playwright install chromium
 
       - name: Playwright (control channel)
         run: npx playwright test -c web/e2e/playwright.config.ts
@@ -76,8 +138,26 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-control
           path: |
-            playwright-report
             test-results
           retention-days: 7
+
+  # Required status check for the main branch ruleset: aggregates the fast checks and
+  # sharded Playwright jobs under the single expected context name.
+  checks:
+    name: typecheck · lint · unit · build · e2e
+    needs: [checks-fast, e2e, e2e-control]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all CI jobs passed
+        shell: bash
+        run: |
+          if [ "${{ needs.checks-fast.result }}" != "success" ] ||
+             [ "${{ needs.e2e.result }}" != "success" ] ||
+             [ "${{ needs.e2e-control.result }}" != "success" ]; then
+            echo "checks-fast=${{ needs.checks-fast.result }} e2e=${{ needs.e2e.result }} e2e-control=${{ needs.e2e-control.result }}"
+            exit 1
+          fi

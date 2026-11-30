@@ -1318,35 +1318,45 @@ test("a phone's browser on the board's plain-http LAN or tailnet address is told
   const lan = info.urls.lan.find((u) => u.startsWith("http:"));
   test.skip(!lan, "this machine reports no LAN IPv4 address (GET /api/ui/info urls.lan is empty)");
   // A board with no TLS mode and no other address to send from, as a receiver started
-  // without --tls is.
-  await page.route("**/api/ui/info", async (route: Route) => {
-    const response = await route.fetch();
-    const json = (await response.json()) as { control?: Record<string, unknown> };
-    await route.fulfill({
-      response,
-      json: { ...json, tls: null, remote: null, control: { ...json.control, origins: [] } },
-    });
-  });
+  // without --tls is. Scoped to `lanOrigin` so in-flight polls from the previous localhost
+  // page aren't intercepted and disposed mid-navigation.
   const lanOrigin = new URL(lan!).origin;
-  await page.goto(`${lanOrigin}${sessionUrl(s.harness, s.id)}?k=${info.uiKey}`);
-  expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
-  await expect(composer(page)).toBeDisabled();
-  const foot = page.locator(".ctl-foot");
-  const clip = page.locator(".att-btn");
-  await expect(clip).toHaveAttribute("aria-disabled", "true");
-  if (isMobile) {
-    const words =
-      "To send from this phone, use the sessionpipe app (scan the code on /connect) or open this board over HTTPS (start it with --tls).";
-    await expect(foot).toHaveAttribute("data-reason", "phone-http");
-    await expect(foot.locator(".ctl-hint")).toHaveText(words);
-    await expect(foot.getByRole("link", { name: "/connect" })).toHaveAttribute("href", "/connect");
-    await expect(clip).toHaveAttribute("title", words);
-    await shots(page, "13-phone-on-plain-http");
-  } else {
-    // A computer's browser keeps the passkey's words.
-    await expect(foot).toHaveAttribute("data-reason", "blocked");
-    await expect(foot.locator(".ctl-hint")).toContainText(/passkeys need https or localhost/);
-    await expect(clip).toHaveAttribute("title", "Attach pictures");
+  const infoRoute = `${lanOrigin}/api/ui/info`;
+  await page.route(infoRoute, async (route: Route) => {
+    try {
+      const response = await route.fetch();
+      const json = (await response.json()) as { control?: Record<string, unknown> };
+      await route.fulfill({
+        response,
+        json: { ...json, tls: null, remote: null, control: { ...json.control, origins: [] } },
+      });
+    } catch {
+      await route.abort().catch(() => {});
+    }
+  });
+  try {
+    await page.goto(`${lanOrigin}${sessionUrl(s.harness, s.id)}?k=${info.uiKey}`);
+    expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+    await expect(composer(page)).toBeDisabled();
+    const foot = page.locator(".ctl-foot");
+    const clip = page.locator(".att-btn");
+    await expect(clip).toHaveAttribute("aria-disabled", "true");
+    if (isMobile) {
+      const words =
+        "To send from this phone, use the sessionpipe app (scan the code on /connect) or open this board over HTTPS (start it with --tls).";
+      await expect(foot).toHaveAttribute("data-reason", "phone-http");
+      await expect(foot.locator(".ctl-hint")).toHaveText(words);
+      await expect(foot.getByRole("link", { name: "/connect" })).toHaveAttribute("href", "/connect");
+      await expect(clip).toHaveAttribute("title", words);
+      await shots(page, "13-phone-on-plain-http");
+    } else {
+      // A computer's browser keeps the passkey's words.
+      await expect(foot).toHaveAttribute("data-reason", "blocked");
+      await expect(foot.locator(".ctl-hint")).toContainText(/passkeys need https or localhost/);
+      await expect(clip).toHaveAttribute("title", "Attach pictures");
+    }
+  } finally {
+    await page.unroute(infoRoute);
   }
 });
 
