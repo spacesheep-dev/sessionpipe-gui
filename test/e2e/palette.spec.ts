@@ -37,30 +37,33 @@ import {
 } from "./control-helpers.js";
 import { EVENTS, INFO, openBoard, openPage, openPrompt, sessionUrl, tier1Batch } from "./helpers.js";
 
-/** Every title a demo session can learn mid-run (the scripts', nested ones included) and
- *  the backfilled ones: a session not on the board yet may still be in the palette, so the
- *  word typed must pick out one title among all of them, not only the board's. */
+/** Every title and subagent description a demo session can learn mid-run (the scripts',
+ *  nested ones included) and the backfilled ones: a session or subagent not on the board yet
+ *  may still rank in the palette, so the word typed must pick out one title among all of them,
+ *  not only the board's. */
+const DEMO_SCRIPT_JSON = JSON.stringify([
+  CLAUDE_TURNS,
+  CODEX_TURNS,
+  GEMINI_TURNS,
+  ANTIGRAVITY_TURNS,
+  CURSOR_TURNS,
+  BACKGROUND_TURNS,
+  SCHEDULED_TURNS,
+  RESUME_TURN,
+  SILENT_TURN,
+  PARALLEL_TURN,
+  UNATTENDED_TURN,
+  CODEX_ASKED_TURN,
+  ASK_TURN,
+  HANDOFF_PARENT_TURN,
+  HANDOFF,
+]);
 const DEMO_TITLES: string[] = [
   ...BACKFILL_TITLES.map((t) => t.text),
-  ...[
-    ...JSON.stringify([
-      CLAUDE_TURNS,
-      CODEX_TURNS,
-      GEMINI_TURNS,
-      ANTIGRAVITY_TURNS,
-      CURSOR_TURNS,
-      BACKGROUND_TURNS,
-      SCHEDULED_TURNS,
-      RESUME_TURN,
-      SILENT_TURN,
-      PARALLEL_TURN,
-      UNATTENDED_TURN,
-      CODEX_ASKED_TURN,
-      ASK_TURN,
-      HANDOFF_PARENT_TURN,
-      HANDOFF,
-    ]).matchAll(/"title":\{"text":"((?:[^"\\]|\\.)*)"/g),
-  ].map((m) => JSON.parse(`"${m[1]}"`) as string),
+  ...[...DEMO_SCRIPT_JSON.matchAll(/"title":\{"text":"((?:[^"\\]|\\.)*)"/g)].map(
+    (m) => JSON.parse(`"${m[1]}"`) as string,
+  ),
+  ...[...DEMO_SCRIPT_JSON.matchAll(/"description":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string),
 ];
 
 /** The card shows a long title up to its first sentence or an ellipsis; the palette and the

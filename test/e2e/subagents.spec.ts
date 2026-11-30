@@ -232,16 +232,16 @@ test.describe("subagents", () => {
     await bm25(page);
     await page.keyboard.press("ControlOrMeta+k");
     const pal = page.getByRole("dialog", { name: "Command palette" });
-    await page.keyboard.type("is:subagent invalidation");
+    const input = pal.getByRole("combobox");
+    await expect(input).toBeFocused();
+    await input.fill("is:subagent invalidation");
     const first = pal.locator(".pal-row").first();
     await expect(first.locator(".pal-label")).toContainText("Explore · Check cache invalidation");
     await expect(first.locator(".pal-detail")).toHaveText(TITLE);
     // An agent found by a word of its session's title shows the word there, bold.
-    await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.type("is:subagent bm25");
+    await input.fill("is:subagent bm25");
     await expect(pal.locator(".pal-row", { hasText: TITLE }).first().locator(".pal-detail u")).toHaveText(["BM25"]);
-    await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.type("is:subagent invalidation");
+    await input.fill("is:subagent invalidation");
     await expect(first.locator(".pal-label")).toContainText("Explore · Check cache invalidation");
     await page.keyboard.press("Enter");
     await expect(pal).toBeHidden();
