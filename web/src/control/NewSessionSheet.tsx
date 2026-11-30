@@ -80,6 +80,7 @@ import { HeldNotice, useHeld } from "./HeldNotice";
 import type { HeldMeta } from "./held";
 import { HELD_WORDS } from "./heldWords";
 import { useGrant, useRpId } from "./hooks";
+import { isThisLocalMachine, useLocalMachine } from "./localMachine";
 import {
   agentLeft,
   closeNewSession,
@@ -1158,12 +1159,92 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     </>
   );
 
+  const local = useLocalMachine(!accountMode());
+  const isLocalTarget = isThisLocalMachine(local.settings, machine);
+  const localModePending = isLocalTarget && local.settings?.mode && c?.mode && local.settings.mode !== c.mode;
   const capped =
-    c?.mode === "safe"
-      ? `${machine} is in safe mode. Wider levels are set at the machine.`
-      : c?.mode === "inherit"
-        ? `${machine} runs agents as your own sessions there. A level named here is at most Safe.`
-        : undefined;
+    c?.mode === "safe" ? (
+      isLocalTarget ? (
+        <span className="ns-mode-switch" data-local-mode-switch>
+          <span>
+            {localModePending
+              ? `Switched to ${local.settings!.mode} mode — updating ${machine}…`
+              : `${machine} is in safe mode.`}
+          </span>
+          {!localModePending && (
+            <span className="ns-mode-actions">
+              <button
+                type="button"
+                className="link"
+                disabled={local.busy}
+                onClick={() => void local.apply({ kind: "mode", mode: "auto" })}
+              >
+                {local.busy ? "Switching…" : "Switch to Auto"}
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                disabled={local.busy}
+                onClick={() => void local.apply({ kind: "mode", mode: "inherit" })}
+              >
+                Inherit
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  closeNewSession();
+                  navigate("/machines");
+                }}
+              >
+                Machine settings…
+              </button>
+            </span>
+          )}
+          {local.error && <span className="ns-mode-err">{local.error}</span>}
+        </span>
+      ) : (
+        `${machine} is in safe mode. Wider levels are set at the machine.`
+      )
+    ) : c?.mode === "inherit" ? (
+      isLocalTarget ? (
+        <span className="ns-mode-switch" data-local-mode-switch>
+          <span>
+            {localModePending
+              ? `Switched to ${local.settings!.mode} mode — updating ${machine}…`
+              : `${machine} runs agents as your own sessions here.`}
+          </span>
+          {!localModePending && (
+            <span className="ns-mode-actions">
+              <button
+                type="button"
+                className="link"
+                disabled={local.busy}
+                onClick={() => void local.apply({ kind: "mode", mode: "auto" })}
+              >
+                {local.busy ? "Switching…" : "Switch to Auto"}
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  closeNewSession();
+                  navigate("/machines");
+                }}
+              >
+                Machine settings…
+              </button>
+            </span>
+          )}
+          {local.error && <span className="ns-mode-err">{local.error}</span>}
+        </span>
+      ) : (
+        `${machine} runs agents as your own sessions there. A level named here is at most Safe.`
+      )
+    ) : undefined;
   const permissionSelect = showPermission && (
     <Select<RunLevel>
       labelledBy="ns-permission"
