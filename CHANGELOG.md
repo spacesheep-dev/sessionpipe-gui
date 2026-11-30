@@ -6,6 +6,158 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.8.15] - 2026-11-30
+
+### Added
+
+- **Change same-device `sessionpipe` settings directly in the GUI.** When running the
+  desktop app or opening the local receiver on the same computer (loopback-only), the
+  matching card on **Machines** is marked **This device** and lets you edit permission mode
+  (`Safe` / `Auto` / `Inherit`), allowed folders, agent-to-agent asking, Claude.ai session
+  titles, and automatic updates without leaving the app. In **New session**, when targeting
+  this device in `safe` or `inherit` mode, the Permission picker includes one-click
+  **Switch to Auto** / **Inherit** / **Machine settings…** actions. Remote machines remain
+  strictly read-only.
+
+### Fixed
+
+- **Usage / Pool `NaN% left` when using a SpaceSheep relay.** Normalizes snake_case pool
+  rate-limit windows returned by SpaceSheep (`utilization_pct`, `resets_at`, `limited_by`)
+  before rendering and guards against non-finite values so every account shows accurate
+  remaining quota.
+
+## [0.8.14] - 2026-11-30
+
+### Added
+
+- **Inline session renaming from the sidebar.** Right-click any session row and choose
+  **Rename**, double-click a desktop sidebar row, or press `F2` to rename it in place
+  (touch screens and non-sidebar menus open a lightweight rename sheet). Custom names are
+  stored in `arrangement.titles` alongside pins, custom folders, and tree placement —
+  updating the sidebar, Board, session header, split tabs, `⌘K` palette, and toasts
+  immediately, with **Reset name** and Undo support.
+
+### Fixed
+
+- **Approving the desktop app when using a SpaceSheep relay.** Allows a local receiver's
+  native signer to read keys and sign for its connected SpaceSheep relay RP ID, checks
+  relayed machines against their remote RP ID across the composer, Inbox, and Machines page,
+  and routes `/add-device` directly to SpaceSheep's device approval flow instead of local
+  passkey pairing.
+- **Sidebar usage footer spacing and alignment.** Resets flex direction and grid columns
+  inside `.usage-line` so the account name, window label, and remaining quota sit vertically
+  centered with balanced padding and breathing room.
+- **A Windows folder spelled in another case is one project in the sidebar.** Sessions in
+  `C:\Users\Me\Proj` and `c:\users\me\proj`, or `~\Code\acme` and `~\code\acme`, were
+  two Projects groups, labelled `Me/Proj` and `me/proj`; Windows folders ignore case, so
+  they are one group now. POSIX folders still tell case apart.
+
+## [0.8.13] - 2026-11-27
+
+Eliminates the double scrollbar when the split session panel is open by scrolling the main pane independently and locking outer document overflow while split view is active (with seamless scroll position transfer and covering-panel lock). Introduces a unified, branded `1.25px` optical-stroke icon system across the navigation rail, sidebar tree, panel bars, menus, and settings, and equalizes chrome and button sizing across the desktop icon rail (`36×36` with `20×20` icons top and bottom), sidebar header controls (`28×28` with `16×16` icons), and calmer unread status dots.
+
+## [0.8.12] - 2026-11-26
+
+Mobile refinement round bringing Pinned, Custom Folders, and Projects organization to phone and iPad: the phone Board gains a Status | Organized segmented switcher (plus View options controls) displaying active sessions grouped under Pinned, Custom Folders (with Finder color dots, collapse, rolled-up status lamps, actions menu, and + New folder), and auto-disambiguated Projects with per-project + New session launch; compact phones now support Pin/Unpin and searchable folder pickers. Hardens the iPad touch sidebar (synced fold state, reliable long-press action sheets on headings and rows, discoverable 44×44 folder ⋯ buttons, single-line New session truncation, and 44pt touch geometry) and iOS sheets (keyboard-riding --kb layout, swipe-down dismissal, native 3-column iOS folder create/rename bar with single-row color swatch picker, and 16px no-zoom mobile inputs).
+
+## [0.8.11] - 2026-11-26
+
+Native macOS polish across Views & Plugins, New Session composer, and Sidebar session organization: Views & Plugins adopts a System Settings Extensions layout with collapsible drawers and allowlist SVG sanitization; New Session adds smart folder naming, per-machine favorites, and pool-aware quota readouts; the sidebar adds project grouping and synced custom folders with Finder color dots, drag-and-drop, spring-load expand, keyboard shortcuts, and full Undo. Also fixes macOS collapsed-rail icon overlap and icon consistency across the app, removes italics from preview titles, and automatically nests Antigravity subagents and swarm workers under their parent sessions.
+
+## [0.8.10] - 2026-11-25
+
+The session-tree sidebar lands with its full desktop, iPad, and touch polish: an icon rail beside a resizable sessions column, receiver-backed arrangement synced across devices, stable three-block ordering, outliner keyboard chords, stepped child rails, floating needs-you jump pill, compact iPad foot row, and smoother live Feed rendering. Usage gains polished account pool cards with collapsible windows, calm status pills, and local Antigravity quota polling.
+
+## [0.8.9] - 2026-11-25
+
+A session's page now lists the sessions it asked or launched, each child row names the
+computer it runs on, and a waiting child in the Inbox says whom it works for. Sessions
+started or continued by a sessionpipe trigger rule say so on their page and on their
+Board card. And fixes for Needs you counts and mute following child sessions,
+out-of-order attention events, contradictory search `in:` filters, and long computer
+names in the Inbox.
+
+### Added
+
+- **The sidebar lists your sessions as a tree you can arrange.** Under the pages, New
+  session, then Pinned and Sessions: one line a session, its agent's mark, its title, a
+  small computer mark where it runs on another computer than the session above it, and
+  its state at the end (the turning ring
+  while it works, the orange disc while it needs you). A session another one asked or ran
+  sits under it on one rail; a parent folds, and stays folded on this device. The list is
+  the Board's, in the Board's order, less what you hid: thirty, then Show more. A session
+  you start is in it at once, as on the Board, and the list never says "None yet" while
+  it is still loading or reconnecting. Drag a row
+  onto another to put it under it, between rows to bring it to the top level, onto Pinned
+  to pin it; Esc puts it back, and every move has Undo. The keys walk the tree, and every
+  session's menu, on the phone too, has Pin, Move under… and Move to top level. The Board
+  nests the same way, and every device shows the same arrangement. It is how you see the
+  tree, nothing more: nothing is sent to a computer, and a session's page still says whom
+  it works for; a session you placed under another is listed there as "placed by you".
+- **On a computer, the pages are an icon rail at the window's edge, and your sessions a
+  column beside it.** The column starts with New session, always in view (and the place
+  to drop a row to pin it), then Pinned and Sessions, with one line of usage at its
+  foot: the account with the least left. Its edge drags from 220 to 400 points; it
+  starts at 288 and this device keeps what you chose, and a double-click puts it back.
+  The rail's top button, or ⌃⌘S (Ctrl+B off a Mac), hides and shows it, remembered on
+  this device. Where the window is too narrow for it beside a 600 point page it narrows
+  to 220 and then steps aside: the same button shows it over the page, and Esc, a click
+  outside or opening a session puts it away. The list fades at an end where it goes on.
+  On a tablet the sidebar keeps its own form: Board, Inbox, Search and More over your
+  sessions, from 264 to 320 points wide.
+- **A session's page lists the sessions it asked.** Under the bar, "Asked sessions": each
+  agent it asked or launched, with its state, its agent, its title, the computer it runs
+  on and when it last moved; one that needs you first, five and "Show all". A row opens
+  the session; beside it, or in its menu, Open beside and Message, which asks that session
+  through Ask another agent with the answer brought back. The launched runs that the bar
+  named move into the list.
+- **A session's row under its parent names the computer it runs on, and its prompt in the
+  Inbox says whom it works for.** On the Board, a child session's row has its computer
+  before its state ("studio-mac · needs you"), under its title on a phone. In the Inbox,
+  a prompt from a session another one asked, launched or ran as a subagent says "for" and
+  that session's title after its own. A long computer name is cut in its middle, its start
+  and end kept; a long title after "for" ends after a whole word.
+- **A session one of your rules ran says so.** When a sessionpipe trigger starts or
+  continues a session on your computer, the line under its title says "Started by trigger
+  card-todo" or "Continued by trigger card-todo" ("Run by trigger card-todo" when the
+  app did not see how that run began), and its card on the Board carries "trigger
+  card-todo" after where it runs. On a phone or in a narrow column nothing on either line
+  is cut while the line holds it all; where it does not, the repo makes room first, then
+  the name is cut in its middle, keeping its end. On a wide Board row a name is cut past
+  18em (about 28 characters) and beside a desktop session's title past 24em, whatever
+  the room. On the session's page the sentence's tooltip, also from the keyboard and read
+  by a screen reader, says the rule lives on that computer and is made, paused and
+  removed only there (`sessionpipe trigger list`); the card's mark has the whole name as
+  its tooltip. Only the rule's name reaches the app; nothing is allowed, hidden or sorted
+  because of it.
+
+### Fixed
+
+- **Search's `in:` with nothing left searches nothing.** `in:prompt -in:prompt`, or every
+  field excluded, searched every field; it now finds nothing and offers to search without
+  filters. A list with no words whose `in:` leaves out prompts (`agent:codex in:reply`) no
+  longer shows each session's first prompt.
+- **A session that asks you something shows it until it is over, whatever order its
+  events arrive in.** When a session's events reached the receiver out of order (a relay,
+  a retry, the outbox catching up), a tool or turn event from before a question, arriving
+  after it, closed it: the session stopped showing "needs you" while it still waited. And
+  a question from before the session ended, or before its answer or the next step,
+  arriving last, showed "needs you" and its toast on a session that had finished or gone
+  on, for up to a day. Each now reads as it happened.
+- **A session another one asked takes its parent into Needs you, and is quiet when its
+  parent is.** Needs you's count now matches the Inbox badge.
+- **A computer's name too long for an Inbox row is cut in its middle instead of running
+  off the row.** Its start and end stay, and the whole name is its tooltip.
+
+## [0.8.8] - 2026-11-24
+
+The iPhone app on a screen that folds: it is the touch app at every width, with a sidebar
+and centred sheets when there is room, nothing under the band iOS keeps at the side, the
+place you were reading kept through a fold, and a keyboard that never covers what you
+type. A device that is not approved yet says so in one sentence everywhere, an iPad says
+iPad, cards open beside the sidebar, and Search has a Cancel. And a round of fixes, most
+of them from contributors, in search, the command line, limits and uploads.
+
 ### Changed
 
 - **A touch screen has the touch app at any width.** A tablet turned on its side, a phone
@@ -27,17 +179,22 @@ All notable changes to `sessionpipe-gui`. The format follows
 - **With room, sheets and menus float in the middle, and each page reads down one
   column.** On a tablet and on a phone opened flat, New session, Ask another agent and
   adding an account are a sheet of at most 540 pt in the middle, over a dimmed page; a
-  tap beside it closes it. A row's menu, Labels and Display are a card of at most 400 pt,
+  tap beside it closes it. A row's menu, Labels, Display and a page's Filter are a card
+  of at most 400 pt in the middle of the page beside the sidebar, never over the sidebar,
   and a choice in a sheet opens as a list under its button, also one tapped while the
-  sheet is still coming up, which rides up with it. The Board, the Inbox, Search,
-  Machines and Settings keep to a column of 672 pt. A phone held upright, a folded phone,
-  Split View and a window with a mouse are unchanged.
+  sheet is still coming up, which rides up with it. The Board, the Inbox, Search, Machines
+  and Settings keep to a column of 672 pt. A phone held upright, a folded phone, Split
+  View and a window with a mouse are unchanged.
 - **On a wide touch screen a reply reads in lines of about 70 characters.** On a tablet,
   and on a phone opened flat or turned on its side, a reply's lines ran to 90 and 115
   characters, too long for the eye to find the next one. Its paragraphs, lists, quotes and
   headings now stop at about 70, from the column's leading edge, at any text size; its
   code and tables keep the column, and the bubble of what you wrote is no wider than the
-  prose. A phone held upright and a window with a mouse are unchanged.
+  prose. That is where the session's column is 640 pt wide or more, as on a tablet on its
+  side; in a narrower one, beside the sidebar on a phone opened flat or on a tablet held
+  upright, a reply runs to the column's edge, as your messages and the message field do,
+  so its right edge is not ragged. A phone held upright and a window with a mouse are
+  unchanged.
 - **The iPhone app fills iPhone Duo's screens.** Built with Xcode 26, it showed in a box
   with black bars round it, folded and opened. It is now built with Xcode 27.1 and reaches
   the edges of both screens, with its controls clear of the status bar at the side.
@@ -48,6 +205,20 @@ All notable changes to `sessionpipe-gui`. The format follows
   "Ask another agent…" under the message field, and Search's large title and its filters,
   fold away while the keyboard is up, so the field, Send and a few results fit above it;
   they come back when it goes. A taller phone keeps them.
+- **A device not approved yet says so in one sentence everywhere.** Under a prompt, under
+  the message field, in the Inbox, New session, Ask another agent and Machines it reads
+  "This iPhone can't send yet." with Approve this iPhone, where it said "can't answer yet",
+  "isn't approved yet" and "Approve this iPhone to send". The iPad app says "this iPad".
+  Where a prompt's computer has not added the device yet, a touch screen no longer shows
+  Allow and Deny greyed out, under the prompt, in the Inbox or in a Board row's menu: the
+  sentence stands alone, with Approve this iPhone under the prompt and in the Inbox.
+- **Search on a touch screen has Cancel beside its field.** While the field is in use or
+  holds words, Cancel clears them, puts the keyboard away and brings the title and the
+  filters back; the small clear button in the field now takes a finger's whole tap. A
+  window with a mouse is unchanged.
+- **A row's menu and the Feed's Filter on a touch screen have no Cancel.** A tap anywhere
+  outside closes them, as iOS's menus do, so they are a row shorter. A confirm still asks
+  with Cancel, and a window with a mouse keeps it.
 
 ### Fixed
 
@@ -2294,7 +2465,15 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.7...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...HEAD
+[0.8.15]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...v0.8.15
+[0.8.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...v0.8.14
+[0.8.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.12...v0.8.13
+[0.8.12]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.11...v0.8.12
+[0.8.11]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.10...v0.8.11
+[0.8.10]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.9...v0.8.10
+[0.8.9]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.8...v0.8.9
+[0.8.8]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.4...v0.8.5

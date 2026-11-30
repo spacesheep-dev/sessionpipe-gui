@@ -334,7 +334,8 @@ test.describe("inside the native shell", () => {
   test("the traffic lights' corner holds nothing", async ({ page }) => {
     await openInShell(page, "/");
     await expect(page.locator(".conn").first()).toHaveText("live", { timeout: 15_000 });
-    // The sidebar (1440 px): the brand steps aside, the compose button sits past the lights.
+    // The rail and the sessions column (1440 px): the brand steps aside, the lights keep the
+    // rail's top band, and New session, the column's first row, starts past them.
     await expect(page.locator(".rail-brand")).toBeHidden();
     const corner = () =>
       page.evaluate(() =>
@@ -346,14 +347,30 @@ test.describe("inside the native shell", () => {
         ),
       );
     expect((await corner()).filter(Boolean)).toEqual([]);
-    const compose = await page.locator(".rail-compose").boundingBox();
-    expect(compose!.x).toBeGreaterThanOrEqual(84);
-    // The compact rail (1000 px): the compose button steps under the band.
-    await page.setViewportSize({ width: 1000, height: 800 });
-    await expect(page.locator(".shell--side")).toHaveCount(0);
+    await expect(page.locator(".shell--tree")).toHaveCount(1);
+    const start = await page.locator(".tree-col .stree-new").boundingBox();
+    expect(start!.x).toBeGreaterThanOrEqual(84);
+    expect((await page.locator(".rail-icons").boundingBox())!.width).toBe(80);
+    // Collapsing the sidebar at 1440 px drops New session below the traffic-light band without
+    // overlapping the tree-toggle button beneath it.
+    const toggle = page.locator("[data-tree-toggle]");
+    const assertComposeAboveToggle = async () => {
+      const composeBox = (await page.locator(".rail-compose").boundingBox())!;
+      const toggleBox = (await toggle.boundingBox())!;
+      expect(composeBox.y).toBeGreaterThanOrEqual(48);
+      expect(composeBox.y + composeBox.height).toBeLessThanOrEqual(toggleBox.y);
+    };
+    await toggle.click();
+    await expect(page.locator(".shell--tree")).toHaveCount(0);
     expect((await corner()).filter(Boolean)).toEqual([]);
-    const compact = await page.locator(".rail-compose").boundingBox();
-    expect(compact!.y).toBeGreaterThanOrEqual(48);
+    await assertComposeAboveToggle();
+    await toggle.click();
+    await expect(page.locator(".shell--tree")).toHaveCount(1);
+    // The rail alone (860 px, no room for the column): the compose button steps under the band.
+    await page.setViewportSize({ width: 860, height: 800 });
+    await expect(page.locator(".shell--tree")).toHaveCount(0);
+    expect((await corner()).filter(Boolean)).toEqual([]);
+    await assertComposeAboveToggle();
     // A narrow window (half a 13-inch screen) keeps the compact rail: the lights are the
     // rail's, so the page bar is padded by the gutter alone, as in the wider window.
     const bar = page.locator(".main .bar").first();
@@ -365,7 +382,7 @@ test.describe("inside the native shell", () => {
       await expect(page.locator(".tabbar")).toBeHidden();
       expect((await corner()).filter(Boolean)).toEqual([]);
       expect((await page.locator(".rail").boundingBox())!.width).toBe(80);
-      expect((await page.locator(".rail-compose").boundingBox())!.y).toBeGreaterThanOrEqual(48);
+      await assertComposeAboveToggle();
       expect(await padOf()).toBe(wide);
       expect(wide).toBeLessThan(84);
     }
@@ -611,6 +628,11 @@ test.describe("inside the native shell", () => {
       const foot = page.locator('[data-reason="untrusted"]');
       await expect(foot).toContainText("lab-mac doesn't trust this Mac yet.");
       await expect(foot.getByRole("link", { name: "Approve this Mac" })).toBeVisible();
+      // The prompt's card keeps the Mac's own sentence off an account: an account's "can't
+      // send yet" is not said here.
+      const card = page.locator('.ctl-answer[data-answer="unapproved"]');
+      await expect(card).toContainText("This Mac can't answer yet.");
+      await expect(card).not.toContainText("can't send yet");
     } finally {
       await s.clear();
     }
@@ -1300,9 +1322,9 @@ test.describe("the app's update", () => {
     await expect(settings).toHaveAttribute("data-tip", "Settings · 0.3.1 is ready");
     // The quiet 6 px dot at the button's top right, in the sidebar and in the compact rail.
     const dot = settings.locator(".nav-dot");
-    for (const width of [1440, 1000]) {
+    for (const width of [1440, 860]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(page.locator(".shell--side")).toHaveCount(width === 1440 ? 1 : 0);
+      await expect(page.locator(".shell--tree")).toHaveCount(width === 1440 ? 1 : 0);
       await expect(dot).toBeVisible();
       const b = (await settings.boundingBox())!;
       const d = (await dot.boundingBox())!;
@@ -1727,7 +1749,7 @@ test.describe("a touch screen 760 px wide", () => {
       await expect(page.locator("html")).toHaveAttribute("data-size-class", "regular");
       await expect(page.locator("nav.rail")).toBeVisible();
       await expect(page.locator("nav.tabbar")).toBeHidden();
-      await expect(page.locator(".shell--side")).toHaveCount(0);
+      await expect(page.locator(".shell--tree")).toHaveCount(0);
       await expect(page.locator(".main > .page > .bar")).toHaveClass(/bar--large/);
       expect(
         await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bar").trim()),
@@ -1745,19 +1767,20 @@ test.describe("a touch screen 760 px wide", () => {
     await expect(settings).toHaveAttribute("href", "/?settings=about");
     const dot = settings.locator(".nav-dot");
     await expect(dot).toBeVisible();
-    // At the row's trailing edge, beside its label.
+    // On the compact foot button's top-right corner, inside its 44×44 hit area.
     const b = (await settings.boundingBox())!;
     const d = (await dot.boundingBox())!;
-    const label = (await settings.locator(".nav-label").boundingBox())!;
-    expect(d.x).toBeGreaterThan(label.x);
+    expect(d.x).toBeGreaterThanOrEqual(b.x);
     expect(d.x + d.width).toBeLessThanOrEqual(b.x + b.width);
+    expect(d.y).toBeGreaterThanOrEqual(b.y);
+    expect(d.y + d.height).toBeLessThanOrEqual(b.y + b.height);
     await settings.click();
     await expect(page).toHaveURL(/\/\?settings=about$/);
     await expect(page.getByRole("tabpanel", { name: "About" })).toBeVisible();
     // Installed, or checked again: the dot goes with it.
     await emit(page, "update", { state: "checking" });
     await expect(dot).toHaveCount(0);
-    await expect(settings).not.toHaveAttribute("aria-label");
+    await expect(settings).toHaveAttribute("aria-label", "Settings");
   });
 });
 

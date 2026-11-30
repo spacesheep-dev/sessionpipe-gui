@@ -255,6 +255,9 @@ test.describe("split panel", () => {
 
     test("the divider resizes the panel and the width is remembered", async ({ page }) => {
       await openBeside(page);
+      // The sessions column hidden: beside it the panel only narrows (lib/settings.ts treeColumn).
+      await page.locator("[data-tree-toggle]").click();
+      await expect(page.locator(".tree-col")).toHaveCount(0);
       // Let the slide-in finish: the grip's position is only right once the panel is still.
       const box = (await panel(page).boundingBox())!;
       await expect
@@ -412,6 +415,97 @@ test.describe("split panel", () => {
       ]);
       expect(Math.abs(dot!.x - (mark!.x - 18)), "the dot hangs 18 px left of the reply").toBeLessThanOrEqual(1);
     });
+
+    test("opening beside locks the outer window, keeps <main> and the panel scrolling independently, and preserves scroll position", async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 500 });
+      const { sinkToken } = (await (await request.get(INFO)).json()) as { sinkToken: string };
+      const b = tier1Batch({ title: "A tall session for independent scrolling" });
+      for (const e of b.events) e.tier = 3;
+      const end = b.events[b.events.length - 1]!;
+      const turnId = (end.data as Record<string, unknown>).turn_id;
+      const paragraphs = Array.from(
+        { length: 24 },
+        (_, i) => `Paragraph ${i + 1}: enough prose to guarantee the split panel overflows a 500 px viewport.`,
+      ).join("\n\n");
+      b.events.splice(4, 0, {
+        ...end,
+        id: ulid(),
+        type: "turn.transcript",
+        session: { ...(end.session as Record<string, unknown>), seq: 5 },
+        data: { turn: 1, turn_id: turnId, user: "Write a long answer.", assistant: paragraphs },
+      });
+      (end.session as Record<string, unknown>).seq = 6;
+      const res = await request.post(EVENTS, {
+        headers: { authorization: `Bearer ${sinkToken}` },
+        data: { events: b.events },
+      });
+      expect(res.status()).toBe(202);
+      const href = sessionUrl(b.harness, b.sessionId);
+
+      await openBoard(page);
+      await holdBoard(page);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+        .toBeGreaterThan(80);
+      const beforeY = await page.evaluate(() => {
+        const y = Math.min(120, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo(0, y);
+        return window.scrollY;
+      });
+      expect(beforeY).toBeGreaterThan(0);
+
+      await click(page, href, ["Shift"]);
+      await expect(panel(page)).toHaveClass(/panel--open/);
+      const body = panel(page).locator(".panel-body:not(.panel-body--off)");
+      await expect(body.locator("ol.timeline li.turn").first()).toBeVisible();
+
+      // Zero outer window scrollbar: <html> is locked to the viewport.
+      const doc = await page.evaluate(() => ({
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+        overflowY: getComputedStyle(document.documentElement).overflowY,
+        scrollY: window.scrollY,
+      }));
+      expect(doc.scrollHeight).toBeLessThanOrEqual(doc.innerHeight);
+      expect(doc.overflowY).toBe("hidden");
+      expect(doc.scrollY).toBe(0);
+
+      // <main> preserves the pre-open scroll position and scrolls independently of .panel-body.
+      await expect(page.locator(".shell")).not.toHaveAttribute("data-covers", "");
+      const main = page.locator("main.main");
+      await expect.poll(() => main.evaluate((el, y) => Math.abs(el.scrollTop - y), beforeY)).toBeLessThanOrEqual(2);
+      expect(await main.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+      expect(await main.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+      await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
+      const panelStart = await body.evaluate((el) => el.scrollTop);
+      const targetPanel = panelStart > 40 ? 0 : 80;
+      await body.evaluate((el, y) => {
+        el.scrollTop = y;
+      }, targetPanel);
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(targetPanel);
+      expect(await main.evaluate((el, y) => Math.abs(el.scrollTop - y), beforeY)).toBeLessThanOrEqual(2);
+
+      const nextMainY = await main.evaluate((el) => {
+        const max = el.scrollHeight - el.clientHeight;
+        const y = el.scrollTop > 40 ? Math.max(0, el.scrollTop - 40) : Math.min(max, el.scrollTop + 40);
+        el.scrollTop = y;
+        return el.scrollTop;
+      });
+      expect(Math.abs(nextMainY - beforeY)).toBeGreaterThan(10);
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(targetPanel);
+
+      // Closing restores window.scrollY to where <main> was scrolled.
+      await page.keyboard.press("Escape");
+      await expect(panel(page)).not.toHaveClass(/panel--open/);
+      await expect
+        .poll(() => page.evaluate((want) => Math.abs(window.scrollY - want), nextMainY))
+        .toBeLessThanOrEqual(2);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).not.toBe("hidden");
+    });
   });
 
   // A window with a mouse under 840 px wide (half a 13-inch screen) keeps the desktop's
@@ -494,7 +588,13 @@ test.describe("split panel", () => {
     });
 
     test("a wider window has it beside the page again, at the width it had", async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem("sessionpipe-gui.splitWidth", "520"));
+      await page.addInitScript(() => {
+        localStorage.setItem("sessionpipe-gui.splitWidth", "520");
+        // Exercise the 840 px rail-only cover threshold without the 288 px sessions column
+        // forcing cover at 1000 px under the one-open rule.
+        const cur = JSON.parse(localStorage.getItem("sessionpipe-gui.settings") ?? "{}");
+        localStorage.setItem("sessionpipe-gui.settings", JSON.stringify({ ...cur, treeHidden: true }));
+      });
       await page.setViewportSize({ width: 1000, height: 800 });
       await openBeside(page);
       const beside = async () => {
@@ -557,6 +657,49 @@ test.describe("split panel", () => {
       await expect(settings).toBeHidden();
       await expect(panel(page)).toHaveClass(/panel--open/);
       expect(new URL(page.url()).searchParams.get("s")).toBe(s);
+    });
+
+    test("covering the page locks both <html> and <main> with zero background scrollbar and restores window.scrollY on close", async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize({ width: 760, height: 500 });
+      const key = await postLongSession(request);
+      const href = `/s/${key.replace(":", "/")}`;
+      await openBoard(page);
+      await holdBoard(page);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+        .toBeGreaterThan(80);
+      const beforeY = await page.evaluate(() => {
+        const y = Math.min(120, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo(0, y);
+        return window.scrollY;
+      });
+      expect(beforeY).toBeGreaterThan(0);
+
+      await click(page, href, ["Shift"]);
+      await expect(panel(page)).toHaveClass(/panel--open/);
+      await covers(page);
+
+      const state = await page.evaluate(() => {
+        const main = document.querySelector<HTMLElement>("main.main")!;
+        return {
+          scrollHeight: document.documentElement.scrollHeight,
+          innerHeight: window.innerHeight,
+          htmlOverflowY: getComputedStyle(document.documentElement).overflowY,
+          mainOverflowY: getComputedStyle(main).overflowY,
+          windowScrollY: window.scrollY,
+        };
+      });
+      expect(state.scrollHeight).toBeLessThanOrEqual(state.innerHeight);
+      expect(state.htmlOverflowY).toBe("hidden");
+      expect(state.mainOverflowY).toBe("hidden");
+      expect(state.windowScrollY).toBe(0);
+
+      await page.keyboard.press("Escape");
+      await expect(panel(page)).not.toHaveClass(/panel--open/);
+      await expect.poll(() => page.evaluate((want) => Math.abs(window.scrollY - want), beforeY)).toBeLessThanOrEqual(2);
     });
   });
 
@@ -887,7 +1030,7 @@ test.describe("split panel", () => {
         await expect(page.locator("h1.sess-title")).toBeVisible();
       });
 
-      test("plain clicks reuse one italic preview tab; ⌘-click and a double-click keep theirs; ⌘2 and a close keep the rule", async ({
+      test("plain clicks reuse one upright preview tab; ⌘-click and a double-click keep theirs; ⌘2 and a close keep the rule", async ({
         page,
       }) => {
         await openBoard(page);
@@ -907,13 +1050,13 @@ test.describe("split panel", () => {
         await expect.poll(() => where(page)).toEqual({ path: "/", s: b, t: null });
         await expect(tabs(page)).toHaveCount(1);
         await expect(preview).toHaveCount(1);
-        await expect(panel(page).locator(".panel-title")).toHaveCSS("font-style", "italic");
+        await expect(panel(page).locator(".panel-title")).toHaveCSS("font-style", "normal");
         // ⌘-click: a kept tab in the background; the preview stays the active one.
         const c = await open([meta]);
         await expect.poll(() => tabKeys(page)).toEqual([b, c]);
         await expect.poll(() => activeKey(page)).toBe(b);
         await expect(tabs(page).nth(0)).toHaveClass(/tab--preview/);
-        await expect(tabs(page).nth(0).locator(".tab-title")).toHaveCSS("font-style", "italic");
+        await expect(tabs(page).nth(0).locator(".tab-title")).toHaveCSS("font-style", "normal");
         await expect(tabs(page).nth(1).locator(".tab-title")).toHaveCSS("font-style", "normal");
         // ⌘2 goes to the kept tab; the next plain open still takes the preview's place.
         await page.keyboard.press(`${meta}+2`);

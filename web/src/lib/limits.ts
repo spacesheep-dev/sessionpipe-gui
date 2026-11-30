@@ -33,14 +33,39 @@ function span(minutes: number): { n: string; unit: "minute" | "hour" | "day"; sh
   return { n: Number.isInteger(h) ? String(h) : h.toFixed(1), unit: "hour", short: "h" };
 }
 
+const GROUP_LABELS: Readonly<Record<string, { full: string; short: string }>> = {
+  gemini: { full: "Gemini", short: "Gemini" },
+  "3p": { full: "Claude & GPT", short: "Claude/GPT" },
+  claude_gpt: { full: "Claude & GPT", short: "Claude/GPT" },
+  third_party: { full: "Claude & GPT", short: "Claude/GPT" },
+  argon: { full: "Argon", short: "Argon" },
+};
+
+/** Parse a model-group window id such as `gemini_5h`, `gemini_weekly`, `3p_5h`, `3p_7d`,
+ *  `argon_weekly` into its group label and period ("5h" or "week"). */
+function groupWindow(id: string): { full: string; short: string; period: "5h" | "week" } | null {
+  const m = /^([a-z0-9_]+?)_(5h|five_hour|weekly|7d|seven_day)$/.exec(id);
+  if (!m) return null;
+  const group = m[1]!;
+  const kind = m[2]!;
+  const period: "5h" | "week" = kind === "5h" || kind === "five_hour" ? "5h" : "week";
+  const known = GROUP_LABELS[group];
+  if (known) return { ...known, period };
+  const label = capWords(spaced(group));
+  return { full: label, short: label, period };
+}
+
 /** A window as the Usage page names it: "5 hours", "This week, all models", "This week,
- *  Fable only", "Spend limit", "90 minutes", or its id in words ("Primary"). */
+ *  Fable only", "Gemini, 5 hours", "Claude & GPT, this week", "Spend limit", "90 minutes",
+ *  or its id in words ("Primary"). */
 export function windowLabel(w: Pick<LimitWindow, "id" | "windowMinutes">): string {
   if (w.id === "five_hour") return "5 hours";
   if (w.id === "seven_day") return "This week, all models";
   const model = /^seven_day_(.+)$/.exec(w.id)?.[1];
   if (model) return `This week, ${capWords(spaced(model))} only`;
   if (w.id === "spend_limit") return "Spend limit";
+  const gw = groupWindow(w.id);
+  if (gw) return `${gw.full}, ${gw.period === "5h" ? "5 hours" : "this week"}`;
   if (w.windowMinutes === FIVE_HOURS) return "5 hours";
   if (w.windowMinutes === WEEK) return "This week";
   if (w.windowMinutes) {
@@ -50,13 +75,15 @@ export function windowLabel(w: Pick<LimitWindow, "id" | "windowMinutes">): strin
   return capFirst(spaced(w.id));
 }
 
-/** The same in the sidebar's few letters: "5h", "week", "week Fable", "spend", "90m". */
+/** The same in the sidebar's few letters: "5h", "week", "week Fable", "Gemini 5h", "spend", "90m". */
 export function windowShort(w: Pick<LimitWindow, "id" | "windowMinutes">): string {
   if (w.id === "five_hour") return "5h";
   if (w.id === "seven_day") return "week";
   const model = /^seven_day_(.+)$/.exec(w.id)?.[1];
   if (model) return `week ${capWords(spaced(model))}`;
   if (w.id === "spend_limit") return "spend";
+  const gw = groupWindow(w.id);
+  if (gw) return `${gw.short} ${gw.period === "5h" ? "5h" : "7d"}`;
   if (w.windowMinutes === FIVE_HOURS) return "5h";
   if (w.windowMinutes === WEEK) return "week";
   if (w.windowMinutes) {
@@ -107,13 +134,21 @@ export interface Reading {
 
 /** One window at `now`. */
 export function readWindow(w: LimitWindow, now: number): Reading {
-  const u = w.usedPercent;
-  const at = ms(w.resetsAt);
+  const raw = w as LimitWindow & { used_percent?: unknown; resets_at?: unknown };
+  const u =
+    typeof w.usedPercent === "number"
+      ? w.usedPercent
+      : typeof raw.used_percent === "number"
+        ? raw.used_percent
+        : Number.NaN;
+  const resetsIso = w.resetsAt ?? (typeof raw.resets_at === "string" ? raw.resets_at : undefined);
+  const at = ms(resetsIso);
   const room = 100 - u;
   if (!Number.isNaN(at) && at <= now) {
-    return { kind: "reset", value: "Reset", fill: null, when: `Reset ${ago(w.resetsAt, now)}`, room };
+    return { kind: "reset", value: "Reset", fill: null, when: `Reset ${ago(resetsIso, now)}`, room };
   }
   const when = Number.isNaN(at) ? "" : untilWords(at - now);
+  if (!Number.isFinite(u)) return { kind: "reset", value: "—", fill: null, when, room: Number.POSITIVE_INFINITY };
   if (u > 100) return { kind: "over", value: `${Math.ceil(u - 100)}% over`, fill: 0, when, room };
   if (u >= 100) return { kind: "none", value: "None left", fill: 0, when, room };
   if (u >= 99) return { kind: "left", value: "<1% left", fill: 0.01, when, room };
@@ -223,7 +258,7 @@ export function shortNames(
 export function byPlace<
   T extends { harness: string; title: string; machine: string; named?: boolean; quiet?: unknown },
 >(a: T, b: T): number {
-  const rank = (h: string) => (h === "claude-code" ? 0 : h === "codex" ? 1 : 2);
+  const rank = (h: string) => (h === "claude-code" ? 0 : h === "codex" ? 1 : h === "antigravity" ? 2 : 3);
   const tier = (x: T) => (x.quiet ? 2 : 0) + (x.named ? 0 : 1);
   return (
     rank(a.harness) - rank(b.harness) ||
@@ -296,16 +331,32 @@ export function accountFor(
   return seen.length === 1 ? pick(seen[0]) : null;
 }
 
+export type QuotaTone = "neutral" | "low" | "out";
+
+export interface AgentQuotaWords {
+  hint?: string;
+  detail?: string;
+  out?: boolean;
+  aside?: string;
+  asideTip?: string;
+  tone?: QuotaTone;
+}
+
+/** Calm quota tone for one window reading: only exhausted windows take `"out"`. */
+export function quotaTone(r: Reading): QuotaTone {
+  if (isOut(r)) return "out";
+  if (r.kind === "left" && Math.floor(r.room) <= 20) return "low";
+  return "neutral";
+}
+
 /** An agent's line in New session: the hint at the right of its option ("62% left"), the
  *  detail under its name ("5 hours, resets in 2 h 21 m"), whether the hint is none left or
- *  over, and the `aside` under the chosen agent (agentAside). Two accounts have no hint and no
- *  aside, since no one number is theirs; the detail has each one's tightest window ("dev 62%
- *  left, work 12% over"), or "2 accounts here" with none. A window whose reset has passed
- *  says nothing here: what was used since is unknown, and a lone "Reset" read as a button. */
-export function agentWords(
-  pick: AccountPick,
-  now: number,
-): { hint?: string; detail?: string; out?: boolean; aside?: string } {
+ *  over, and the `aside` on the chosen agent (`agentAside`), plus full window breakdown in
+ *  `asideTip`. Two accounts have no hint and no aside, since no one number is theirs; the
+ *  detail has each one's tightest window ("dev 62% left, work 12% over"), or "2 accounts
+ *  here" with none. A window whose reset has passed says nothing here: what was used since
+ *  is unknown, and a lone "Reset" read as a button. */
+export function agentWords(pick: AccountPick, now: number): AgentQuotaWords {
   if (!pick) return {};
   if (pick.kind === "ambiguous") {
     const each = pick.each.flatMap(({ name, entry }) => {
@@ -324,16 +375,30 @@ export function agentWords(
   if (!t) return {};
   const r = readWindow(t, now);
   const detail = [windowLabel(t), r.when, stale].filter(Boolean).join(", ");
+  const tone = quotaTone(r);
   const aside = agentAside(r);
-  return { hint: r.value, detail, out: isOut(r), ...(aside ? { aside } : {}) };
+  const tipLines = orderWindows(e.windows).map((w) => `${windowSentence(w, now, ": ")}.`);
+  const age = ago(e.observedAt, now);
+  if (age) tipLines.push(`As of ${age}.`);
+  const asideTip = tipLines.length ? tipLines.join("\n") : undefined;
+  return {
+    hint: r.value,
+    detail,
+    out: tone === "out",
+    tone,
+    ...(aside ? { aside } : {}),
+    ...(asideTip ? { asideTip } : {}),
+  };
 }
 
-/** The chosen agent's line under its name in New session, only where it would change what
- *  is done: "12% left" at 20% or less, "None left, resets in 2 h 21 m" or "12% over, …" when
- *  out; nothing above 20%. */
+/** The chosen agent's calm quota summary in New session: "62% left" when healthy (>20%),
+ *  "12% left · resets in 1 h" when low (<=20%), and "None left · resets in 2 h 21 m" or
+ *  "12% over · resets in 1 h" when out. */
 export function agentAside(r: Reading): string | undefined {
-  if (isOut(r)) return `${r.value}${r.when ? `, ${r.when}` : ""}`;
-  return r.kind === "left" && Math.floor(r.room) <= 20 ? r.value : undefined;
+  if (r.kind === "reset") return undefined;
+  if (isOut(r)) return r.when ? `${r.value} · ${r.when}` : r.value;
+  if (r.kind === "left" && Math.floor(r.room) <= 20) return r.when ? `${r.value} · ${r.when}` : r.value;
+  return r.value;
 }
 
 // ----- the page's edges -----
@@ -344,7 +409,9 @@ export function agentAside(r: Reading): string | undefined {
 export function footnote(harnesses: Iterable<string>, entries: readonly Pick<LimitsEntry, "harness">[]): string {
   const reporting = new Set(entries.map((e) => e.harness));
   const silent = [...new Set(harnesses)]
-    .filter((h) => h !== "claude-code" && h !== "codex" && h !== "conformance" && !reporting.has(h))
+    .filter(
+      (h) => h !== "claude-code" && h !== "codex" && h !== "antigravity" && h !== "conformance" && !reporting.has(h),
+    )
     .map((h) => harnessMark(h).label)
     .sort((a, b) => a.localeCompare(b));
   if (silent.length === 0) return "";

@@ -59,7 +59,7 @@
   flex: none;
   position: relative;
   border-radius: 50%;
-  border: 1.5px solid var(--fg-4);
+  border: 1.25px solid var(--fg-4);
   background: transparent;
 }
 .dot--needs_you {
@@ -98,10 +98,10 @@
   border-radius: 0;
   background: var(--fg-4);
   -webkit-mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 5.3 4 7.5 8.2 2.8' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 5.3 4 7.5 8.2 2.8' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / contain no-repeat;
   mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 5.3 4 7.5 8.2 2.8' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 5.3 4 7.5 8.2 2.8' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
 
@@ -109,9 +109,10 @@
    glyph as a disc in ink, in place of the ring or the check. No accent: the orange disc
    stays the one thing that asks. Arriving, it settles like any glyph, never wiped in. */
 .dot--unread {
-  border: 1.5px solid var(--fg);
+  border: 1.5px solid transparent;
   border-radius: 50%;
   background: var(--fg);
+  background-clip: content-box;
   -webkit-mask: none;
   mask: none;
 }
@@ -331,6 +332,40 @@
 .chip--tier {
   font-variant-numeric: tabular-nums;
 }
+/* A chip cut in its middle (bits.tsx MidCut): its box is set where it is used and laid out
+   from the whole text, never seen; the line drawn over it is what fits, never end-cut. */
+.chip.midcut {
+  display: block;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.chip.midcut::before {
+  content: attr(data-text);
+  visibility: hidden;
+}
+.midcut-text {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Not even a chip's shortest cut fits ("Started by trigger …" in a narrow column): it ends
+   in "…" where it is cut off, never mid-letter. */
+.midcut-text[data-over] {
+  text-overflow: ellipsis;
+}
+/* The part of a line of facts that gives way first, off the line once it would be a stub
+   (lib/giveWay.ts): out of the flow and drawn nowhere, as .sr-only is, so a screen reader
+   still reads it where it stood. */
+[data-give-way][data-gone] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .chip--link {
   color: var(--fg-2);
 }
@@ -425,6 +460,10 @@
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
+}
+.btn > svg {
+  flex: none;
+  display: block;
 }
 @media (hover: hover) {
   .btn:hover:not(:disabled) {

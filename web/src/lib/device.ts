@@ -22,6 +22,18 @@ export function shellPlatform(): ShellPlatform | null {
   return typeof p === "string" && PLATFORMS.includes(p) ? (p as ShellPlatform) : null;
 }
 
+/** What a sentence calls the device the app runs on, decided here and nowhere else: "iPhone",
+ *  "iPad", "phone" (Android) or "Mac" (a desktop shell, and a browser, as the signer's words
+ *  always read there). The iOS app is one build for both, so only its shell can tell an iPad:
+ *  it says `device: "ipad"` there (an iPad's webview reads as a Mac, so the page could not). */
+export type DeviceNoun = "iPhone" | "iPad" | "phone" | "Mac";
+export function deviceNoun(platform: ShellPlatform | null = shellPlatform()): DeviceNoun {
+  if (platform === "android") return "phone";
+  if (platform !== "ios") return "Mac";
+  const device = (globalThis as { sessionpipeShell?: { device?: unknown } }).sessionpipeShell?.device;
+  return device === "ipad" ? "iPad" : "iPhone";
+}
+
 /** The app posts notifications itself (the shell lists "notifications": the Mac app and
  *  the phone app, not Windows or Linux), so the page's own are not the ones to offer. */
 export const nativeNotify = (): boolean => {
@@ -172,11 +184,30 @@ export const onPhoneLayout = subscribeTo(PHONE_QUERY);
  *  pointer changes (a laptop folded into a tablet). */
 export const usePhoneLayout = (): boolean => useSyncExternalStore(onPhoneLayout, phoneLayout, () => false);
 
-/** Whether an open panel covers the page right now, having no room beside it. */
-export const panelCovers = stateOf(PANEL_COVERS_QUERY);
-const onCovers = subscribeTo(PANEL_COVERS_QUERY);
+/** Whether an open panel covers the page right now, having no room beside it: either the
+ *  window is under 840 px with a mouse (PANEL_COVERS_QUERY), or the shell's room test
+ *  found less than SPLIT_MIN beside the sessions column and the page (Shell.tsx). */
+let shellCovers = false;
+const shellCoverSubs = new Set<() => void>();
+export function setShellPanelCovers(on: boolean): void {
+  if (shellCovers === on) return;
+  shellCovers = on;
+  for (const l of [...shellCoverSubs]) l();
+}
+const queryCovers = stateOf(PANEL_COVERS_QUERY);
+const onQueryCovers = subscribeTo(PANEL_COVERS_QUERY);
+export const panelCovers = (): boolean => queryCovers() || shellCovers;
+const onCovers = (l: () => void): (() => void) => {
+  const off = onQueryCovers(l);
+  shellCoverSubs.add(l);
+  return () => {
+    off();
+    shellCoverSubs.delete(l);
+  };
+};
 
-/** `panelCovers`, live: re-renders when the window crosses either end of that width. */
+/** `panelCovers`, live: re-renders when the window crosses either end of that width or
+ *  when the shell's room test changes. */
 export const usePanelCovers = (): boolean => useSyncExternalStore(onCovers, panelCovers, () => false);
 
 /** Whether the keys are a touch screen's right now: its Return is a new line, as in

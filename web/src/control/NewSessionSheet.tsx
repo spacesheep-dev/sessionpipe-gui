@@ -39,8 +39,8 @@ import {
 } from "react";
 import { useSendStates } from "../account/sendable";
 import { ActionButton, EmptyState, HarnessGlyph, withFormScrim } from "../components/bits";
-import { MoreButton } from "../components/ContextMenu";
-import { Select, type SelectOption } from "../components/Select";
+import { CloseIcon, FolderIcon, PaperclipIcon, RefreshIcon, StarIcon } from "../components/Icons";
+import { filterOptions, Select, type SelectOption } from "../components/Select";
 import { useAppState, useLimits, useListedSessions, useMachines } from "../data/hooks";
 import { usePhoneLayout } from "../lib/device";
 import { useFocusTrap } from "../lib/focus";
@@ -65,11 +65,22 @@ import {
 import { ControlError, controlApi, wrongOriginHere } from "./api";
 import { uuid } from "./bytes";
 import { type CommandFields, sendCommand } from "./command";
-import { folderChoices, machineHome, tildify, typedFolder, unnamedHere } from "./folders";
+import {
+  folderChoices,
+  formatFolder,
+  isFavoriteFolder,
+  machineHome,
+  readFavoriteFolders,
+  tildify,
+  toggleFavoriteFolder,
+  typedFolder,
+  unnamedHere,
+} from "./folders";
 import { HeldNotice, useHeld } from "./HeldNotice";
 import type { HeldMeta } from "./held";
 import { HELD_WORDS } from "./heldWords";
 import { useGrant, useRpId } from "./hooks";
+import { isThisLocalMachine, useLocalMachine } from "./localMachine";
 import {
   agentLeft,
   closeNewSession,
@@ -221,6 +232,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
         machine: mm.name,
         folders: cc.folders,
         home: machineHome(cc),
+        favorites: readFavoriteFolders(mm.name),
       });
       // A session's `~/…` folder this page can't name ("New session here" on a computer
       // reached through spacesheep) is not kept: the machine's own folders are offered.
@@ -228,7 +240,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       if (prefer.cwd && !unnamedHere(prefer.cwd, machineHome(cc))) {
         const t = typedFolder(prefer.cwd, { folders: cc.folders, home: machineHome(cc), machine: mm.name });
         folder = t.ok ? t.path : prefer.cwd;
-      } else folder = r.cwd ?? choices.recent[0]?.path ?? choices.allowed[0]?.path ?? "";
+      } else folder = r.cwd ?? choices.pinned[0]?.path ?? choices.recent[0]?.path ?? choices.allowed[0]?.path ?? "";
       const opts = harness ? cc.start?.[harness] : undefined;
       const permission: RunLevel | undefined =
         prefer.permission && permissionChoices(opts).includes(prefer.permission)
@@ -246,9 +258,13 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   const first = useMemo(() => {
     const d = initial.draft;
     const fromDraft = d && !target.machine && d.machine === initial.ctx.machine;
+    const sameMachine = !target.machine || target.machine === initial.ctx.machine;
+    const targetClean = Object.fromEntries(
+      Object.entries(target).filter(([k, v]) => v !== undefined && (k !== "cwd" || sameMachine)),
+    );
     const prefer: NewSessionTarget = {
       ...(fromDraft ? { harness: d.harness, cwd: d.folder, permission: d.permission, model: d.model } : {}),
-      ...Object.fromEntries(Object.entries(target).filter(([, v]) => v !== undefined)),
+      ...targetClean,
       ...(initial.ctx.harness && !target.harness && !fromDraft ? { harness: initial.ctx.harness } : {}),
     };
     return valuesFor(initial.ctx.machine, prefer);
@@ -256,6 +272,12 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   }, []);
   const [harness, setHarness] = useState<string | undefined>(first.harness);
   const [folder, setFolder] = useState(first.folder);
+  const [favorites, setFavorites] = useState<string[]>(() =>
+    initial.ctx.machine ? readFavoriteFolders(initial.ctx.machine) : [],
+  );
+  useEffect(() => {
+    setFavorites(machine ? readFavoriteFolders(machine) : []);
+  }, [machine]);
   const [permission, setPermission] = useState<RunLevel | undefined>(first.permission);
   const [model, setModel] = useState(first.model ?? "");
   const [text, setText] = useState(target.text ?? initial.draft?.text ?? "");
@@ -311,12 +333,14 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       ready: ready(names),
     });
     if (!ctx.machine) return;
+    const sameMachine = !target.machine || target.machine === ctx.machine;
     const prefer: NewSessionTarget = {
-      ...Object.fromEntries(Object.entries(target).filter(([, v]) => v !== undefined)),
+      ...Object.fromEntries(Object.entries(target).filter(([k, v]) => v !== undefined && (k !== "cwd" || sameMachine))),
       ...(ctx.harness && !target.harness ? { harness: ctx.harness } : {}),
     };
     const v = valuesFor(ctx.machine, prefer);
     setMachineRaw(ctx.machine);
+    setFavorites(readFavoriteFolders(ctx.machine));
     setHarness(v.harness);
     setFolder(v.folder);
     setPermission(v.permission);
@@ -326,6 +350,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   const setMachine = (name: string) => {
     if (name === machine) return;
     setMachineRaw(name);
+    setFavorites(readFavoriteFolders(name));
     const v = valuesFor(name);
     setHarness(v.harness);
     setFolder(v.folder);
@@ -403,7 +428,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       : !harness
         ? "[data-ns-row=agent] button"
         : !folderCheck.ok
-          ? "[data-ns-row=folder] button, [data-ns-row=folder] input"
+          ? "[data-ns-row=folder] button.sel, [data-ns-row=folder] input"
           : "textarea";
   useFocusTrap(ref, !closing, { onClose: close, initial: initialFocus });
   // A phone's sheet follows the finger down from its top, and goes past 40 % or a flick.
@@ -726,7 +751,13 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       void start();
     } else if (matches(e.nativeEvent, "newSession.folder")) {
       e.preventDefault();
-      ref.current?.querySelector<HTMLElement>("[data-ns-row=folder] button, [data-ns-row=folder] input")?.focus();
+      const folderEl = ref.current?.querySelector<HTMLElement>(
+        "[data-ns-row=folder] button.sel, [data-ns-row=folder] input",
+      );
+      if (folderEl) {
+        folderEl.focus();
+        if (folderEl.tagName === "BUTTON" && folderEl.getAttribute("aria-expanded") !== "true") folderEl.click();
+      }
     }
     // The page's own keys stay out while the sheet has focus (Esc and Tab are the trap's).
     if (e.key !== "Tab" && e.key !== "Escape") e.stopPropagation();
@@ -801,7 +832,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   // name; on a machine that pools the agent's accounts, the pool's current one and the count.
   const limits = useLimits();
   const now = useNow("coarse");
-  const left = (h: string) => (machine ? agentLeft(h, machine, c, limits, now) : {});
+  const left = (h: string) => (machine ? agentLeft(h, machine, c, limits, now, harnessMark(h).label) : {});
   const agentOptions: SelectOption<string>[] = harnesses.map((h) => {
     const w = left(h);
     return {
@@ -817,23 +848,93 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   const choices = useMemo(
     () =>
       machine && c
-        ? folderChoices({ sessions: [...sessions.values()], machine, folders: c.folders, home: machineHome(c) })
-        : { recent: [], allowed: [] },
-    [machine, c, sessions],
+        ? folderChoices({
+            sessions: [...sessions.values()],
+            machine,
+            folders: c.folders,
+            home: machineHome(c),
+            favorites,
+          })
+        : { pinned: [], recent: [], allowed: [] },
+    [machine, c, sessions, favorites],
   );
-  const folderOptions: SelectOption<string>[] = [
-    ...choices.recent.map((f) => ({ value: f.path, label: f.display, hint: f.repo })),
-    ...choices.allowed.map((f, i) => ({
+  const toFolderOption = (
+    f: { path: string; display: string; repo?: string },
+    o: { divider?: boolean; pinned?: boolean } = {},
+  ): SelectOption<string> => {
+    const fmt = formatFolder(f.display, f.repo);
+    const hint = f.repo && f.repo !== fmt.name ? f.repo : o.pinned ? "Pinned" : undefined;
+    return {
       value: f.path,
-      label: f.display,
-      divider: i === 0 && choices.recent.length > 0,
-    })),
+      label: fmt.name || f.display,
+      ...(hint ? { hint } : {}),
+      ...(fmt.parent ? { detail: fmt.parent, detailMono: true } : {}),
+      ...(o.divider ? { divider: true } : {}),
+    };
+  };
+  const folderOptions: SelectOption<string>[] = [
+    ...choices.pinned.map((f) => toFolderOption(f, { pinned: true })),
+    ...choices.recent.map((f, i) => toFolderOption(f, { divider: i === 0 && choices.pinned.length > 0 })),
+    ...choices.allowed.map((f, i) =>
+      toFolderOption(f, { divider: i === 0 && (choices.pinned.length > 0 || choices.recent.length > 0) }),
+    ),
   ];
   const typed = (t: string): SelectOption<string> | null => {
     if (!machine) return null;
+    const pathLike = t.startsWith("/") || t.startsWith("~") || /^[A-Za-z]:[\\/]/.test(t);
+    if (!pathLike && filterOptions(folderOptions, t).length > 0) return null;
     const r = typedFolder(t, { folders: c?.folders, home: machineHome(c), machine });
-    return r.ok ? { value: r.path, label: tildify(r.path, machineHome(c)) } : { value: t, label: t, hint: r.reason };
+    if (!r.ok) {
+      const disabled = !pathLike || r.reason.includes("without . or ..");
+      return { value: t, label: t, hint: r.reason, ...(disabled ? { disabled: true } : {}) };
+    }
+    const display = tildify(r.path, machineHome(c));
+    const fmt = formatFolder(display);
+    return {
+      value: r.path,
+      label: fmt.name || display,
+      ...(fmt.parent ? { detail: fmt.parent, detailMono: true } : {}),
+    };
   };
+  const renderFolderValue = (chosenList: SelectOption<string>[]): ReactNode => {
+    if (!folder) return <span className="sel-placeholder">Choose…</span>;
+    if (!folderCheck.ok && chosenList.length > 0) {
+      return (
+        <span className="ns-folder-val" title={folder}>
+          <FolderGlyph />
+          <span className="ns-folder-name mono">{folder}</span>
+        </span>
+      );
+    }
+    const display = tildify(folder, machineHome(c));
+    const fmt = formatFolder(display);
+    return (
+      <span className="ns-folder-val" title={fmt.full}>
+        <FolderGlyph />
+        <span className="ns-folder-name">{fmt.name || display}</span>
+        {fmt.compactParent && <span className="ns-folder-parent mono">{fmt.compactParent}</span>}
+      </span>
+    );
+  };
+  const folderPinned = machine && folderCheck.ok ? isFavoriteFolder(favorites, folderCheck.path) : false;
+  const togglePinFolder = () => {
+    if (!machine || !folderCheck.ok) return;
+    setFavorites(toggleFavoriteFolder(machine, folderCheck.path));
+  };
+  const folderPin =
+    machine && folderCheck.ok ? (
+      <button
+        type="button"
+        className={`icon-btn ns-pin ${folderPinned ? "ns-pin--on" : ""}`}
+        aria-label={folderPinned ? "Unpin folder" : "Pin folder"}
+        aria-pressed={folderPinned}
+        data-tip={phone ? undefined : folderPinned ? "Unpin folder" : "Pin folder"}
+        data-ns-pin
+        onClick={togglePinFolder}
+      >
+        <StarGlyph filled={folderPinned} />
+      </button>
+    ) : null;
   const permissionOptions: SelectOption<RunLevel>[] = levels.map((p) => ({
     value: p,
     label: p === "inherit" ? INHERIT_DEFAULT : PERMISSION_LABEL[p],
@@ -893,7 +994,18 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
           className="ns-sel"
         />,
         chosen.aside ? (
-          <span className={`ns-aside num ${chosen.out ? "ns-aside--out" : ""}`} data-ns-left>
+          <span
+            className={`ns-aside num ns-quota ${
+              chosen.tone === "out" || chosen.out
+                ? "ns-aside--out ns-quota--out"
+                : chosen.tone === "low"
+                  ? "ns-quota--low"
+                  : "ns-quota--neutral"
+            }`}
+            data-ns-left
+            data-tone={chosen.tone ?? (chosen.out ? "out" : "neutral")}
+            title={chosen.asideTip}
+          >
             {chosen.aside}
           </span>
         ) : null,
@@ -908,9 +1020,10 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
             onChange={setFolder}
             options={folderOptions}
             placeholder="Choose…"
+            renderValue={renderFolderValue}
             custom={typed}
             filterPlaceholder="Search, or type a path"
-            className="ns-sel mono"
+            className="ns-sel ns-sel--folder"
           />
         ) : (
           <input
@@ -924,8 +1037,13 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
           />
         ),
         machine && c && !listsFolders ? (
-          <span className="ns-aside">{machine} didn't list its folders; it checks the path itself</span>
-        ) : null,
+          <span className="ns-row-end">
+            {folderPin}
+            <span className="ns-aside">{machine} didn't list its folders; it checks the path itself</span>
+          </span>
+        ) : (
+          folderPin
+        ),
       )}
     </div>
   );
@@ -983,15 +1101,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
                 data-tip="Try again"
                 onClick={() => retry(f)}
               >
-                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" fill="none">
-                  <path
-                    d="M9.6 6.6A3.7 3.7 0 1 1 8.4 3.2M9.4 1.6v2.3H7.1"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <RefreshIcon size={10} />
               </button>
             )}
             <button
@@ -1000,9 +1110,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
               aria-label={`Remove ${f.name}`}
               onClick={() => removeFile(f.key)}
             >
-              <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-                <path d="M3 3l6 6M9 3 3 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
+              <CloseIcon size={10} />
             </button>
           </li>
         ))}
@@ -1035,33 +1143,108 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       ) : (
         <button
           type="button"
-          className="icon-btn ns-attach"
-          aria-label="Add files"
+          className={`icon-btn ns-attach ${files.length > 0 ? "ns-attach--has" : ""}`}
+          aria-label={files.length > 0 ? `Add files (${files.length} attached)` : "Add files"}
           data-tip="Add files"
           onClick={() => fileInput.current?.click()}
         >
-          <svg
-            viewBox="0 0 16 16"
-            width="16"
-            height="16"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.25"
-          >
-            <path d="M10.5 4.5 5.7 9.3a1.6 1.6 0 0 0 2.3 2.3l5.2-5.2a3.2 3.2 0 0 0-4.5-4.5L3.3 7.3a4.8 4.8 0 0 0 6.8 6.8l3.6-3.6" />
-          </svg>
+          <PaperclipIcon size={16} />
+          {files.length > 0 && (
+            <span className="ns-attach-count num" aria-hidden="true">
+              {files.length}
+            </span>
+          )}
         </button>
       )}
     </>
   );
 
+  const local = useLocalMachine(!accountMode());
+  const isLocalTarget = isThisLocalMachine(local.settings, machine);
+  const localModePending = isLocalTarget && local.settings?.mode && c?.mode && local.settings.mode !== c.mode;
   const capped =
-    c?.mode === "safe"
-      ? `${machine} is in safe mode. Wider levels are set at the machine.`
-      : c?.mode === "inherit"
-        ? `${machine} runs agents as your own sessions there. A level named here is at most Safe.`
-        : undefined;
+    c?.mode === "safe" ? (
+      isLocalTarget ? (
+        <span className="ns-mode-switch" data-local-mode-switch>
+          <span>
+            {localModePending
+              ? `Switched to ${local.settings!.mode} mode — updating ${machine}…`
+              : `${machine} is in safe mode.`}
+          </span>
+          {!localModePending && (
+            <span className="ns-mode-actions">
+              <button
+                type="button"
+                className="link"
+                disabled={local.busy}
+                onClick={() => void local.apply({ kind: "mode", mode: "auto" })}
+              >
+                {local.busy ? "Switching…" : "Switch to Auto"}
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                disabled={local.busy}
+                onClick={() => void local.apply({ kind: "mode", mode: "inherit" })}
+              >
+                Inherit
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  closeNewSession();
+                  navigate("/machines");
+                }}
+              >
+                Machine settings…
+              </button>
+            </span>
+          )}
+          {local.error && <span className="ns-mode-err">{local.error}</span>}
+        </span>
+      ) : (
+        `${machine} is in safe mode. Wider levels are set at the machine.`
+      )
+    ) : c?.mode === "inherit" ? (
+      isLocalTarget ? (
+        <span className="ns-mode-switch" data-local-mode-switch>
+          <span>
+            {localModePending
+              ? `Switched to ${local.settings!.mode} mode — updating ${machine}…`
+              : `${machine} runs agents as your own sessions here.`}
+          </span>
+          {!localModePending && (
+            <span className="ns-mode-actions">
+              <button
+                type="button"
+                className="link"
+                disabled={local.busy}
+                onClick={() => void local.apply({ kind: "mode", mode: "auto" })}
+              >
+                {local.busy ? "Switching…" : "Switch to Auto"}
+              </button>
+              {" · "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  closeNewSession();
+                  navigate("/machines");
+                }}
+              >
+                Machine settings…
+              </button>
+            </span>
+          )}
+          {local.error && <span className="ns-mode-err">{local.error}</span>}
+        </span>
+      ) : (
+        `${machine} runs agents as your own sessions there. A level named here is at most Safe.`
+      )
+    ) : undefined;
   const permissionSelect = showPermission && (
     <Select<RunLevel>
       labelledBy="ns-permission"
@@ -1100,7 +1283,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   );
   const fixedNote = fixed?.note ? <span className="ns-aside">{fixed.note}</span> : null;
   const startKeys = hintFor("newSession.start");
-  const more = () => [{ label: "Discard draft", disabled: !text && !files.length, run: discard }];
+  const hasDraft = Boolean(text.trim() || files.length > 0);
   // Not approved yet: the way on is Approve this iPhone; the draft stays for when it can.
   const approveHere = () => {
     close();
@@ -1121,6 +1304,13 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     [line && (!canStart || (phone && line.ready)) ? "ns-status" : null, passkeyNote && !phone ? "ns-passkey" : null]
       .filter(Boolean)
       .join(" ") || undefined;
+  const statusDotClass = !line?.text
+    ? null
+    : line.tone === "err"
+      ? "ns-status-dot ns-status-dot--err"
+      : line.ready
+        ? "ns-status-dot ns-status-dot--ok"
+        : "ns-status-dot ns-status-dot--ring";
   // Kept in place while empty, so what it says later is read out where it was.
   const statusLine = (line || phone) && (
     <p
@@ -1129,6 +1319,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       role="status"
       aria-live="polite"
     >
+      {statusDotClass && <span className={statusDotClass} aria-hidden="true" />}
       {line?.text}
       {line?.approve && (
         <>
@@ -1281,9 +1472,22 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
         onDrop={onDrop}
         data-new-session
       >
-        <h2 className="ns-title" id="ns-title">
-          New session
-        </h2>
+        <header className="ns-head">
+          <h2 className="ns-title" id="ns-title">
+            New session
+          </h2>
+          {form && hasDraft && (
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost ns-head-discard"
+              onClick={discard}
+              title="Discard draft"
+              data-ns-discard
+            >
+              Discard
+            </button>
+          )}
+        </header>
         {!form ? (
           empty
         ) : (
@@ -1293,6 +1497,9 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
             {chips}
             <div className="ns-opts">
               {fileButton}
+              {fileButton && (showPermission || fixed || showModel) && (
+                <span className="ns-opts-sep" aria-hidden="true" />
+              )}
               {showPermission && (
                 <span className="ns-opt" data-ns-row="permission">
                   <span className="ns-opt-label" id="ns-permission">
@@ -1320,7 +1527,6 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
             <footer className="ns-foot">
               {statusLine}
               <span className="ns-actions">
-                <MoreButton build={more} label="Draft" title={() => "New session"} className="ns-more" />
                 <button type="button" className="btn" onClick={close} data-ns-cancel>
                   Cancel
                 </button>
@@ -1349,6 +1555,16 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       </div>
     </>
   );
+}
+
+/** Crisp 14 px monochrome folder glyph for the Folder trigger. */
+function FolderGlyph() {
+  return <FolderIcon size={14} className="ns-folder-icon" />;
+}
+
+/** Crisp 14 px star glyph for pinning/unpinning the chosen folder. */
+function StarGlyph({ filled }: { filled: boolean }) {
+  return <StarIcon size={14} filled={filled} />;
 }
 
 /** Where an element's first line of text starts, in the viewport (its content box). */

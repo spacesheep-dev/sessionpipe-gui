@@ -31,6 +31,29 @@ fn json(bytes: &[u8]) -> Result<Value, Error> {
         .map_err(|_| Error::new("failed", "the receiver sent something unreadable"))
 }
 
+/// When a local receiver is linked to a spacesheep relay (Settings → Data → spacesheep),
+/// verify the active relay link directly from the local receiver and check `asked` against
+/// that origin under the WebAuthn RP-ID rule.
+async fn relay_target(
+    lookup: &dyn ReceiverLookup,
+    receiver: &str,
+    local: bool,
+    asked: &str,
+) -> Option<Target> {
+    if !local {
+        return None;
+    }
+    let bytes = lookup.get(receiver, "/api/ui/spacesheep").await.ok()?;
+    let v = json(&bytes).ok()?;
+    let origin = v.pointer("/link/origin").and_then(Value::as_str)?;
+    rp::check(asked, origin, false).ok()?;
+    let host = rp::split_origin(origin).map(|(_, h)| h).unwrap_or_default();
+    Some(Target {
+        rp: asked.to_string(),
+        host,
+    })
+}
+
 /// Which rp id `receiver` is for: the one the shell knows, else its `/api/ui/info`. The
 /// page may name it too, and then it must be that one. The WebAuthn rule against the
 /// receiver's own URL holds either way (rp.rs).
@@ -55,6 +78,9 @@ pub async fn target(
     };
     if let Some(a) = asked {
         if a != known {
+            if let Some(t) = relay_target(lookup, receiver, r.local, a).await {
+                return Ok(t);
+            }
             return Err(Error::new(
                 "rp_mismatch",
                 format!("{} signs for {known}, not {a}", r.origin),
@@ -353,6 +379,7 @@ mod tests {
         origin: String,
         rp: Option<String>,
         local: bool,
+        spacesheep_origin: Option<String>,
         posts: Mutex<Vec<(String, Value)>>,
         answers: Mutex<Vec<(u16, Value)>>,
     }
@@ -368,6 +395,10 @@ mod tests {
         fn get(&self, _id: &str, path: &str) -> BoxFuture<'_, crate::Result<Vec<u8>>> {
             let body = match path {
                 "/api/ui/info" => serde_json::json!({"control": {"rpId": "localhost"}}),
+                "/api/ui/spacesheep" => match &self.spacesheep_origin {
+                    Some(o) => serde_json::json!({"link": {"origin": o}}),
+                    None => serde_json::json!({"link": null}),
+                },
                 "/api/ui/control/machines" => {
                     serde_json::json!({"machines": [{"machineId": M, "name": "studio-mac"}]})
                 }
@@ -405,6 +436,7 @@ mod tests {
             origin: origin.into(),
             rp: rp.map(Into::into),
             local,
+            spacesheep_origin: None,
             posts: Mutex::default(),
             answers: Mutex::default(),
         }
@@ -460,6 +492,35 @@ mod tests {
                 .unwrap()
                 .host,
             "app.spacesheep.dev"
+        );
+    }
+
+    #[test]
+    fn local_receiver_with_spacesheep_relay_signs_for_relay_rp() {
+        let mut local = rx("http://127.0.0.1:7373", None, true);
+        local.spacesheep_origin = Some("https://spacesheep.dev".into());
+        assert_eq!(
+            run(target(&local, "rx1", Some("spacesheep.dev"))).unwrap(),
+            Target {
+                rp: "spacesheep.dev".into(),
+                host: "spacesheep.dev".into(),
+            }
+        );
+        // Any other rp id is still refused even with the relay connected.
+        assert_eq!(
+            run(target(&local, "rx1", Some("other.example")))
+                .unwrap_err()
+                .code,
+            "rp_mismatch"
+        );
+        // A non-local receiver can never claim another origin via /api/ui/spacesheep.
+        let mut remote = rx("https://other.example", Some("other.example"), false);
+        remote.spacesheep_origin = Some("https://spacesheep.dev".into());
+        assert_eq!(
+            run(target(&remote, "rx1", Some("spacesheep.dev")))
+                .unwrap_err()
+                .code,
+            "rp_mismatch"
         );
     }
 

@@ -127,16 +127,18 @@ test("New session on lab-mac: Claude Code reads the pool, the other agents their
   ).toBe(true);
   // Misha's own numbers come from the demo's status line, which moves; the shape holds.
   const hint = claude.locator(".sel-opt-hint");
-  if (await hint.count()) await expect(hint).toHaveText(/^((<1|\d+)% left|None left|\d+% over)$/);
+  if (await hint.count()) await expect(hint).toHaveText(/^((<1|\d+)% left|None left|\d+% over|\d+ with room)$/);
   await expect(opt("Codex").locator(".sel-opt-detail")).toHaveText(/^This week, resets in /);
   await expect(opt("Gemini CLI").locator(".sel-opt-detail")).toHaveCount(0);
   await expect(claude).not.toHaveAttribute("aria-disabled", "true");
   await claude.click();
   await expect(sheet.locator("[data-ns-row=agent] button.sel")).toHaveAttribute("data-value", "claude-code");
-  // Under the chosen agent only what would change a start: 20% or less, none, or over.
+  // Chosen pooled agent displays calm neutral pool-aware quota or exhaustion status.
   const left = sheet.locator("[data-ns-left]");
   if (await left.count())
-    await expect(left).toHaveText(/^((<1|1?\d|20)% left|(None left|\d+% over)(, resets in .+)?)$/);
+    await expect(left).toHaveText(
+      /^((<1|\d+)% left( · (\d+ of \d+ ready|last account|resets in .+))?|\d+ of \d+ accounts ready|Pool used up( · .+)?|(None left|\d+% over)( · resets in .+)?)$/,
+    );
   // Start is never blocked by the pool: with a message, the one thing that can still hold
   // it on this port is the origin (sending works from the localhost address alone).
   await sheet.locator("textarea").first().fill("Say hello.");
@@ -155,36 +157,15 @@ test("New session on a machine with the pool off keeps the login's own line", as
   await expect(claude.locator(".sel-opt-detail")).not.toHaveText(/accounts, .* with room/);
 });
 
-test("the sidebar glances a pooled machine once, its accounts nowhere else", async ({ page }) => {
+test("the sidebar's one line is never a pooled account on its own", async ({ page }) => {
   await openPage(page, "/");
-  const block = page.locator(".glance");
-  await expect(block).toBeVisible();
-  const lab = block.locator('.glance-line[data-glance="pool:lab-mac"]');
-  await expect(lab).toHaveCount(1);
-  await expect(lab.locator(".glance-name")).toHaveText("Misha");
-  await expect(lab.locator(".glance-val")).toHaveText(/^(5h|week|week \w+) ((<1|\d+)% left|None left)$|^Reset$/);
-  await expect(lab).toHaveAttribute("data-tip", /Misha, Claude Code on lab-mac, in use\./);
-  await expect(lab).toHaveAttribute("data-tip", /Fiction has room\./);
-  await expect(lab).toHaveAttribute("data-tip", /Spacesheep is used up, resets in \d+ h \d+ m\./);
-  await expect(lab).toHaveAttribute("href", /#pool%3Alab-mac$/);
-  // mini-mac pools Misha too (in error there) and serves with Work, whose numbers the
-  // hello carries (its idle windows feed its entry).
-  const mini = block.locator('.glance-line[data-glance="pool:mini-mac"]');
-  await expect(mini).toHaveCount(1);
-  await expect(mini.locator(".glance-name")).toHaveText("Work");
-  await expect(mini.locator(".glance-val")).toHaveText(/^5h \d+% left$/);
-  await expect(mini).toHaveAttribute("data-tip", /Misha needs to sign in again\./);
-  await expect(mini).toHaveAttribute("data-tip", /Old is off\./);
-  // Misha's and Spacesheep's own lines are gone; the account on another API keeps its own.
+  // One line, the account with the least left: a pooled machine's line names the machine's
+  // account (lib/glance.ts), never Misha's or Spacesheep's own (the pool's tooltips and
+  // menus are the Usage page's and the pool line's, PoolGlanceLine, the same component).
+  const block = page.locator(".usage-line");
+  await expect(block.locator(".glance-line")).toHaveCount(1);
   await expect(block.locator(".glance-line", { hasText: /^dev\b/ })).toHaveCount(0);
   await expect(block.locator(".glance-line", { hasText: /^spacesheep/ })).toHaveCount(0);
-  await expect(block.locator('.glance-line[data-glance^="pool:"]')).toHaveCount(2);
-  // The menu offers the machine's accounts; the click opens them.
-  await lab.click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Open lab-mac's accounts" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await lab.click();
-  await expect(page).toHaveURL(/\/usage#pool%3Alab-mac$/);
 });
 
 test("Machines says pooled only while the switch is on", async ({ page }) => {

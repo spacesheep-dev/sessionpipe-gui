@@ -208,7 +208,8 @@
   animation: fade-out var(--dur-exit) var(--ease-in) both;
   pointer-events: none;
 }
-/* One platter for the actions and one for Cancel. `flex: none`: in the sheet's
+/* One platter for the actions, and one for Cancel in a confirm and in a mouse's menu
+   (a finger's menu has none: a tap on the scrim closes it). `flex: none`: in the sheet's
    scrolling column a group must never shrink, or its rows clip. */
 .menu-sheet-group {
   flex: none;
@@ -270,6 +271,16 @@
 /* A confirm's own action sits centred, as an iOS alert's does. */
 .menu-sheet-head--confirm ~ .menu-sheet-group .menu-sheet-item {
   justify-content: center;
+}
+@media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
+  /* Input-bearing sheets ride above the software keyboard on compact phones; regular-width
+     tablets centre them via styles/regular.css (--float-floor). Horizontal safe-area padding
+     from .menu-sheet stays intact. */
+  html:not([data-size-class="regular"]) .menu-sheet:is(.pick-sheet, .labels-sheet) {
+    bottom: var(--kb, 0px);
+    padding-bottom: max(calc(var(--safe-bottom, env(safe-area-inset-bottom)) - var(--kb, 0px) + 8px), 8px);
+    max-height: calc(100dvh - var(--safe-top, env(safe-area-inset-top)) - var(--kb, 0px) - 24px);
+  }
 }
 
 /* ----- the confirm (desktop) ----- */

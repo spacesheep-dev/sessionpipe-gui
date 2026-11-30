@@ -15,9 +15,10 @@
 // walk the sections; Enter starts a session on the newest machine that can, `.` opens the
 // menu.
 import type { MachineSummary } from "@shared/api";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CommandWell, EmptyState, HarnessGlyph } from "../components/bits";
 import { type MenuList, MoreButton, useContextMenu } from "../components/ContextMenu";
+import { RefreshIcon } from "../components/Icons";
 import { PageBar } from "../components/PageBar";
 import { PoolSection } from "../components/PoolAccounts";
 import { PoolAddHost } from "../components/PoolAddSheet";
@@ -168,7 +169,10 @@ export function Usage() {
       ))}
       {accounts.length === 0 && pooled.length === 0 ? (
         <EmptyState center title="No limits yet">
-          <p>Codex reports them after a turn. Claude Code needs its status line, on each machine it runs on:</p>
+          <p>
+            Codex reports them after a turn, and Antigravity is read when <code>agy</code> is installed. Claude Code
+            needs its status line, on each machine it runs on:
+          </p>
           <CommandWell command={STATUS_LINE_COMMAND} prompt={false} label="Copy setup command" />
         </EmptyState>
       ) : (
@@ -218,6 +222,16 @@ function AccountSection({
   emptyPools: readonly MachineSummary[];
 }) {
   const store = useStore();
+  const [refreshing, setRefreshing] = useState(false);
+  const canRefresh = a.harness === "antigravity" && !!store.transport.refreshLimits;
+  const doRefresh = () => {
+    if (!store.transport.refreshLimits || refreshing) return;
+    setRefreshing(true);
+    void store.transport
+      .refreshLimits()
+      .catch(() => {})
+      .finally(() => setRefreshing(false));
+  };
   const build = (): MenuList => {
     const items = usageItems(a, {
       machines,
@@ -225,16 +239,20 @@ function AccountSection({
       // The entry comes back with its next report; nothing to confirm.
       forget: () => void store.transport.forgetLimits(a.key).catch(() => {}),
     });
+    const refreshItem: MenuList = canRefresh
+      ? [{ label: refreshing ? "Refreshing…" : "Refresh usage", run: doRefresh, disabled: refreshing }]
+      : [];
     // A Claude Code account seen on a machine that could pool but has none yet: the way in.
     const setup: MenuList =
       a.harness === "claude-code"
         ? emptyPools
-            .filter((m) => a.machines.includes(m.name))
+            .filter((x) => a.machines.includes(x.name))
             .map((m) => ({ label: `Switch accounts on ${m.name}…`, run: () => openPoolAdd({ machine: m.name }) }))
         : [];
-    if (!setup.length) return items;
+    const extra: MenuList = [...refreshItem, ...setup];
+    if (!extra.length) return items;
     const sep = items.findIndex((i) => i && typeof i === "object" && "sep" in i);
-    return sep < 0 ? [...items, ...setup] : [...items.slice(0, sep), ...setup, ...items.slice(sep)];
+    return sep < 0 ? [...items, ...extra] : [...items.slice(0, sep), ...extra, ...items.slice(sep)];
   };
   const menu = useContextMenu(build, { title: () => a.title });
   const e = a.entry;
@@ -254,6 +272,18 @@ function AccountSection({
         <HarnessGlyph name={a.harness} size="md" />
         <h2 className="usage-title">{a.title}</h2>
         {stale && <span className="usage-age">{stale}</span>}
+        {canRefresh && (
+          <button
+            type="button"
+            className={`icon-btn usage-refresh ${refreshing ? "is-busy" : ""}`}
+            aria-label={`Refresh usage for ${a.title}`}
+            data-tip="Refresh usage"
+            disabled={refreshing}
+            onClick={doRefresh}
+          >
+            <RefreshIcon size={14} />
+          </button>
+        )}
         <MoreButton build={build} label={`Actions for ${a.title}`} title={() => a.title} />
       </header>
       {(where || stale) && (

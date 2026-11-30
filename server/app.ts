@@ -53,6 +53,8 @@ import { registerSetup } from "./setup/index.js";
 import { actsHere, execDefault } from "./setup/local.js";
 import { createTailscaleProbe } from "./setup/tailscale.js";
 import { registerSkins, SkinRegistry } from "./skins/index.js";
+import { type AntigravityUsageSource, startAntigravityUsageSource } from "./sources/antigravity.js";
+import { createAntigravityParentResolver } from "./sources/antigravityParent.js";
 import { type OutboxSource, startOutboxSource } from "./sources/outbox.js";
 import { type SpacesheepSource, startSpacesheepSource } from "./sources/spacesheep.js";
 import { staticFiles, webDir } from "./static.js";
@@ -61,12 +63,14 @@ import { registerThemes, ThemeRegistry } from "./themes/index.js";
 import { ensureCerts, localHostname, type TlsMaterial } from "./tls/certs.js";
 import { createDualListener, type DualListener, listen } from "./tls/listen.js";
 import { registerTrust } from "./tls/trust.js";
+import { ArrangementStore } from "./ui/arrangement.js";
 import { AttachmentStore } from "./ui/attachments.js";
 import { uiAuthFor } from "./ui/auth.js";
 import { registerUi, uiGuard } from "./ui/index.js";
 import { watchUiKey } from "./ui/keyRenewal.js";
 import { LabelStore } from "./ui/labels.js";
 import { LimitsStore } from "./ui/limits.js";
+import { registerLocalMachine } from "./ui/localMachine.js";
 import { MarkStore } from "./ui/marks.js";
 import { registerSpacesheepUi } from "./ui/spacesheep.js";
 import { Broadcast } from "./ui/stream.js";
@@ -80,6 +84,9 @@ export interface AppOptions {
   outbox?: boolean;
   /** The sessionpipe state dir (or its outbox folder) to tail; default: sessionpipe's own. */
   outboxPath?: string;
+  /** Poll local Antigravity CLI (`agy /usage`) for quota windows when installed. Default: true
+   *  when outbox is on and demo mode is off. */
+  antigravityUsage?: boolean;
   /** Generate synthetic sessions so the board is never empty. */
   demo?: boolean;
   /** Replay a sessionpipe JSONL file through the store. */
@@ -336,7 +343,11 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
   } catch {}
   const recheckTimer = setInterval(recheck, 3000);
   recheckTimer.unref();
-  const store = new Store(stateDir, { tickMs: opts.tickMs, keepDays: opts.keepDays });
+  const store = new Store(stateDir, {
+    tickMs: opts.tickMs,
+    keepDays: opts.keepDays,
+    resolveParent: opts.demo ? undefined : createAntigravityParentResolver(),
+  });
   // Each account's usage limits follow the store from its first event (the outbox's
   // first read, the demo's) on.
   const limits = new LimitsStore(stateDir);
@@ -484,6 +495,15 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
     }
   }
 
+  let antigravityUsage: AntigravityUsageSource | null = null;
+  const pollAntigravity = opts.antigravityUsage ?? (opts.outbox !== false && !opts.demo);
+  if (pollAntigravity) {
+    antigravityUsage = startAntigravityUsageSource(limits, {
+      machine: thisHostname(),
+      quiet: opts.quiet,
+    });
+  }
+
   let demo: Runner | null = null;
   /** Synthetic sessions never outlive demo mode: turning it off (or starting without
    *  --demo) forgets every session the generator wrote, and its usage limits. */
@@ -494,7 +514,7 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
     return n;
   };
   const setDemo = (on: boolean): void => {
-    if (on && !demo) demo = startDemo(store, { speed: opts.speed, control });
+    if (on && !demo) demo = startDemo(store, { speed: opts.speed, control, limits });
     else if (!on && demo) {
       demo.stop();
       demo = null;
@@ -609,6 +629,9 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
   labels.follow(store);
   const marks = new MarkStore(stateDir, (key) => store.sessionExists(key));
   marks.follow(store);
+  // How the person arranged the session tree: a forgotten session loses its place and pin.
+  const arrangement = new ArrangementStore(stateDir, (key) => store.sessionExists(key));
+  arrangement.follow(store);
   // Stream messages that come from neither the store nor control: a view's state written.
   const broadcast = new Broadcast();
   /** A new UI key, written and applied at once: the guard reads it on every request, and
@@ -629,7 +652,9 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
   registerUi(router, {
     labels,
     marks,
+    arrangement,
     limits,
+    refreshLimits: () => antigravityUsage?.refresh() ?? Promise.resolve(false),
     broadcast,
     colorThemesDir: path.join(stateDir, "color-themes"),
     store,
@@ -693,6 +718,15 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
     },
     uiGuard(uiKey),
   );
+  registerLocalMachine(router, uiGuard(uiKey), {
+    onChanged: () => {
+      // Refresh SpaceSheep's machine list right away and once more shortly after so the
+      // local daemon's updated hello (mode / folders / ask) reaches the UI within seconds.
+      void spacesheep?.pollMachines();
+      const t = setTimeout(() => void spacesheep?.pollMachines(), 1500);
+      t.unref();
+    },
+  });
   const themes = new ThemeRegistry(opts.themesDir ?? path.join(stateDir, "themes"), {
     bundledDir: bundled.view,
     disabled,
@@ -859,6 +893,7 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
       await plugins.stop();
       setup.pairer.close();
       outbox?.stop();
+      antigravityUsage?.stop();
       spacesheep?.stop();
       setDemo(false);
       replay?.stop();

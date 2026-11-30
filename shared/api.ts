@@ -64,7 +64,15 @@ export interface ProtocolSession {
   /** `<harness>:<id>` of the session this one was started or resumed for (sessionpipe
    *  `ask` / a handoff): lineage across harnesses, never authority. Absent otherwise. */
   delegated_by?: string;
+  /** The name of the person's rule the machine's daemon started or resumed this run for
+   *  (sessionpipe triggers, CONTROL.md §14.9; TRIGGER_NAME_RE), on every event of that run.
+   *  Lineage, never authority; a rule is no session, so never `launched_by`. */
+  triggered_by?: string;
 }
+
+/** A trigger's name, as a rule is named (sessionpipe CONTROL.md §14, PROTOCOL.md §3):
+ *  lowercase letters, digits, `_` and `-`, at most 40, starting with a letter or a digit. */
+export const TRIGGER_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 /** The GUI's reading of a session's state (spec §1: made from the facts, never sent).
  *  needs_you: an attention is open. working: a turn started and nothing ended it, with
@@ -154,6 +162,15 @@ export interface SessionSummary {
   /** `session.delegated_by`: the session this one was started for (`sessionpipe ask`, or
    *  a handoff). Lineage like `parentId`, across harnesses; never authority. */
   delegatedBy?: SessionKey;
+  /** `session.triggered_by`: the name of the rule whose run is the newest, in the session's
+   *  own order (seq): the last unbroken stretch of events carrying one name (server/store/
+   *  triggers.ts). Only the name: the rule itself stays on its computer. Lineage, never
+   *  authority. */
+  triggeredBy?: string;
+  /** Set with `triggeredBy`, from the first `session.started` of that run: `start` (source
+   *  `startup`: the rule started the session), `continue` (`resume`: it continued one), or
+   *  `unknown` (another source, or no start read). */
+  triggeredFrom?: "start" | "continue" | "unknown";
 
   state: SessionState;
   /** When the current state began (ISO). */
@@ -655,6 +672,8 @@ export interface Snapshot {
   marks?: Marks;
   /** Each account's newest usage limits; present on the stream's first frame. */
   limits?: LimitsEntry[];
+  /** How the person arranged the session tree; present on the stream's first frame. */
+  arrangement?: Arrangement;
 }
 
 /** A server plugin's suggested answer to an open permission (shared/plugin-api.ts). Advice
@@ -693,6 +712,8 @@ export type StreamMessage =
   | { kind: "marks"; marks: Marks }
   /** Every account's usage limits after a change: the whole list (small, idempotent). */
   | { kind: "limits"; limits: LimitsEntry[] }
+  /** The whole arrangement after a change, numbered like `labels`. */
+  | { kind: "arrangement"; arrangement: Arrangement }
   /** A view's server-side state (THEME_ROUTES.state) was written; `etag` names the new
    *  version, so the page that wrote it can tell its own write from another device's. */
   | { kind: "viewState"; id: string; etag: string }
@@ -781,6 +802,65 @@ export interface MarksPatch {
 }
 
 export const EMPTY_MARKS: Marks = Object.freeze({ rev: 0, read: {}, unread: {} }) as Marks;
+
+// ---------- arrangement (the person's session tree; GET / PATCH ROUTES.ui.arrangement) ----------
+
+/** Placements the server keeps at most. */
+export const ARRANGEMENT_PLACED_MAX = 500;
+/** Pinned sessions the server keeps at most. */
+export const ARRANGEMENT_PINNED_MAX = 100;
+/** Custom folders the server keeps at most. */
+export const ARRANGEMENT_FOLDERS_MAX = 50;
+/** Longest custom folder name (characters after trimming). */
+export const ARRANGEMENT_FOLDER_NAME_MAX = 40;
+/** Custom session titles the server keeps at most. */
+export const ARRANGEMENT_TITLES_MAX = 500;
+/** Longest custom session title (characters after trimming). */
+export const ARRANGEMENT_TITLE_MAX = 120;
+/** A custom folder's id: lowercase slug or generated id, 1..40 chars. */
+export const FOLDER_ID_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+/** One custom folder in the sidebar's Folders section. */
+export interface ArrangementFolder {
+  id: string;
+  name: string;
+  color?: LabelColor;
+}
+
+/** `<stateDir>/arrangement.json`, as the server serves it: where the person put sessions
+ *  in the tree, for their own eyes. Display only: it is never sent to a machine, never
+ *  changes what a session's events say (`delegatedBy`, `parentId`), and grants nothing.
+ *  shared/arrangement.ts has its rules. */
+export interface Arrangement {
+  /** Bumped on every change: a page drops a frame older than what it has. */
+  rev: number;
+  /** A session shown under another (`parent`), or at the top level (`null`) though its
+   *  events name a parent. A session not here follows what its events say. */
+  placed: Record<SessionKey, SessionKey | null>;
+  /** Pinned sessions, in the person's order. */
+  pinned: SessionKey[];
+  /** Custom folders, in the person's order. Omitted when empty for v1 compat. */
+  folders?: ArrangementFolder[];
+  /** Root session key -> custom folder id. Omitted when empty for v1 compat. */
+  inFolder?: Record<SessionKey, string>;
+  /** Custom session titles set by the person (display only). Omitted when empty for v1 compat. */
+  titles?: Record<SessionKey, string>;
+}
+
+/** A change (PATCH). `placed` sets placements, `follow` takes them away (the session
+ *  follows its events again), `pinned` is the whole new list, `folders` is the whole new
+ *  ordered list, `inFolder` merges folder memberships (`null` removes), and `titles` merges
+ *  custom session titles (`null` or empty clears back to automatic title). */
+export interface ArrangementPatch {
+  placed?: Record<SessionKey, SessionKey | null>;
+  follow?: SessionKey[];
+  pinned?: SessionKey[];
+  folders?: ArrangementFolder[];
+  inFolder?: Record<SessionKey, string | null>;
+  titles?: Record<SessionKey, string | null>;
+}
+
+export const EMPTY_ARRANGEMENT: Arrangement = Object.freeze({ rev: 0, placed: {}, pinned: [] }) as Arrangement;
 
 // ---------- usage limits (limits.observed; GET ROUTES.ui.limits) ----------
 
@@ -1356,6 +1436,28 @@ export interface Info {
   remote?: RemoteInfo;
 }
 
+/** Local `sessionpipe` CLI settings on the same device (GET/POST ROUTES.ui.localMachine,
+ *  loopback only). Never served to another device or through a reverse proxy. */
+export interface LocalMachineSettings {
+  installed: boolean;
+  machine?: string;
+  version?: string;
+  controlRunning?: boolean;
+  mode?: MachineMode;
+  folders?: string[];
+  ask?: boolean;
+  titles?: boolean;
+  autoUpdate?: boolean;
+}
+
+export type LocalMachinePatch =
+  | { kind: "mode"; mode: MachineMode }
+  | { kind: "ask"; on: boolean }
+  | { kind: "titles"; on: boolean }
+  | { kind: "autoUpdate"; on: boolean }
+  | { kind: "folder.add"; folder: string }
+  | { kind: "folder.remove"; folder: string };
+
 /** The GUI from outside the LAN. The proxy terminates https with a certificate browsers
  *  already trust, so no CA to install; it runs on this machine and forwards to the port,
  *  and the server trusts its `X-Forwarded-For` / `-Proto` / `-Host` on connections from
@@ -1843,6 +1945,9 @@ export const ROUTES = {
      *  POST …/device { key } → the app's device key asked to be trusted there: { code, devicesUrl, trustedOn };
      *  GET …/device?id= → { trustedOn, machines, pending }. */
     spacesheep: "/api/ui/spacesheep",
+    /** GET / POST, this computer only (loopback): read or change local `sessionpipe` CLI
+     *  settings (control mode, folders, ask, titles, automatic updates) on the same machine. */
+    localMachine: "/api/ui/local-machine",
     /** GET → image/svg+xml: the LAN URL with the UI key, for a phone camera. */
     qr: "/api/ui/qr.svg",
     /** Everything under it is the control channel's UI side (server/control/README.md),
@@ -1908,6 +2013,15 @@ export const ROUTES = {
     /** POST { key } (application/json) → 204: forget one entry's numbers (its next report
      *  brings it back), and a `limits` frame. 400 `malformed`, 404 `not_found`, 415 `json_only`. */
     limitsForget: "/api/ui/limits/forget",
+    /** POST {} (application/json) → 200 { limits, refreshed }: ask local usage sources (e.g.
+     *  Antigravity `agy`) for fresh numbers now. 415 `json_only`. */
+    limitsRefresh: "/api/ui/limits/refresh",
+    /** GET → Arrangement; PATCH ArrangementPatch (application/json) → Arrangement. 400
+     *  `malformed` (an unknown field, a key not in the store's shape) / `bad_place` (a
+     *  session under itself or its own descendant), 404 `not_found` (a session the store
+     *  does not know), 413 `too_many` (ARRANGEMENT_PLACED_MAX, ARRANGEMENT_PINNED_MAX) /
+     *  `too_large`, 415 `json_only`. Every change is an `arrangement` stream frame. */
+    arrangement: "/api/ui/arrangement",
     /** Workflows (server/orchestrate; ARCHITECTURE.md "UI API"), UI key like the rest.
      *  Every write takes JSON only, an empty POST too (415 `json_only`), and 403
      *  `cross_site` when the browser marks it from another site: a write here sets a

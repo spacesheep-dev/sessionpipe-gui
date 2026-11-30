@@ -25,9 +25,21 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useBehind, useCatchingUp } from "../account/current";
-import { ActionButton, Ago, EmptyState, HarnessGlyph, Notice, Redacted, StateDot, WithName } from "../components/bits";
+import {
+  ActionButton,
+  Ago,
+  EmptyState,
+  EndCut,
+  HarnessGlyph,
+  MidCut,
+  Notice,
+  Redacted,
+  StateDot,
+  WithName,
+} from "../components/bits";
 import { type MenuList, openMenu, useContextMenu } from "../components/ContextMenu";
 import { FilterMenu, labelFilterMenu, labelFilterName } from "../components/FilterMenu";
 import { LabelChip, LabelDot, useLabelKeys } from "../components/LabelDot";
@@ -51,7 +63,8 @@ import { setupLabel } from "../control/signer";
 import { answerState, useSessionSend } from "../control/useSend";
 import { type OpenAttention, useAppState, useFirstLoad, useLabels, useOpenAttentions, useStore } from "../data/hooks";
 import { prefetchProps } from "../data/prefetch";
-import { usePhoneLayout } from "../lib/device";
+import { parentOf } from "../lib/delegated";
+import { usePhoneLayout, useTouchKeys } from "../lib/device";
 import {
   ATTENTION_LABEL,
   askFitsRow,
@@ -67,6 +80,7 @@ import { inPanel, panelAnswers, useListNav } from "../lib/keys";
 import { anyLabel, type LabelFilter, labelItems, labelPasses } from "../lib/labels";
 import { copyItem, sessionItems, sessionMenuSubtitle, sessionMenuTitle } from "../lib/menus";
 import { type Held, useFlip, useHeldOrder, useListHold } from "../lib/motion";
+import { accountMode } from "../lib/net";
 import { setNotifyPref, useNotifyPref } from "../lib/notify";
 import { pageBarBottom, useResizeAnchor } from "../lib/resizeAnchor";
 import { Link, openSettings, sessionPath } from "../lib/router";
@@ -309,7 +323,7 @@ export function Inbox() {
                 </Link>
               }
             >
-              {`${NEW_WORDS.answerNotYet(ThisPhone())}.`}
+              {accountMode() ? NEW_WORDS.notApproved(ThisPhone()) : `${NEW_WORDS.offAccountNotYet(ThisPhone())}.`}
             </Notice>
           )}
           {said.map((o) => (
@@ -446,6 +460,13 @@ function InboxRow({
   // has the answerable rows' keys), and the panel has no Allow for it to pass them to.
   useRowKeys(cursor !== undefined && !row.answerable, null);
   const titleId = useId();
+  // The session it works for (the one that asked it, its subagent's parent, or the one
+  // that launched it), when the store holds that session: its title.
+  const readParent = useCallback(() => {
+    const p = parentOf(s, (k) => store.get().sessions.get(k));
+    return p ? sessionTitle(p) : null;
+  }, [store, s]);
+  const parent = useSyncExternalStore(store.subscribe, readParent, readParent);
   // With an answer out the orange glyph is the working ring, or a still hollow one while
   // the computer is offline (Answer says which).
   const [out, setOut] = useState<"going" | "held" | null>(null);
@@ -489,6 +510,9 @@ function InboxRow({
           </span>
           <LabelDot session={s.key} />
         </span>
+        {/* Whose child it is, in the words its own page's bar uses: another session's title,
+            so in the meta's tone, never the row's own. */}
+        {parent !== null && <EndCut className="inbox-for" lead="for " text={parent} />}
         <span className="inbox-age">
           <Ago iso={a.at} />
         </span>
@@ -507,7 +531,13 @@ function InboxRow({
         </span>
         <span className="inbox-where">
           <HarnessGlyph name={s.harness} size="sm" />
-          {s.machine && <span className="inbox-machine">{s.machine}</span>}
+          {s.machine && <MidCut className="inbox-machine" text={s.machine} />}
+          {/* Before "for …" where that follows on this line (a narrow row). */}
+          {parent !== null && (
+            <span className="inbox-sep" aria-hidden="true">
+              ·
+            </span>
+          )}
         </span>
         {/* Its hook stopped waiting: why it is down here, and where it can still be answered. */}
         {row.late && (
@@ -589,6 +619,10 @@ function Answer({
   const { reason, off, status, tag, approve, sentence, receipt } = st;
   // A plan review's pair asks the plan's question (lib/format.ts isPlanReview).
   const plan = isPlanReview(a);
+  // Under a finger, a prompt this device cannot answer until its computer adds it has no
+  // Allow and Deny that would only be refused, as on the session's card: the page's notice
+  // says why, with Approve this iPhone, and the row still opens. A mouse keeps them, greyed.
+  const noPair = useTouchKeys() && send.approval === "catching-up";
   /** The answer pressed here, from the press until it is out (or the send fails). */
   const [chosen, setChosen] = useState<boolean | null>(null);
   /** Pressed here: the receipt takes the focus the pressed button had. */
@@ -639,7 +673,7 @@ function Answer({
   }, [id, standing, tag, approve, sentence, s.machine, report]);
   useEffect(() => () => report(id, null), [id, report]);
   useLayoutEffect(() => {
-    into.current = whole ? answerItems(a.tool, st, answer, INBOX_KEYS) : [];
+    into.current = whole && !noPair ? answerItems(a.tool, st, answer, INBOX_KEYS) : [];
   });
   const noteId = useId();
   const note = send.error ? (
@@ -701,7 +735,7 @@ function Answer({
           {NEW_WORDS.inboxOpen}
         </button>
       )}
-      {!status && tag !== "unapproved" && whole && (
+      {!status && tag !== "unapproved" && whole && !noPair && (
         <>
           <ActionButton
             className="btn btn--sm btn--deny"

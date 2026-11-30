@@ -16,18 +16,26 @@
 // iOS right-detail rows (Status, Sessions), a sentence only where something is so (an old
 // sessionpipe, a computer that has not approved the phone, inherit mode), and the rest
 // behind Details. Its words are accountWords.new.ts's MACHINES.
-import { accountLabel, type HarnessAccount, type MachinePool, type MachineSummary, ROUTES } from "@shared/api";
-import { useEffect, useState } from "react";
+import {
+  accountLabel,
+  type HarnessAccount,
+  type MachineMode,
+  type MachinePool,
+  type MachineSummary,
+  ROUTES,
+} from "@shared/api";
+import { type FormEvent, useEffect, useState } from "react";
 import type { ApproveView } from "../account/approve";
 import { usePhone } from "../account/device";
 import { Mark } from "../account/Mark";
 import { machineNote, phoneRow } from "../account/screenWords";
 import { useSendStates } from "../account/sendable";
-import { Ago, CommandWell, EmptyState, HarnessGlyph, StateDot } from "../components/bits";
+import { Ago, CommandWell, EmptyState, HarnessGlyph, Segmented, StateDot, Toggle } from "../components/bits";
 import { type MenuList, MoreButton, useContextMenu } from "../components/ContextMenu";
 import { PageBar } from "../components/PageBar";
 import { machineHome, tildify } from "../control/folders";
 import { useRpId } from "../control/hooks";
+import { isThisLocalMachine, type LocalMachineHook, useLocalMachine } from "../control/localMachine";
 import { openNewSession } from "../control/newSessionState";
 import { PendingDevices, sentence } from "../control/PendingDevices";
 import { PendingPairings } from "../control/PendingPairings";
@@ -70,6 +78,7 @@ export function Machines() {
   const secure = canSign(rp);
   const paired = machines.some((m) => !!m.control);
   const account = accountMode();
+  const local = useLocalMachine(!account);
   // Where this phone's key stands with the account's computers (null off an account).
   const { view } = usePhone();
 
@@ -126,7 +135,15 @@ export function Machines() {
             account ? (
               <AccountMachine key={m.name} m={m} online={machineOnline(m, now)} view={view} rp={rp} secure={secure} />
             ) : (
-              <MachineBlock key={m.name} m={m} online={machineOnline(m, now)} lanUrl={lanUrl} rp={rp} secure={secure} />
+              <MachineBlock
+                key={m.name}
+                m={m}
+                online={machineOnline(m, now)}
+                lanUrl={lanUrl}
+                rp={rp}
+                secure={secure}
+                local={isThisLocalMachine(local.settings, m.name) ? local : null}
+              />
             ),
           )}
           {machines.length === 1 && !account && (
@@ -149,20 +166,23 @@ function MachineBlock({
   lanUrl,
   rp,
   secure,
+  local,
 }: {
   m: MachineSummary;
   online: boolean;
   lanUrl: string;
   rp: string;
   secure: boolean;
+  local: LocalMachineHook | null;
 }) {
   const c = m.control;
+  const effectiveRp = c?.remote?.rpId ?? rp;
   // The keys this device holds for the rp id (this browser's passkeys, or the app's device
   // key): one of them trusted here is "this one".
-  const mine = new Set(useOwnKeys(rp).map((k) => k.id));
+  const mine = new Set(useOwnKeys(effectiveRp).map((k) => k.id));
   // Whether this device can send there: on an account the device door's word (approved,
   // the hour, this computer's own entry), else the key list (account/sendable.ts).
-  const send = useSendStates(rp)(c);
+  const send = useSendStates(effectiveRp)(c);
   // Simple mode: online, paired or the pair line, the start form; the daemon's details wait in Advanced.
   const simple = useSimple();
   const pairCmd = `sessionpipe control pair ${lanUrl}`;
@@ -185,6 +205,7 @@ function MachineBlock({
     <section className={`form-group machine ${online ? "machine--on" : ""}`} aria-label={m.name} {...menu}>
       <header className="machine-head">
         <h2 className="machine-name">{m.name}</h2>
+        {local && <span className="machine-this">This device</span>}
         <span className="machine-last">
           {online ? "online" : "quiet"} · last event <Ago iso={m.lastAt} />
           {c?.remote && <> · paired on {new URL(c.remote.origin).host}</>}
@@ -215,9 +236,11 @@ function MachineBlock({
             <span className="form-kv" title={controlDetail(c, simple)}>
               <span className="paired">Paired</span>
               {!c.online && <span className="machine-sub"> · daemon offline</span>}
-              {c.mode && <span className="machine-sub"> · {c.mode} mode</span>}
-              {c.mode === "inherit" && <span className="machine-caution">{inheritLine(m.name)}</span>}
-              {askLine(c, m.name, simple) && <span className="machine-caution">{askLine(c, m.name, simple)}</span>}
+              {c.mode && !local && <span className="machine-sub"> · {c.mode} mode</span>}
+              {c.mode === "inherit" && !local && <span className="machine-caution">{inheritLine(m.name)}</span>}
+              {!local && askLine(c, m.name, simple) && (
+                <span className="machine-caution">{askLine(c, m.name, simple)}</span>
+              )}
             </span>
           ) : (
             <span className="form-kv">
@@ -252,7 +275,7 @@ function MachineBlock({
             </span>
           </li>
         )}
-        {c && !simple && c.folders && c.folders.length > 0 && (
+        {c && !simple && !local && c.folders && c.folders.length > 0 && (
           <li className="form-row form-row--kv">
             <span className="form-key">Folders</span>
             <span className="form-kv machine-folders">
@@ -262,6 +285,7 @@ function MachineBlock({
             </span>
           </li>
         )}
+        {local && <LocalMachineRows m={m} local={local} home={machineHome(c)} />}
         {c && (
           <li className="form-row form-row--kv machine-devices">
             <span className="form-key">Devices</span>
@@ -297,14 +321,161 @@ function MachineBlock({
   );
 }
 
+const MODE_OPTIONS: { value: MachineMode; label: string; title: string }[] = [
+  { value: "safe", label: "Safe", title: "Only what each folder already allows" },
+  { value: "auto", label: "Auto", title: "Read, edit and run commands with the agent's safety check" },
+  { value: "inherit", label: "Inherit", title: "Run with your own local harness defaults" },
+];
+
+function modeHint(mode: MachineMode | undefined, machine: string): string {
+  if (mode === "safe") return "Only what each folder's settings already allow; other calls are denied.";
+  if (mode === "auto") return "Sessions can read, edit and run commands with the agent's own safety check.";
+  if (mode === "inherit") return inheritLine(machine);
+  return "";
+}
+
+/** Interactive local `sessionpipe` settings for the computer running this GUI. Never shown
+ *  for remote machines or to non-loopback visitors. */
+function LocalMachineRows({
+  m,
+  local,
+  home,
+}: {
+  m: MachineSummary;
+  local: LocalMachineHook;
+  home: string | undefined;
+}) {
+  const s = local.settings;
+  const [draftFolder, setDraftFolder] = useState("");
+  if (!s?.installed) return null;
+  const mode = s.mode ?? m.control?.mode;
+  const folders = s.folders ?? m.control?.folders ?? [];
+
+  const onAddFolder = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = draftFolder.trim();
+    if (!trimmed || local.busy) return;
+    if (await local.apply({ kind: "folder.add", folder: trimmed })) setDraftFolder("");
+  };
+
+  return (
+    <>
+      {mode && (
+        <li className="form-row machine-local-row" data-local-setting="mode">
+          <span className="form-row-text">
+            <span className="form-label">Permission mode</span>
+            <span className="form-caption">{modeHint(mode, m.name)}</span>
+          </span>
+          <Segmented
+            label={`Permission mode for ${m.name}`}
+            value={mode}
+            options={MODE_OPTIONS}
+            disabled={local.busy}
+            onChange={(next) => void local.apply({ kind: "mode", mode: next })}
+          />
+        </li>
+      )}
+      <li className="form-row form-row--stack machine-local-folders" data-local-setting="folders">
+        <span className="form-row-text">
+          <span className="form-label">Allowed folders</span>
+          <span className="form-caption">Where sessions started or messaged from your devices may run.</span>
+        </span>
+        {folders.length > 0 && (
+          <ul className="machine-local-folder-list">
+            {folders.map((f) => (
+              <li key={f} className="machine-local-folder-item">
+                <FolderName machine={m.name} path={f} home={home} />
+                <button
+                  type="button"
+                  className="machine-local-folder-rm"
+                  aria-label={`Remove ${tildify(f, home)}`}
+                  title={`Remove ${tildify(f, home)}`}
+                  disabled={local.busy}
+                  onClick={() => void local.apply({ kind: "folder.remove", folder: f })}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="machine-local-folder-add" onSubmit={onAddFolder}>
+          <input
+            type="text"
+            className="input machine-local-folder-input"
+            value={draftFolder}
+            onChange={(e) => setDraftFolder(e.target.value)}
+            placeholder="~/Projects or /path/to/folder"
+            aria-label="Add allowed folder"
+            disabled={local.busy}
+          />
+          <button type="submit" className="btn" disabled={local.busy || !draftFolder.trim()}>
+            Add
+          </button>
+        </form>
+      </li>
+      {typeof s.ask === "boolean" && (
+        <li className="form-row machine-local-row" data-local-setting="ask">
+          <span className="form-row-text">
+            <span className="form-label">Agents asking agents</span>
+            <span className="form-caption">Allow coding agents on this device to ask another agent for help.</span>
+          </span>
+          <Toggle
+            label="Agents asking agents"
+            on={s.ask}
+            disabled={local.busy}
+            onChange={(on) => void local.apply({ kind: "ask", on })}
+          />
+        </li>
+      )}
+      {typeof s.titles === "boolean" && (
+        <li className="form-row machine-local-row" data-local-setting="titles">
+          <span className="form-row-text">
+            <span className="form-label">Claude.ai session titles</span>
+            <span className="form-caption">Name Claude Code sessions using claude.ai titles when linked.</span>
+          </span>
+          <Toggle
+            label="Claude.ai session titles"
+            on={s.titles}
+            disabled={local.busy}
+            onChange={(on) => void local.apply({ kind: "titles", on })}
+          />
+        </li>
+      )}
+      {typeof s.autoUpdate === "boolean" && (
+        <li className="form-row machine-local-row" data-local-setting="autoUpdate">
+          <span className="form-row-text">
+            <span className="form-label">Automatic updates</span>
+            <span className="form-caption">Keep the local sessionpipe CLI up to date daily.</span>
+          </span>
+          <Toggle
+            label="Automatic updates"
+            on={s.autoUpdate}
+            disabled={local.busy}
+            onChange={(on) => void local.apply({ kind: "autoUpdate", on })}
+          />
+        </li>
+      )}
+      {local.error && (
+        <li className="form-row machine-local-err" role="alert">
+          {local.error}
+        </li>
+      )}
+    </>
+  );
+}
+
 /** On an account, the one row for this phone above the computers (screenWords.ts phoneRow):
- *  a sentence and its mark, the whole row the way to Approve this iPhone. */
+ *  a sentence and its mark, or while it is not approved the sentence and its way on, as
+ *  every place says them; the whole row the way to Approve this iPhone. */
 function PhoneRow({ row }: { row: ReturnType<typeof phoneRow> }) {
   if (!row) return null;
   const words = row.mark ? (
     <Mark kind={row.mark}>{row.words}</Mark>
   ) : (
-    <span className="machines-phone-ask">{row.words}</span>
+    <span className="machines-phone-not">
+      {row.words} <span className="machines-phone-ask">{row.ask}</span>
+    </span>
   );
   return (
     <section className="form-group machines-phone" aria-label={ThisPhone()}>

@@ -3,21 +3,23 @@
 // reads the same on a board row, an inbox row, a panel tab, a toast and the session's own
 // "⋯": whatever the surface can answer, first; open (as a page, beside, in the background,
 // in a new window), New session here, Ask another agent (the Handoff sheet), its colour
-// label, go to the parent or a subagent, copy, forget. Only actions that exist, and none
+// label, where it sits in the person's tree (Pin, Move under…, Move to top level: display
+// only, lib/arrange.ts), go to the parent or a subagent, copy, forget. Only actions that exist, and none
 // that would only be refused; a key beside an item only where pressing it there does that
 // to this session. A surface adds its own groups around these. Builders run when a menu
 // opens, so they read the current URL and settings, never a stale render.
-import { type AgentRun, type SessionSummary, splitKey } from "@shared/api";
+import { type AgentRun, isEmptySession, type SessionSummary, splitKey } from "@shared/api";
 import type { MenuItem, MenuList } from "../components/ContextMenu";
 import { confirmAction, tidy } from "../components/ContextMenu";
 import { openNewSession } from "../control/newSessionState";
 import type { Store } from "../data/store";
-import { canAskFrom } from "../orchestrate/handoff/handoff";
+import { askableSessions, canAskFrom } from "../orchestrate/handoff/handoff";
 import { openHandoffFor } from "../orchestrate/handoff/handoffState";
 import { agentGlyph, agentLabel, openAgent } from "./agents";
+import { arrangeItems } from "./arrange";
 import { copyText } from "./clipboard";
 import { phoneLayout, wideLayout } from "./device";
-import { harnessMark, repoBranch, sessionTitle } from "./format";
+import { harnessMark, repoBranch, rowTime, STATE_LABEL, sessionTitle } from "./format";
 import { canHideUntilNeeded, hiddenNow, hide, hideUntilNeeded, unhide } from "./hidden";
 import { labelMenu } from "./labels";
 import { canMark, isUnread, notifyMenu, setUnread } from "./marks";
@@ -25,6 +27,7 @@ import { accountMode, accountSessionUrl, receiverOrigin } from "./net";
 import { hrefFor, navigate, SPLIT_ACTIVE_PARAM, SPLIT_PARAM, sessionPath } from "./router";
 import { getSettings } from "./settings";
 import { closeTab, openSplit, openWay, parseSplit } from "./split";
+import { since } from "./time";
 
 export { copyText };
 
@@ -78,6 +81,13 @@ export interface SessionMenuContext {
   extra?: MenuList;
   /** The session's subagents, when the surface knows them. */
   children?: readonly SessionSummary[];
+  /** Sessions a folded row stands for (its glyph rolled up from under it): Mark as read
+   *  acts on them too (components/SessionTree.tsx). */
+  under?: readonly SessionSummary[];
+  /** Opened from the sidebar session tree: arrangement moves return focus to the row. */
+  inTree?: boolean;
+  /** Inline rename handler when the surface supports editing the title in place. */
+  onRename?: () => void;
   /** After a successful forget, beyond the default (close its tab, leave its page). */
   onForgotten?: () => void;
 }
@@ -162,6 +172,8 @@ export function sessionItems(s: SessionSummary, ctx: SessionMenuContext): MenuIt
     labelMenu(ctx.store, [s.key]),
     notifyMenu(ctx.store, s),
     { sep: true },
+    ...arrangeItems(s, ctx.store, { inTree: ctx.inTree, onRename: ctx.onRename }),
+    { sep: true },
     s.parentId && {
       label: "Open parent session",
       run: () => navigate(sessionPath(s.harness, s.parentId!)),
@@ -209,7 +221,7 @@ export function sessionItems(s: SessionSummary, ctx: SessionMenuContext): MenuIt
         run: () => hideUntilNeeded(s.key, { title: sessionTitle(s), session: s.key }),
       },
     hideHere && hidden && { label: "Unhide", action: onBoard ? "list.hide" : undefined, run: () => unhide(s.key) },
-    unreadItem(ctx.store, s, list),
+    unreadItem(ctx.store, s, list, ctx.under),
     { sep: true },
     {
       label: "Copy",
@@ -230,13 +242,21 @@ export function sessionItems(s: SessionSummary, ctx: SessionMenuContext): MenuIt
 
 /** "Mark as read" on an unread session, else "Mark as unread" (lib/marks.ts), on a row
  *  that can draw unread. Its key, `u`, works on a list's cursor, so a list shows it. */
-function unreadItem(store: Store, s: SessionSummary, list: boolean): MenuItem | null {
-  if (!canMark(s)) return null;
-  const unread = isUnread(s, store.get().marks);
+function unreadItem(
+  store: Store,
+  s: SessionSummary,
+  list: boolean,
+  under: readonly SessionSummary[] = [],
+): MenuItem | null {
+  const marks = store.get().marks;
+  // A folded row's news below it is read with it; nothing below is ever marked unread by it.
+  const below = under.filter((x) => canMark(x) && isUnread(x, marks));
+  if (!canMark(s) && below.length === 0) return null;
+  const unread = (canMark(s) && isUnread(s, marks)) || below.length > 0;
   return {
     label: unread ? "Mark as read" : "Mark as unread",
     action: list ? "list.unread" : undefined,
-    run: () => setUnread(store, [s], !unread),
+    run: () => setUnread(store, unread ? [...(canMark(s) ? [s] : []), ...below] : [s], !unread),
   };
 }
 
@@ -265,10 +285,60 @@ export function askItem(
   };
 }
 
+/** "Message…" on a parent's list of the sessions it asked: the same Handoff sheet, aimed
+ *  at that one, with the answer brought back. Only where the sheet could ask it (the
+ *  parent's machine is paired, asking is on, the child is a session it may ask); never
+ *  disabled. */
+export function messageItem(parent: SessionSummary, child: SessionSummary, store: Store): MenuItem | null {
+  if (!canMessage(parent, child, store)) return null;
+  return { label: "Message…", run: () => openMessage(parent, child, store) };
+}
+
+/** Opens the parent's sheet aimed at `child` when it may still be asked now: a row drawn
+ *  a moment ago may hold a child that has since ended or moved. */
+export function openMessage(parent: SessionSummary, child: SessionSummary, store: Store): void {
+  const { sessions } = store.get();
+  const p = sessions.get(parent.key) ?? parent;
+  const k = sessions.get(child.key) ?? child;
+  if (canMessage(p, k, store)) openHandoffFor(p, { to: k.key });
+}
+
+/** Whether the parent's sheet may ask that child (messageItem). */
+export function canMessage(parent: SessionSummary, child: SessionSummary, store: Store): boolean {
+  const { machines, sessions } = store.get();
+  const control = parent.machine ? machines.get(parent.machine)?.control : undefined;
+  const now = Date.now();
+  // The sheet lists the sessions the board does: one nothing has happened in yet is not.
+  return (
+    !isEmptySession(child) &&
+    canAskFrom(parent, control, sessions.values(), now) &&
+    askableSessions([child], parent, now).some((s) => s.key === child.key)
+  );
+}
+
 /** The sheet head for a session: its title, and where it runs. */
 export const sessionMenuTitle = (s: SessionSummary) => sessionTitle(s);
 export const sessionMenuSubtitle = (s: SessionSummary) =>
   [s.machine, repoBranch(s)].filter(Boolean).slice(0, 2).join(" · ");
+
+const TIP_LINE_MAX = 60;
+const clipTip = (line: string): string =>
+  line.length > TIP_LINE_MAX ? `${line.slice(0, TIP_LINE_MAX - 1).trimEnd()}…` : line;
+
+/** Multi-line sidebar row tooltip (data-tip-wrap, right side): full title only when cut,
+ *  "<State> · <since>", where it runs, and "Placed by you". Each line at most 60 chars. */
+export function sessionRowTip(s: SessionSummary, placed: boolean, cut: boolean, now = Date.now()): string {
+  const lbl = STATE_LABEL[s.state];
+  const state = lbl.charAt(0).toUpperCase() + lbl.slice(1);
+  const elapsed = since(rowTime(s, now).iso, now);
+  const lines = [
+    cut ? sessionTitle(s) : "",
+    elapsed ? `${state} · ${elapsed}` : state,
+    sessionMenuSubtitle(s),
+    placed ? "Placed by you" : "",
+  ];
+  return lines.filter(Boolean).map(clipTip).join("\n");
+}
 
 /** The menu of one subagent (a board's agent row, a session view's agent block, the
  *  palette): open it beside or as a page, its parent when the surface is elsewhere, and

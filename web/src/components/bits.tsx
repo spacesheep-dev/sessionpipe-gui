@@ -18,9 +18,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { copyText } from "../lib/clipboard";
-import { harnessMark, STATE_HINT, STATE_LABEL } from "../lib/format";
+import { endCuts, harnessMark, leadMidCut, STATE_HINT, STATE_LABEL } from "../lib/format";
+import { MEASURE_EVENT } from "../lib/giveWay";
 import { HARNESS_ICONS } from "../lib/harnessIcons";
+import { syncSpins } from "../lib/spin";
 import { ago, durCoarse, ms, since, tickFor, useNow } from "../lib/time";
+import { CheckIcon, CopyIcon, SearchIcon } from "./Icons";
 import { Select } from "./Select";
 
 /** The status glyph (styles/shared.css `.dot`): the one signal a row shows for its state.
@@ -47,6 +50,10 @@ export function StateDot({
     prev.current = state;
     setChanges((n) => n + 1);
   }, [state]);
+  // A ring that starts turns on the one clock every other ring keeps (lib/motion.ts).
+  useLayoutEffect(() => {
+    if (state === "working") syncSpins();
+  }, [state, changes]);
   const style = { width: size, height: size };
   const filled = unread && (state === "idle" || state === "done");
   const cls = `dot dot--${state}${filled ? " dot--unread" : ""}${changes ? " dot--arrive" : ""}`;
@@ -82,24 +89,31 @@ export function HarnessGlyph({
   name,
   size = "md",
   withLabel = false,
+  decorative = false,
 }: {
   name: string;
   size?: "sm" | "md" | "lg";
   withLabel?: boolean;
+  decorative?: boolean;
 }) {
   const m = harnessMark(name);
   const icon = HARNESS_ICONS[name];
   const px = size === "sm" ? 14 : size === "md" ? 16 : 18;
   return (
-    <span className={`glyph-wrap ${withLabel ? "glyph-wrap--label" : ""}`} title={m.label}>
+    <span
+      className={`glyph-wrap ${withLabel ? "glyph-wrap--label" : ""}`}
+      title={decorative ? undefined : m.label}
+      aria-hidden={decorative || undefined}
+    >
       {icon ? (
         <svg
           className={`glyph glyph--${size} glyph--icon`}
           width={px}
           height={px}
           viewBox={icon.viewBox}
-          role="img"
-          aria-label={m.label}
+          role={decorative ? undefined : "img"}
+          aria-label={decorative ? undefined : m.label}
+          aria-hidden={decorative || undefined}
         >
           <path fill="currentColor" d={icon.path} />
         </svg>
@@ -110,7 +124,7 @@ export function HarnessGlyph({
       )}
       {withLabel ? (
         <span className="glyph-label">{m.label}</span>
-      ) : icon ? null : (
+      ) : icon || decorative ? null : (
         <span className="sr-only">{m.label}</span>
       )}
     </span>
@@ -129,6 +143,189 @@ export function Chip({
   return (
     <span className={`chip chip--${kind ?? "plain"}`} title={title}>
       {children}
+    </span>
+  );
+}
+
+/** One line of quiet text (a chip) that, where its box is too narrow, is cut in its middle
+ *  (lib/format.ts midCut) rather than at its end: a computer's name keeps the start and the
+ *  end that tell two apart. Its box is the stylesheet's (a max-width, a flex share, a grid
+ *  track) and is always laid out from the whole text (styles/shared.css `.midcut::before`),
+ *  so what is cut never changes the room it is cut to. The line drawn over it is measured
+ *  in fractional pixels, again when the box changes width and once the fonts are in. The
+ *  whole text is its tooltip and what a screen reader reads. `lead` ("trigger ") is always
+ *  drawn whole, and only the text after it is cut (lib/format.ts leadMidCut). `sep` ("· ")
+ *  is drawn before the lead, whole, and is no part of the tooltip or of what is read: a
+ *  row's dot before it, kept beside the words when a cut leaves room in the box. With `tip`
+ *  the chip is a stop of its own for the keyboard, and the app's tooltip (Tip.tsx, at once
+ *  on keyboard focus) says `tip` in place of the browser's; a screen reader hears it as the
+ *  chip's description: never inside a link or a row that is one tab stop. */
+export function MidCut({
+  sep = "",
+  lead = "",
+  text,
+  className,
+  tip,
+}: {
+  sep?: string;
+  lead?: string;
+  text: string;
+  className?: string;
+  tip?: string;
+}) {
+  return (
+    <CutChip
+      text={sep + lead + text}
+      label={lead + text}
+      sep={sep}
+      className={className}
+      count={[...text].length - 1}
+      at={(n) => sep + leadMidCut(lead, text, n)}
+      tip={tip}
+    />
+  );
+}
+
+/** The same chip cut at its end, after the last whole word that fits (or, for a text of
+ *  one word, its last character: lib/format.ts endCuts), with "…": a title reads as the
+ *  start of a sentence, not two fragments. `lead` ("for ") is always drawn whole. */
+export function EndCut({ lead = "", text, className }: { lead?: string; text: string; className?: string }) {
+  const cuts = endCuts(text);
+  return <CutChip text={lead + text} className={className} count={cuts.length} at={(n) => lead + cuts[n - 1]} />;
+}
+
+/** A chip drawn whole where it fits, else as the longest of `at(1)`…`at(count)` (each
+ *  longer than the one before) that does, else as `at(1)`, which then ends in the
+ *  stylesheet's "…" (`data-over`) rather than mid-letter. */
+function CutChip({
+  text,
+  label = text,
+  sep = "",
+  className,
+  count,
+  at,
+  tip,
+}: {
+  text: string;
+  /** What it says, for the tooltip and a screen reader: the text without `sep`. */
+  label?: string;
+  sep?: string;
+  className?: string;
+  count: number;
+  at: (n: number) => string;
+  tip?: string;
+}) {
+  const cutAt = useRef(at);
+  cutAt.current = at;
+  const box = useRef<HTMLSpanElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  const tipId = useId();
+  const [fit, setFit] = useState({ text, shown: text, over: false });
+  const [measure, setMeasure] = useState(0);
+  /** Measure the box and write the longest cut that fits into the line in place: what is
+   *  drawn is right as soon as this returns, and React is told after. */
+  const measureNow = useRef(() => {});
+  measureNow.current = () => {
+    const el = box.current;
+    const lineEl = line.current;
+    // React's own text node, written in place while measuring and set back to what React
+    // renders next: it must stay the line's only child.
+    const node = lineEl?.firstChild;
+    if (!el || !lineEl || !node || node.nodeType !== Node.TEXT_NODE) return;
+    // Both read as drawn (a row's slide moves them alike); a chip has no padding.
+    const room = el.getBoundingClientRect().width;
+    if (!(room > 0)) return;
+    const range = document.createRange();
+    const fits = (s: string) => {
+      node.nodeValue = s;
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().width <= room + 0.5;
+    };
+    let shown = text;
+    let over = false;
+    if (count > 0 && !fits(text)) {
+      // The longest cut that fits.
+      let lo = 1;
+      let hi = count;
+      let best = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (fits(cutAt.current(mid))) {
+          best = mid;
+          lo = mid + 1;
+        } else hi = mid - 1;
+      }
+      // Not even the shortest: it is drawn all the same, and ends in "…" where it is cut off.
+      over = best === 0;
+      shown = cutAt.current(Math.max(best, 1));
+    }
+    node.nodeValue = shown;
+    lineEl.toggleAttribute("data-over", over);
+    setFit((f) => (f.text === text && f.shown === shown && f.over === over ? f : { text, shown, over }));
+  };
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const again = () => measureNow.current();
+    el.addEventListener(MEASURE_EVENT, again);
+    if (typeof ResizeObserver !== "function") return () => el.removeEventListener(MEASURE_EVENT, again);
+    let width = -1;
+    const ro = new ResizeObserver(([e]) => {
+      const w = e?.contentRect.width ?? 0;
+      if (w !== width) {
+        width = w;
+        setMeasure((n) => n + 1);
+      }
+    });
+    ro.observe(el);
+    let live = true;
+    document.fonts?.ready.then(() => live && setMeasure((n) => n + 1));
+    return () => {
+      live = false;
+      ro.disconnect();
+      el.removeEventListener(MEASURE_EVENT, again);
+    };
+  }, []);
+  // `measure` changes with the box's width and the fonts.
+  useLayoutEffect(() => measureNow.current(), [text, count, measure]);
+  const now = fit.text === text ? fit : { shown: text, over: false };
+  const cut = now.shown !== text;
+  // A separator is never read: with one, the words are always the screen reader's own copy.
+  const quiet = cut || !!sep;
+  const body = (
+    <>
+      <span className="midcut-text" ref={line} aria-hidden={quiet || undefined} data-over={now.over ? "" : undefined}>
+        {now.shown}
+      </span>
+      {quiet && <span className="sr-only">{label}</span>}
+    </>
+  );
+  const cls = `chip midcut ${className ?? ""}`;
+  if (tip)
+    return (
+      // An empty title: no line's own tooltip shows through from around it (Tip.tsx keeps
+      // an empty one in place while its own is up).
+      <span
+        ref={box}
+        className={cls}
+        title=""
+        data-text={text}
+        data-sep={sep || undefined}
+        data-tip={tip}
+        data-tip-wrap=""
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: its tooltip says what its words do not (where the rule lives, how to see it), so a keyboard must reach it; a screen reader hears it as the description
+        tabIndex={0}
+        aria-describedby={tipId}
+      >
+        {body}
+        <span id={tipId} hidden>
+          {tip}
+        </span>
+      </span>
+    );
+  return (
+    <span ref={box} className={cls} title={label} data-text={text} data-sep={sep || undefined}>
+      {body}
     </span>
   );
 }
@@ -227,24 +424,7 @@ export function CopyIconButton({ text, label = "Copy" }: { text: string; label?:
       title={label}
       onClick={() => void copyText(text).then(() => setDone(true))}
     >
-      <svg
-        viewBox="0 0 16 16"
-        width="15"
-        height="15"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        aria-hidden="true"
-      >
-        {done ? (
-          <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-        ) : (
-          <>
-            <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
-            <path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" />
-          </>
-        )}
-      </svg>
+      {done ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
       <span className="sr-only" aria-live="polite">
         {done ? "Copied" : ""}
       </span>
@@ -289,10 +469,7 @@ export function SearchInput({
 }) {
   return (
     <label className="search">
-      <svg className="search-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-        <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
+      <SearchIcon size={14} className="search-icon" />
       <input
         data-search
         type="search"

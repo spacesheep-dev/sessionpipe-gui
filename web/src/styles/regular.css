@@ -11,7 +11,8 @@
 
 html[data-size-class="regular"] {
   --tabbar: 0px;
-  --rail: 220px;
+  /* 279 pt at an 820 pt tablet upright, 320 on its side. */
+  --rail: clamp(264px, 34vw, 320px);
   --side-w: calc(var(--rail) + var(--safe-left, env(safe-area-inset-left)));
   --edge-l: var(--gutter);
 }
@@ -69,12 +70,6 @@ html[data-size-class="regular"] .rail-brand .mark {
 html[data-size-class="regular"] .rail-word {
   display: none;
 }
-html[data-size-class="regular"] .rail-compose {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  color: var(--fg-2);
-}
 
 /* The rows: a glyph and its page's name, in the More sheet's type. */
 html[data-size-class="regular"] .rail-nav {
@@ -109,11 +104,11 @@ html[data-size-class="regular"] .rail .nav-link--on,
 html[data-size-class="regular"] .rail .nav-link[data-menu-open] {
   background: var(--sel);
 }
-html[data-size-class="regular"] .rail .nav-glyph {
-  width: 20px;
-  height: 20px;
+/* One filled row: with a session open, its row in the tree; its page is ink only. */
+html[data-size-class="regular"] .rail:has(.stree-row[data-open]) .rail-nav .nav-link--on {
+  background-color: transparent;
 }
-html[data-size-class="regular"] .rail .nav-glyph--svg svg {
+html[data-size-class="regular"] .rail .nav-glyph {
   width: 20px;
   height: 20px;
 }
@@ -139,18 +134,40 @@ html[data-size-class="regular"] .rail-section {
   font-size: var(--text-sm);
 }
 
-/* Its foot: Display and Settings, rows like the others, under a hairline. The stream's
-   state is the page bar's to say in the touch app, and Views is in Settings. */
+/* Its foot: one compact row with the connection pill on the left and Display and
+   Settings as 44×44 icon buttons on the right, under a hairline. */
 html[data-size-class="regular"] .rail-foot {
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 8px;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-top: 4px;
   border-top: var(--hairline) solid var(--line);
 }
-html[data-size-class="regular"] .rail-foot > :is(.conn, .theme-btn, .qs--rail) {
+html[data-size-class="regular"] .rail-foot > :is(.theme-btn, .qs--rail) {
   display: none;
+}
+html[data-size-class="regular"] .rail-foot > .conn {
+  margin-right: auto;
+  padding-left: 12px;
+}
+html[data-size-class="regular"] .rail-foot > .side-foot-btn {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  gap: 0;
+  color: var(--fg-2);
+}
+html[data-size-class="regular"] .rail-foot > .side-foot-btn > .nav-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: auto;
+  margin: 0;
 }
 
 /* New session is the sidebar's: the page bar's copy goes. */
@@ -273,13 +290,26 @@ html[data-size-class="regular"] :is(.ns-grab, .menu-grab, .qs-grab) {
   display: none;
 }
 
-/* The cards. */
+/* The cards. They stand in the middle of the page beside the sidebar, never over it: of
+   the window less the sidebar (with the band it keeps clear of) and the band at the
+   right, and that width less 24 pt a side. Their dim still covers
+   the whole window. With no sidebar showing (Settings covers it), and while a form sheet
+   is open (a menu from New session's or Ask another agent's ⋯ opens over the form), they
+   stand in the middle of what the system leaves, as the form sheet does. */
+html[data-size-class="regular"] {
+  --card-l: var(--inset-l);
+  --card-mid: calc(var(--card-l) + (100% - var(--card-l) - var(--inset-r)) / 2);
+  --card-room: calc(100% - var(--card-l) - var(--inset-r) - 48px);
+}
+html[data-size-class="regular"]:has(.shell > .rail):not(:has(.settings-wrap, .ns-sheet--phone)) {
+  --card-l: var(--side-w);
+}
 html[data-size-class="regular"] :is(.menu-sheet, .qs--tabbar .qs-pop) {
-  left: var(--float-mid);
+  left: var(--card-mid);
   right: auto;
   bottom: calc(var(--float-floor) + 16px);
   translate: -50% 0;
-  width: min(400px, var(--float-room));
+  width: min(400px, var(--card-room));
   max-height: calc(100dvh - var(--safe-top, env(safe-area-inset-top)) - var(--float-floor) - 32px);
   border-radius: var(--radius-sheet);
 }
@@ -343,4 +373,21 @@ html[data-size-class="regular"] :is(.settings-nav, .settings-pane) {
 html[data-size-class="regular"] .settings-bar {
   --column-in: max(0px, (100% - 32px - var(--measure-read)) / 2);
   padding-inline: calc(4px + var(--column-in));
+}
+
+/* The sidebar's parts in a column: its head, New session, the four pages, the sessions'
+   list (the one part that scrolls), the Usage line, the foot. */
+html[data-size-class="regular"] .rail-icons {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+html[data-size-class="regular"] .rail-nav.rail-nav--pad {
+  flex: none;
+  overflow: visible;
+  padding: 0 0 4px;
+}
+html[data-size-class="regular"] .rail-nav--pad .more {
+  display: contents;
 }

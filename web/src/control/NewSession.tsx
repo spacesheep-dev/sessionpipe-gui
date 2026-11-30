@@ -5,12 +5,19 @@
 // first load nothing and opens at once; asked for before that, an invisible field holds
 // the keys typed meanwhile so none of them reaches the page. Mounted once, in the shell.
 import { useEffect } from "react";
+import { ComposeIcon } from "../components/Icons";
 import { lazyModule, whenIdle } from "../lib/lazy";
 import { usePresence } from "../lib/motion";
 import { setSearchParams } from "../lib/router";
 import { hintFor } from "../lib/shortcuts";
 import "./newSession.css";
-import { closeNewSession, type NewSessionTarget, openNewSession, useNewSession } from "./newSessionState";
+import {
+  closeNewSession,
+  type NewSessionTarget,
+  newSessionOpen,
+  openNewSession,
+  useNewSession,
+} from "./newSessionState";
 
 const sheetModule = lazyModule(() => import("./NewSessionSheet"));
 whenIdle(() => void sheetModule.preload().catch(() => {}));
@@ -58,20 +65,7 @@ export function ComposeButton({ className = "" }: { className?: string }) {
       onClick={() => openNewSession()}
       data-compose
     >
-      <svg
-        viewBox="0 0 20 20"
-        width="16"
-        height="16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V11" />
-        <path d="M14.2 3.3a1.3 1.3 0 0 1 1.9 0l.6.6a1.3 1.3 0 0 1 0 1.9L10.5 12 8 12.5l.5-2.5z" />
-      </svg>
+      <ComposeIcon size={16} />
     </button>
   );
 }
@@ -105,6 +99,7 @@ export function useStandaloneNewKey(): void {
     const onKey = (e: KeyboardEvent) => {
       const mod = /Mac|iPhone|iPad/.test(navigator.platform ?? "") ? e.metaKey : e.ctrlKey;
       if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== "n" || e.defaultPrevented) return;
+      if (newSessionOpen() || document.querySelector('[aria-modal="true"]')) return;
       e.preventDefault();
       try {
         localStorage.setItem(STANDALONE_KEY, "1");

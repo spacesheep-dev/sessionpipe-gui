@@ -123,6 +123,16 @@ export function rememberStartTitles(m: ReadonlyMap<string, string>): void {
   startTitles = m;
 }
 
+/** Custom session titles set by the person (`arrangement.titles`), kept by data/store.ts. */
+let customTitles: Readonly<Record<string, string>> = {};
+export function rememberCustomTitles(titles: Readonly<Record<string, string>> | undefined): void {
+  customTitles = titles ?? {};
+}
+export function customSessionTitle(key: string | undefined): string | undefined {
+  if (!key) return undefined;
+  return Object.hasOwn(customTitles, key) ? customTitles[key] : undefined;
+}
+
 /** Each session's uncut title once seen, by key and cut title: the next turn's prompt
  *  takes the first ask's place in the summary, and the title must not shrink back to the
  *  cut one then (a row that changes its name mid-session, the board and the panel
@@ -141,7 +151,8 @@ function keptUncut(s: Pick<SessionSummary, "title" | "lastUser" | "progress"> & 
   return full;
 }
 
-export function sessionTitle(
+/** The automatic title from the session's events/start/cwd/id, ignoring any custom rename. */
+export function autoSessionTitle(
   s: Pick<SessionSummary, "title" | "cwd" | "id" | "lastUser" | "progress"> & { key?: string },
 ): string {
   if (s.title?.trim()) return plainTitle(keptUncut(s) ?? cleanTitle(s.title));
@@ -149,6 +160,14 @@ export function sessionTitle(
   if (started) return started;
   if (s.cwd) return basename(s.cwd);
   return s.id.slice(0, 8);
+}
+
+export function sessionTitle(
+  s: Pick<SessionSummary, "title" | "cwd" | "id" | "lastUser" | "progress"> & { key?: string },
+): string {
+  const custom = customSessionTitle(s.key);
+  if (custom) return custom;
+  return autoSessionTitle(s);
 }
 
 export function basename(p: string): string {
@@ -461,6 +480,42 @@ export function toolLabel(name: string): string {
 export function oneLine(s: string, max: number): string {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/** `s` in at most `max` characters, cut in its middle with "…": a name keeps its start and
+ *  its end, which are what tell two apart ("build-runner-e…-0042-ab"). Whole when it fits. */
+export function midCut(s: string, max: number): string {
+  const chars = [...s];
+  if (chars.length <= max) return s;
+  if (max < 3) return "…";
+  const head = Math.ceil((max - 1) / 2);
+  const tail = max - 1 - head;
+  return `${chars.slice(0, head).join("").trimEnd()}…${chars
+    .slice(chars.length - tail)
+    .join("")
+    .trimStart()}`;
+}
+
+/** `lead` whole, then `s` in at most `max` characters, cut in its middle (midCut): "trigger "
+ *  and a rule's name, whose end is what tells two rules apart. */
+export const leadMidCut = (lead: string, s: string, max: number): string => lead + midCut(s, max);
+
+/** The ways to cut `s` at its end with "…", shortest first, for a measure to take the
+ *  longest that fits: after each whole word (punctuation before the cut dropped), and,
+ *  shorter than the first word, after each character of it (a title with no spaces: CJK,
+ *  a path, a URL). A character outside the BMP counts as one. Empty for one character. */
+export function endCuts(s: string): string[] {
+  const t = s.trim();
+  const words = t.split(/\s+/);
+  const first = Array.from(words[0] ?? "");
+  const out: string[] = [];
+  const add = (head: string) => {
+    const h = head.replace(/[\s,.;:–—-]+$/u, "");
+    if (h && out[out.length - 1] !== `${h}…`) out.push(`${h}…`);
+  };
+  for (let n = 1; n < first.length; n++) add(first.slice(0, n).join(""));
+  for (let n = 1; n < words.length; n++) add(words.slice(0, n).join(" "));
+  return out;
 }
 
 export const eventKind = (type: string) => type.split(".")[0] ?? type;

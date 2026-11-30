@@ -5,7 +5,8 @@
 // control strip sits above the tabs (its Return a new line, its line's way on a finger's
 // 44 points), New session is a full-height sheet, a pull down a
 // list refreshes it, and an inbox row pushes its session's page (never the desktop's
-// panel as a sheet, and nothing of that panel comes back on the next launch).
+// panel as a sheet, and nothing of that panel comes back on the next launch). An asked
+// session that needs you takes its parent's row into Needs you, the tab's badge its count.
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
@@ -17,7 +18,26 @@ import {
   seenSetupHere,
   sinkToken,
 } from "./control-helpers.js";
-import { composer, EVENTS, INFO, openBoard, openPage, sessionUrl, ulid } from "./helpers.js";
+import {
+  askedPair,
+  composer,
+  dotGaps,
+  drawnFrames,
+  EVENTS,
+  fits,
+  INFO,
+  kidBoxes,
+  metaParts,
+  openBoard,
+  openPage,
+  postRuled,
+  resizeWindow,
+  ringCut,
+  sessionUrl,
+  ulid,
+  wordsEnd,
+  wordsRoom,
+} from "./helpers.js";
 
 /** A finger down the page from its top, as touch events (page.touchscreen only taps):
  *  lands at y 200, moves `by` px in steps, and stays down until `lift` is called. */
@@ -282,7 +302,7 @@ test.describe("phone", () => {
       if (!regular) return tabBarIsOn(page);
       await expect(page.locator("nav.rail"), at).toBeVisible();
       await expect(page.locator("nav.tabbar"), at).toBeHidden();
-      await expect(page.locator(".shell--side"), at).toHaveCount(0);
+      await expect(page.locator(".shell--tree"), at).toHaveCount(0);
     };
     for (const [size, regular] of [
       [{ width: 1180, height: 820 }, true],
@@ -294,11 +314,8 @@ test.describe("phone", () => {
       await openBoard(page);
       await chrome(at, regular);
       await noSidewaysScroll(page);
-      // New session: the page bar's, or the sidebar's head.
-      await expect(
-        page.locator(regular ? "nav.rail .rail-compose" : ".page.board .compose-btn--phone"),
-        at,
-      ).toBeVisible();
+      // New session: the page bar's, or the sidebar's first row.
+      await expect(page.locator(regular ? "nav.rail .stree-new" : ".page.board .compose-btn--phone"), at).toBeVisible();
       // A row pushes its session's page, with Board behind Back: never a panel beside the list.
       await page.locator("article.card a.card-link").first().click();
       await expect(page, at).toHaveURL(/\/s\//);
@@ -313,16 +330,16 @@ test.describe("phone", () => {
   test("a sidebar with more rows than a short tablet holds scrolls its rows alone: Display and Settings stay at its foot", async ({
     page,
   }) => {
-    // Advanced, with the server's views under their headings: more rows than 600 pt hold.
+    // The demo's sessions: more rows than 600 pt hold.
     await page.setViewportSize({ width: 820, height: 600 });
     await openBoard(page);
     await expect(page.locator("nav.rail")).toBeVisible();
-    await expect(page.locator("nav.rail .rail-section").first()).toBeVisible();
+    await expect(page.locator("nav.rail .stree-scroll [data-tree-row]").first()).toBeVisible();
     const measure = () =>
       page.evaluate(() => {
         const el = (s: string) => document.querySelector<HTMLElement>(s)!;
         const rail = el("nav.rail");
-        const nav = el("nav.rail .rail-nav");
+        const nav = el("nav.rail .stree-scroll");
         return {
           railScrolls: rail.scrollHeight > rail.clientHeight,
           rowsScroll: nav.scrollHeight > nav.clientHeight,
@@ -335,7 +352,7 @@ test.describe("phone", () => {
     expect(m.railScrolls).toBe(false);
     expect(m.settings).toBeLessThanOrEqual(m.height);
     // The rows scrolled to their end: the foot has not moved.
-    await page.locator("nav.rail .rail-nav").evaluate((el) => {
+    await page.locator("nav.rail .stree-scroll").evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
     expect((await measure()).settings).toBe(m.settings);
@@ -377,6 +394,594 @@ test.describe("phone", () => {
     await expect(page.locator("main#main")).not.toHaveAttribute("aria-busy", /./);
     await expect(conn).toHaveText("live");
     await noSidewaysScroll(page);
+  });
+
+  test("a row's long-press menu has no Cancel: a tap outside it, Esc or its Close shuts it", async ({ page }) => {
+    await openBoard(page);
+    const sheet = page.locator(".menu-sheet");
+    const hold = async () => {
+      // A finger held on the first row's title; again if the live board redrew it meanwhile.
+      await expect(async () => {
+        await page
+          .locator("article.card .card-title")
+          .first()
+          .evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            el.dispatchEvent(
+              new PointerEvent("pointerdown", {
+                bubbles: true,
+                pointerType: "touch",
+                clientX: r.left + 4,
+                clientY: r.top + 4,
+              }),
+            );
+          });
+        await expect(sheet.getByRole("menuitem", { name: "Hide", exact: true })).toBeVisible({ timeout: 2_000 });
+      }).toPass();
+      // The finger lifts: its click is the hold's, not a tap on the row (ContextMenu.tsx).
+      await page.evaluate(() => {
+        document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+        document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      });
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    };
+    for (const how of ["tap outside", "Escape", "Close"] as const) {
+      await hold();
+      await expect(sheet.getByRole("button", { name: "Cancel" }), how).toHaveCount(0);
+      await expect(sheet, how).not.toContainText("Cancel");
+      if (how === "tap outside") {
+        // Above the sheet, on the dimmed page.
+        const top = (await sheet.boundingBox())!.y;
+        expect(top, how).toBeGreaterThan(40);
+        await page.touchscreen.tap(195, top / 2);
+      } else if (how === "Escape") {
+        await page.keyboard.press("Escape");
+      } else {
+        // What VoiceOver reaches and activates: the dimmed page is a button named Close.
+        await page.getByRole("button", { name: "Close", exact: true }).evaluate((el) => (el as HTMLElement).click());
+      }
+      await expect(sheet, how).toHaveCount(0);
+    }
+  });
+
+  test("an asked session that needs you takes its working parent into Needs you, marked under it, a finger's row; the tab's badge is the count", async ({
+    page,
+    request,
+  }) => {
+    const pair = await askedPair(request, { machine: `tree-${randomUUID().slice(0, 6)}`, title: "Plan the migration" });
+    const parent = page.locator(`section.group--needs_you article.card[data-flip="${pair.parent.key}"]`);
+    try {
+      await openBoard(page);
+      await page.addStyleTag({ content: ".toasts { display: none !important; }" });
+      await pair.raise();
+      await expect(parent).toBeVisible({ timeout: 15_000 });
+      await expect(parent).toHaveClass(/card--working/);
+      const kid = parent.locator(".kid[data-needs]");
+      await expect(kid).toContainText(pair.child.title);
+      expect((await kid.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const num = (sel: string) => Number(document.querySelector(sel)?.textContent ?? 0);
+              const badge = num("nav.tabbar a[data-nav='inbox'] .nav-badge");
+              const heading = num("section.group--needs_you .group-count");
+              return badge > 0 && badge === heading ? "agree" : JSON.stringify({ badge, heading });
+            }),
+          { timeout: 15_000 },
+        )
+        .toBe("agree");
+      // A tap on it pushes the asked session's page, where its prompt is answered.
+      await kid.tap();
+      await expect(page).toHaveURL(new RegExp(sessionUrl("codex", pair.child.id)));
+    } finally {
+      await pair.end();
+    }
+  });
+
+  test("a nested child's row names its computer on its second line, cut in the middle when long; its prompt's Inbox row says whom it works for, and a tap opens the child", async ({
+    page,
+    request,
+  }) => {
+    // 40 characters, as the longest names in use.
+    const machine = `tree-${randomUUID().slice(0, 6)}-build-runner-eu-west-1-c5-xl`;
+    const pair = await askedPair(request, { machine, title: "Plan the migration" });
+    try {
+      await openBoard(page);
+      await page.addStyleTag({ content: ".toasts { display: none !important; }" });
+      const kid = page.locator(`article.card[data-flip="${pair.parent.key}"] .kid`, { hasText: pair.child.title });
+      await expect(kid).toBeVisible({ timeout: 15_000 });
+      const where = kid.locator(".kid-where");
+      await expect(where).toHaveAttribute("title", machine);
+      const shown = (await where.locator(".midcut-text").textContent())!;
+      // Whole, or cut in its middle: its start and its end kept.
+      if (shown !== machine) {
+        expect(shown).toContain("…");
+        expect(machine.startsWith(shown.split("…")[0]!)).toBe(true);
+        expect(machine.endsWith(shown.split("…")[1]!)).toBe(true);
+      }
+      // Under the title, inside the row, and the row a finger's height; read in one frame,
+      // as a sliding card moves all three together.
+      const { row, title, chip } = await kidBoxes(kid);
+      expect(chip.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+      expect(chip.x + chip.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+      expect(row.height).toBeGreaterThanOrEqual(44);
+
+      await pair.raise();
+      await openPage(page, "/inbox");
+      const child = page.locator(`li.inbox-row[data-session="${pair.child.key}"]`);
+      await expect(child.locator(".inbox-for")).toHaveAttribute("title", `for ${pair.parent.title}`, {
+        timeout: 15_000,
+      });
+      // "for …" has the room the computer leaves on its line: a short one is whole. Nothing
+      // drawn is cut at its end or runs past its box.
+      const forLine = child.locator(".inbox-for .midcut-text");
+      await expect(forLine).toHaveText(`for ${pair.parent.title}`);
+      for (const line of [forLine, child.locator(".inbox-machine .midcut-text")]) {
+        expect((await line.textContent())!.endsWith("…")).toBe(false);
+        expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
+      // A 90-character parent is cut once, at its end after a whole word, "for " kept.
+      const long = await askedPair(request, {
+        machine: "lab-mac",
+        title: "Find every page the move to the new docs site broke and fix the links that point to them again",
+      });
+      try {
+        await long.raise();
+        const longFor = page.locator(`li.inbox-row[data-session="${long.child.key}"] .inbox-for`);
+        await expect(longFor).toHaveAttribute("title", `for ${long.parent.title}`, { timeout: 15_000 });
+        const line = longFor.locator(".midcut-text");
+        const cut = (await line.textContent())!;
+        expect(cut.split("…")).toHaveLength(2);
+        expect(cut.endsWith("…")).toBe(true);
+        expect(cut.startsWith("for ")).toBe(true);
+        expect(`for ${long.parent.title}`.startsWith(`${cut.slice(0, -1)} `)).toBe(true);
+        expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        // Its line is as full as whole words allow: with the next word it would not fit.
+        // (Measured as the chip measures, in the line's own text node. The room left at the
+        // end is the next word's, so it is no fixed number of pixels: it differs by font.)
+        const next = await line.evaluate((el, whole) => {
+          const node = el.firstChild as Text;
+          const shown = node.nodeValue ?? "";
+          const head = shown.slice(0, -1);
+          const word = whole.slice(head.length).trim().split(/\s+/)[0] ?? "";
+          const room = el.parentElement!.getBoundingClientRect().width;
+          const r = document.createRange();
+          node.nodeValue = `${head} ${word}…`;
+          r.selectNodeContents(node);
+          const width = r.getBoundingClientRect().width;
+          node.nodeValue = shown;
+          return { word, width, room };
+        }, `for ${long.parent.title}`);
+        expect(next.word).not.toBe("");
+        expect(next.width).toBeGreaterThan(next.room + 0.5);
+        await expect(line).toHaveText(cut);
+        // Its box, not only its line, stays inside the row: at or left of the row's end and
+        // of the time's.
+        for (const row of [child, page.locator(`li.inbox-row[data-session="${long.child.key}"]`)]) {
+          const ends = await row.evaluate((li) => {
+            const end = (sel: string) => li.querySelector(sel)!.getBoundingClientRect().right;
+            return { for: end(".inbox-for"), main: end(".inbox-main"), age: end(".inbox-age") };
+          });
+          expect(ends.for).toBeLessThanOrEqual(ends.main + 0.5);
+          expect(ends.for).toBeLessThanOrEqual(ends.age + 0.5);
+        }
+      } finally {
+        await long.end();
+      }
+      const main = child.locator(".inbox-main");
+      expect((await main.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await main.tap();
+      await expect(page).toHaveURL(new RegExp(sessionUrl("codex", pair.child.id)));
+    } finally {
+      await pair.end();
+    }
+  });
+
+  test("a rule's mark on a phone: nothing cut while the line holds it; past that the repo goes first, then the name, cut in its middle, title and state in view; the page the same", async ({
+    page,
+    request,
+  }) => {
+    // Names of their own, so what a cut leaves over is the same in every run: the longest a
+    // rule can have (40 characters) and a nine-character one.
+    const long = "nightly-cert-rotation-staging-eu-west-01";
+    const short = "ab-8f3c2e";
+    expect(long).toHaveLength(40);
+    expect(short).toHaveLength(9);
+    // And a line that cannot hold it all though the name could keep its width: a long repo.
+    const mid = "weekly-backfill-7d2e";
+    const a = await postRuled(request, { rule: short, repo: "github.com/acme/infra" });
+    const b = await postRuled(request, { rule: long, repo: "github.com/acme/infra", branch: "main" });
+    const c = await postRuled(request, { rule: mid, repo: "github.com/acme/data-pipeline-backfills-eu" });
+    // A repo too long for the line beside a short name: it is cut, keeping a few characters.
+    const d = await postRuled(request, { rule: "cd-5a9b1f", repo: "github.com/acme/infra-terraform-mod" });
+    // No repo at all: a line the phone holds whole.
+    const e = await postRuled(request, { rule: short });
+    try {
+      await openBoard(page);
+      await page.addStyleTag({ content: ".toasts { display: none !important; }" });
+      for (const r of [a, b, c, d, e]) {
+        const card = page.locator(`article.card[data-flip="claude-code:${r.id}"]`);
+        await expect(card).toBeVisible({ timeout: 15_000 });
+        await card.scrollIntoViewIfNeeded();
+        const meta = card.locator(".card-meta");
+        await expect(meta.locator(".card-trigger")).toHaveAttribute("title", `trigger ${r.rule}`);
+        const whole = await fits(meta);
+        const parts = await metaParts(meta);
+        const part = (c: string) => parts.find((p) => p.cls.includes(c));
+        const [machine, repo, name] = [part("card-machine")!, part("card-repo"), part("card-trigger")!];
+        expect(name.whole).toBe(`trigger ${r.rule}`);
+        // A line with no repo holds it all at 390: what follows is checked, not skipped.
+        if (r === e) expect(whole, "a line with no repo holds it all").toBe(true);
+        if (whole) for (const p of parts) expect(p.cut || p.gone, `${p.cls} on a line that holds it`).toBe(false);
+        else {
+          // The repo gives way first, the name next, the computer last.
+          if (name.cut) expect(repo?.gone ?? true, "the name is cut only once the repo has gone").toBe(true);
+          if (machine.cut) expect(name.cut).toBe(true);
+        }
+        // A repo that stays is never a stub: whole, or its words a few characters' room.
+        if (repo && !repo.gone && repo.cut)
+          expect(await wordsRoom(meta.locator(".card-repo"))).toBeGreaterThanOrEqual(3);
+        // The long repo cannot stay whole: it is the part that gives way, cut or gone (and the
+        // name is cut only once it has gone, above).
+        if (r === c) {
+          expect(whole).toBe(false);
+          expect(repo!.cut || repo!.gone).toBe(true);
+        }
+        // The 40-character name does not fit a phone's row: cut, "trigger " whole, both ends kept.
+        if (r === b) {
+          expect(name.cut).toBe(true);
+          expect(name.shown.startsWith("trigger ")).toBe(true);
+          const [head, tail] = name.shown.slice("trigger ".length).split("…");
+          expect(tail).toBeDefined();
+          expect(head!.length).toBeGreaterThan(0);
+          expect(long.startsWith(head!)).toBe(true);
+          expect(long.endsWith(tail!)).toBe(true);
+          // A repo that left is still read where it stood, and the branch after it.
+          await expect(card.locator(".card-link")).toHaveAccessibleName(/build-box · acme\/infra @ main trigger /);
+        }
+        // What it draws stays in its box, and a cut name ends on the row's right edge, under
+        // the time: its words set flush right, its box as far as the time's.
+        expect(name.textRight).toBeLessThanOrEqual(name.right + 0.5);
+        if (name.cut) expect(Math.abs(await wordsEnd(meta.locator(".card-trigger")))).toBeLessThanOrEqual(0.5);
+        // The row: the mark inside the card and the screen, the title before the time, the
+        // state and the time on screen. Read in one frame.
+        const box = await card.evaluate((el: HTMLElement) => {
+          const r = (sel: string) => {
+            const b = el.querySelector(sel)!.getBoundingClientRect();
+            return { left: b.left, right: b.right, width: b.width };
+          };
+          return {
+            card: r(".card-link"),
+            mark: r(".card-trigger"),
+            title: r(".card-title"),
+            state: r(".card-state"),
+            time: r(".card-time"),
+            vw: window.innerWidth,
+          };
+        });
+        if (name.cut)
+          expect(Math.abs(box.mark.right - box.time.right), "a cut name ends under the time").toBeLessThanOrEqual(0.5);
+        expect(box.mark.right).toBeLessThanOrEqual(Math.min(box.card.right, box.vw) + 0.5);
+        expect(box.mark.left).toBeGreaterThanOrEqual(box.card.left);
+        expect(box.title.width).toBeGreaterThan(0);
+        expect(box.title.right).toBeLessThanOrEqual(box.time.left + 0.5);
+        expect(box.state.right).toBeLessThanOrEqual(box.title.left + 0.5);
+        expect(box.time.right).toBeLessThanOrEqual(box.vw);
+        await expect(card.locator(".card-title")).toHaveText(r.title);
+        await expect(card.locator(".card-state")).toBeInViewport();
+        await expect(card.locator(".card-time")).toBeInViewport();
+      }
+      await noSidewaysScroll(page);
+
+      // The page under the long name: the sentence in words, the name cut in its middle
+      // with its end kept, the repo gone whole rather than a stub, all inside the screen.
+      await openPage(page, `/s/claude-code/${b.id}`);
+      const where = page.locator(".sess-where").first();
+      const chip = where.locator(".sess-trigger .chip");
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveAttribute("data-text", `Started by trigger ${long}`);
+      await expect(chip).toHaveAttribute(
+        "data-tip",
+        new RegExp(`^A rule named ${long} on \u2068build-box\u2069 started this session\\.\n`),
+      );
+      const pageParts = await metaParts(where);
+      const sentence = pageParts.find((p) => p.cls.includes("sess-trigger"))!;
+      const pageRepo = pageParts.find((p) => p.cls.includes("sess-repo"));
+      expect(await fits(where)).toBe(false);
+      expect(sentence.cut).toBe(true);
+      expect(sentence.shown.startsWith("Started by trigger ")).toBe(true);
+      const [head, tail] = sentence.shown.slice("Started by trigger ".length).split("…");
+      expect(tail).toBeDefined();
+      expect(long.startsWith(head!)).toBe(true);
+      expect(long.endsWith(tail!)).toBe(true);
+      expect(tail!.length).toBeGreaterThan(0);
+      // The name is cut, so the repo went first, whole: no "· …" left of it, and it takes no
+      // room. A screen reader still reads it, where it stood.
+      expect(pageRepo?.gone ?? true).toBe(true);
+      const gone = await where.locator(".sess-repo").evaluate((el) => el.getBoundingClientRect().width);
+      expect(gone).toBeLessThanOrEqual(1);
+      expect(await where.ariaSnapshot()).toMatch(
+        new RegExp(`build-box\\s*·\\s*acme/infra @ main\\s*·\\s*Started by trigger ${long}`),
+      );
+      expect(sentence.textRight).toBeLessThanOrEqual(sentence.right + 0.5);
+      const end = await where.evaluate((el) => ({ right: el.getBoundingClientRect().right, vw: window.innerWidth }));
+      expect(end.right).toBeLessThanOrEqual(end.vw);
+      // Its focus ring drawn whole on the phone's line too.
+      await page.keyboard.press("Shift");
+      await chip.focus();
+      expect(await ringCut(chip)).toEqual([]);
+      await chip.blur();
+      await noSidewaysScroll(page);
+      // The same order on the page: with the long repo, the sentence is whole or the repo
+      // has gone, never both cut.
+      await openPage(page, `/s/claude-code/${c.id}`);
+      const cWhere = page.locator(".sess-where").first();
+      await expect(cWhere.locator(".sess-trigger .chip")).toHaveAttribute("data-text", `Started by trigger ${mid}`);
+      const cParts = await metaParts(cWhere);
+      const cSentence = cParts.find((p) => p.cls.includes("sess-trigger"))!;
+      const cRepo = cParts.find((p) => p.cls.includes("sess-repo"))!;
+      if (cSentence.cut) expect(cRepo.gone, "the sentence is cut only once the repo has gone").toBe(true);
+      if (!cRepo.gone && cRepo.cut) expect(await wordsRoom(cWhere.locator(".sess-repo"))).toBeGreaterThanOrEqual(3);
+      // And a line the phone holds whole is drawn whole: no repo, a short name.
+      await openPage(page, `/s/claude-code/${e.id}`);
+      const eWhere = page.locator(".sess-where").first();
+      await expect(eWhere.locator(".sess-trigger .chip")).toHaveAttribute("data-text", `Started by trigger ${short}`);
+      expect(await fits(eWhere)).toBe(true);
+      for (const p of await metaParts(eWhere)) expect(p.cut || p.gone, `${p.cls} on a line that holds it`).toBe(false);
+    } finally {
+      await a.end();
+      await b.end();
+      await c.end();
+      await d.end();
+      await e.end();
+    }
+  });
+
+  test("a rule's mark on a phone is never cut by a cap while the line holds it: the 40-character name whole on the widest phone that holds it", async ({
+    page,
+    request,
+  }) => {
+    const long = "nightly-cert-rotation-staging-eu-west-01";
+    const run = await postRuled(request, { rule: long });
+    try {
+      // The board's row and the session's line, each at the first width (by 10 px, from
+      // 390) where the line holds it all: there, nothing is cut.
+      for (const [path, line] of [
+        ["/", `article.card[data-flip="claude-code:${run.id}"] .card-meta`],
+        [`/s/claude-code/${run.id}`, ".sess-where"],
+      ] as const) {
+        await openPage(page, path);
+        await resizeWindow(page, { width: 390, height: 844 });
+        const el = page.locator(line).first();
+        await expect(el).toBeVisible({ timeout: 15_000 });
+        let held = 0;
+        for (let width = 390; width <= 700 && !held; width += 10) {
+          await resizeWindow(page, { width, height: 844 });
+          if (await fits(el)) held = width;
+        }
+        expect(held, `${path}: a width that holds it`).toBeGreaterThan(0);
+        for (const p of await metaParts(el)) expect(p.cut || p.gone, `${path} at ${held}: ${p.cls}`).toBe(false);
+      }
+    } finally {
+      await run.end();
+    }
+  });
+
+  test("a repo on a phone's line is whole, or keeps its words a few characters' room, or is gone: never a dot and a letter", async ({
+    page,
+    request,
+  }) => {
+    // Two hundred pixels, two frames each, on two lines.
+    test.setTimeout(90_000);
+    const run = await postRuled(request, { rule: "cd-5a9b1f", repo: "github.com/acme/infra-terraform-mod" });
+    try {
+      // The board's row and the session's line, narrowed two pixels at a time (a letter is
+      // six or seven).
+      for (const [path, line, room] of [
+        [
+          "/",
+          `article.card[data-flip="claude-code:${run.id}"] .card-meta`,
+          `article.card[data-flip="claude-code:${run.id}"]`,
+        ],
+        [`/s/claude-code/${run.id}`, ".sess-where", ".bar-sub"],
+      ] as const) {
+        await openPage(page, path);
+        const el = page.locator(line).first();
+        await expect(el).toBeVisible({ timeout: 15_000 });
+        // In the page: the room box narrowed, then the line read as drawn.
+        const stubs = await page
+          .locator(room)
+          .first()
+          .evaluate(async (box: HTMLElement, sel: string) => {
+            const out: string[] = [];
+            const line = document.querySelector(sel)!;
+            const from = Math.round(box.getBoundingClientRect().width);
+            for (let width = from; width >= from - 200; width -= 2) {
+              box.style.setProperty("width", `${width}px`);
+              await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+              const repo = line.querySelector<HTMLElement>("[data-give-way]")!;
+              if (repo.hasAttribute("data-gone") || repo.scrollWidth <= repo.clientWidth + 0.5) continue;
+              // Its words' room: from where they start (after the dot) to where it is cut off.
+              let text: Text | null = null;
+              for (let n = repo.lastChild; n && !text; n = n.previousSibling)
+                if (n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim()) text = n as Text;
+              const range = document.createRange();
+              range.selectNodeContents(text!);
+              const ems =
+                (repo.getBoundingClientRect().right - range.getBoundingClientRect().left) /
+                Number.parseFloat(getComputedStyle(repo).fontSize);
+              if (ems < 3) out.push(`${width}: ${ems.toFixed(2)}em of "${repo.textContent}"`);
+            }
+            return out;
+          }, line);
+        expect(stubs, path).toEqual([]);
+      }
+    } finally {
+      await run.end();
+    }
+  });
+
+  test("a rule's run on a computer with no name: the line starts with its first word, a dot only between two", async ({
+    page,
+    request,
+  }) => {
+    const run = await postRuled(request, {
+      rule: "nightly-cert-rotation-staging-eu-west-01",
+      machine: "",
+      repo: "github.com/acme/data-pipeline-backfills-eu",
+    });
+    // And a short repo that stays on the line, with no computer's name before it.
+    const kept = await postRuled(request, { rule: "ab-8f3c2e", machine: "", repo: "github.com/acme/infra" });
+    try {
+      // The first word after the glyph, as far from it as the glyph is from a computer's
+      // name: the line's own gap.
+      const lead = (meta: Locator, first: string) =>
+        meta.evaluate((el, first) => {
+          const glyph = el.querySelector(".glyph-wrap")!.getBoundingClientRect();
+          return {
+            gap: el.querySelector(first)!.getBoundingClientRect().left - glyph.right,
+            line: Number.parseFloat(getComputedStyle(el).columnGap),
+          };
+        }, first);
+      // The row: the repo has given way, so nothing comes before the name but the glyph.
+      await openBoard(page);
+      const meta = page.locator(`article.card[data-flip="claude-code:${run.id}"] .card-meta`);
+      await expect(meta).toBeVisible({ timeout: 15_000 });
+      await meta.scrollIntoViewIfNeeded();
+      await expect(meta.locator(".card-repo")).toHaveAttribute("data-gone", "");
+      expect(await dotGaps(meta)).toEqual([]);
+      const toName = await lead(meta, ".card-trigger");
+      expect(Math.abs(toName.gap - toName.line), `glyph to name ${toName.gap} px`).toBeLessThanOrEqual(0.5);
+      // The row whose repo stays: the repo is the first word, at the same distance.
+      const keptMeta = page.locator(`article.card[data-flip="claude-code:${kept.id}"] .card-meta`);
+      await expect(keptMeta).toBeVisible({ timeout: 15_000 });
+      await keptMeta.scrollIntoViewIfNeeded();
+      await expect(keptMeta.locator(".card-repo")).not.toHaveAttribute("data-gone", "");
+      const toRepo = await lead(keptMeta, ".card-repo");
+      expect(Math.abs(toRepo.gap - toRepo.line), `glyph to repo ${toRepo.gap} px`).toBeLessThanOrEqual(0.5);
+      // The page: the sentence first, no dot before it.
+      await openPage(page, `/s/claude-code/${run.id}`);
+      const where = page.locator(".sess-where").first();
+      await expect(where.locator(".sess-repo")).toHaveAttribute("data-gone", "");
+      const dot = await where.locator(".sess-trigger").evaluate((el) => getComputedStyle(el, "::before").content);
+      expect(dot).toBe("none");
+    } finally {
+      await run.end();
+      await kept.end();
+    }
+  });
+
+  test("on a phone a cut chip is never drawn past its box, not even in the frame in which its line's repo gives way", async ({
+    page,
+    request,
+  }) => {
+    // Each time a line's repo leaves or comes back, read before anything is drawn (a
+    // mutation observer runs before the frame is): a chip of that line whose words run past
+    // its box, cut off with no "…" where it is cut.
+    await page.addInitScript(() => {
+      const bad: string[] = [];
+      (window as unknown as { overrun: string[]; flips: number }).overrun = bad;
+      (window as unknown as { flips: number }).flips = 0;
+      new MutationObserver((records) => {
+        for (const r of records) {
+          (window as unknown as { flips: number }).flips++;
+          const line = (r.target as Element).closest(".sess-where, .card-meta");
+          for (const chip of Array.from(line?.querySelectorAll(".chip.midcut") ?? []) as HTMLElement[]) {
+            const text = chip.querySelector(".midcut-text");
+            const node = text?.firstChild;
+            if (!text || !node || text.hasAttribute("data-over")) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const over = range.getBoundingClientRect().width - chip.getBoundingClientRect().width;
+            if (over > 0.5) bad.push(`${chip.dataset.text}: ${over.toFixed(1)} px past its box`);
+          }
+        }
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-gone"] });
+    });
+    const long = "nightly-cert-rotation-staging-eu-west-01";
+    const run = await postRuled(request, { rule: long, repo: "github.com/acme/infra", branch: "main" });
+    try {
+      const read = () =>
+        page.evaluate(() => {
+          const w = window as unknown as { overrun: string[]; flips: number };
+          return { flips: w.flips > 0, overrun: w.overrun };
+        });
+      await openBoard(page);
+      await expect(page.locator(`article.card[data-flip="claude-code:${run.id}"] .card-trigger`)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.locator(`article.card[data-flip="claude-code:${run.id}"] .card-repo`)).toHaveAttribute(
+        "data-gone",
+        "",
+      );
+      expect(await read()).toEqual({ flips: true, overrun: [] });
+      await openPage(page, `/s/claude-code/${run.id}`);
+      await expect(page.locator(".sess-where .sess-repo")).toHaveAttribute("data-gone", "");
+      expect(await read()).toEqual({ flips: true, overrun: [] });
+      // And as the line's room changes under it: the repo back, then gone again.
+      const sub = page.locator(".bar-sub").first();
+      for (const width of [1200, 300]) {
+        await sub.evaluate((el, w) => el.style.setProperty("width", `${w}px`), width);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      }
+      expect(await read()).toEqual({ flips: true, overrun: [] });
+    } finally {
+      await run.end();
+    }
+  });
+
+  test("with Reduce Motion on as with it off, a rule's line on a phone draws the same in every frame while the session renders again: nothing past its end, no stub, the name cut only once the repo has gone", async ({
+    page,
+    request,
+  }) => {
+    // Two motions, three runs, two lines, two widths: about a second and a half each.
+    test.setTimeout(150_000);
+    const runs = [
+      // The repo gone and the name cut (the 40-character name).
+      await postRuled(request, {
+        rule: "nightly-cert-rotation-staging-eu-west-01",
+        repo: "github.com/acme/infra",
+        branch: "main",
+      }),
+      // A long repo beside a mid name: the repo cut or gone.
+      await postRuled(request, { rule: "weekly-backfill-7d2e", repo: "github.com/acme/data-pipeline-backfills-eu" }),
+      // A long repo beside a short name: the repo cut, keeping a few characters.
+      await postRuled(request, { rule: "cd-5a9b1f", repo: "github.com/acme/infra-terraform-mod" }),
+    ];
+    try {
+      for (const motion of ["no-preference", "reduce"] as const) {
+        await page.emulateMedia({ reducedMotion: motion });
+        for (const run of runs) {
+          // The page's line counts the session's events (data-events); the card's link has
+          // its counts in its tooltip: each render the posted events bring writes them anew.
+          for (const [path, line, mark] of [
+            [`/s/claude-code/${run.id}`, ".sess-where", [".sess-where", "data-events"]],
+            ["/", `article.card[data-flip="claude-code:${run.id}"] .card-meta`, [".card-link", "title"]],
+          ] as const) {
+            await openPage(page, path);
+            const el = page.locator(line).first();
+            await expect(el.locator(".chip.midcut")).toBeVisible({ timeout: 15_000 });
+            await el.scrollIntoViewIfNeeded();
+            for (const width of [390, 340]) {
+              await resizeWindow(page, { width, height: 844 });
+              const at = `${motion}, ${path === "/" ? "the card" : "the page"} of ${run.rule} at ${width}`;
+              const drawn = await drawnFrames(el, 1500, mark, async () => {
+                for (let i = 0; i < 4; i++) {
+                  await run.more(1);
+                  await page.waitForTimeout(250);
+                }
+              });
+              expect(drawn.renders, `${at}: renders seen`).toBeGreaterThanOrEqual(2);
+              expect(drawn.bad, at).toEqual([]);
+              expect([...new Set(drawn.frames)], `${at}: one drawing`).toHaveLength(1);
+            }
+          }
+        }
+      }
+    } finally {
+      for (const run of runs) await run.end();
+    }
   });
 });
 
@@ -1142,5 +1747,373 @@ test.describe("phone: usage", () => {
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText("Copy usage");
     await expect(sheet).toContainText("Forget these numbers");
+  });
+});
+
+// Phone Board Organized view: Status | Organized switcher above the list, Pinned + Custom
+// Folders + auto-grouped Projects (disambiguated names, rolled-up lamps on fold, per-project
+// `+` New session), folder CRUD with Undo, and zero horizontal overflow at 390px and 320px.
+test.describe("phone: organized board", () => {
+  test.skip(({ isMobile }) => !isMobile, "phone project only");
+
+  const ARRANGEMENT = "/api/ui/arrangement";
+  interface Arr {
+    rev: number;
+    placed: Record<string, string | null>;
+    pinned: string[];
+    folders?: { id: string; name: string; color?: string }[];
+    inFolder?: Record<string, string>;
+  }
+
+  test("switches to Organized mode, shows Pinned, Custom Folders, and disambiguated Projects with rolled-up lamps, and has zero overflow at 390px and 320px", async ({
+    page,
+    request,
+  }) => {
+    const tag = randomUUID().slice(0, 6);
+    const { sinkToken: token } = (await (await request.get(INFO)).json()) as { sinkToken: string };
+    const created: { id: string; seq: number; needs?: boolean }[] = [];
+    const postOne = async (def: { title: string; repo: string; cwd: string; state: "working" | "needs" | "idle" }) => {
+      const id = randomUUID();
+      let seq = 0;
+      let clock = Date.now() - 4_000;
+      const ev = (type: string, data: Record<string, unknown>, hook: string) => {
+        clock += 200;
+        return {
+          protocol: 1,
+          id: ulid(clock),
+          type,
+          time: new Date(clock).toISOString(),
+          tier: 1,
+          harness: { name: "claude-code", version: "2.1.296", event: hook },
+          session: {
+            id,
+            seq: seq++,
+            machine: `org-box-${tag}`,
+            cwd: def.cwd,
+            repo: def.repo,
+            title: def.title,
+            title_source: "custom",
+          },
+          privacy: { rulesets: ["secrets@1"], pii: false },
+          data,
+        };
+      };
+      const events = [
+        ev("session.started", { source: "startup" }, "SessionStart"),
+        ev("turn.started", { turn_id: "t1", prompt_chars: 18 }, "UserPromptSubmit"),
+      ];
+      if (def.state === "needs") {
+        events.push(
+          ev(
+            "attention.needed",
+            { attention_id: `a-${id}`, kind: "permission", tool: "Bash", message: "Run tests" },
+            "PreToolUse",
+          ),
+        );
+      } else if (def.state === "idle") {
+        events.push(ev("turn.ended", { turn_id: "t1", reason: "stop", ms: 1200 }, "Stop"));
+      }
+      const res = await request.post(EVENTS, {
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "sessionpipe-protocol": "1",
+        },
+        data: { events },
+      });
+      expect(res.status()).toBe(202);
+      created.push({ id, seq, needs: def.state === "needs" });
+      return { id, key: `claude-code:${id}`, title: def.title };
+    };
+
+    const folderId = `f_mob_${tag}`;
+    const pinnedSess = await postOne({
+      title: `Org ${tag} pinned`,
+      repo: `github.com/acme/org-pin-${tag}`,
+      cwd: `~/code/org-pin-${tag}`,
+      state: "working",
+    });
+    const folderSess = await postOne({
+      title: `Org ${tag} foldered`,
+      repo: `github.com/acme/org-fold-${tag}`,
+      cwd: `~/code/org-fold-${tag}`,
+      state: "needs",
+    });
+    const projA = await postOne({
+      title: `Org ${tag} alpha`,
+      repo: `github.com/alpha-${tag}/shared-app`,
+      cwd: `~/code/alpha-${tag}/shared-app`,
+      state: "needs",
+    });
+    const projB = await postOne({
+      title: `Org ${tag} beta`,
+      repo: `github.com/beta-${tag}/shared-app`,
+      cwd: `~/code/beta-${tag}/shared-app`,
+      state: "idle",
+    });
+
+    try {
+      const before = (await (await request.get(ARRANGEMENT)).json()) as Arr;
+      const patchRes = await request.patch(ARRANGEMENT, {
+        data: {
+          pinned: [...before.pinned.filter((k) => k !== pinnedSess.key), pinnedSess.key],
+          folders: [
+            ...(before.folders ?? []).filter((f) => f.id !== folderId),
+            { id: folderId, name: `Focus ${tag}`, color: "purple" },
+          ],
+          inFolder: { [folderSess.key]: folderId },
+        },
+      });
+      expect(patchRes.status()).toBe(200);
+
+      await openBoard(page);
+      // Default remains Status, with no sidebar tree on phone.
+      await expect(page.locator(".stree")).toHaveCount(0);
+      const switcher = page.locator(".board-view-bar");
+      await expect(switcher).toBeVisible();
+      await expect(switcher.getByRole("radio", { name: "Status" })).toBeChecked();
+      const optBox = (await switcher.locator(".seg-opt").first().boundingBox())!;
+      expect(optBox.height).toBeGreaterThanOrEqual(36);
+
+      // Switch to Organized view.
+      await switcher.locator(".seg-opt", { hasText: "Organized" }).click();
+      await expect(switcher.getByRole("radio", { name: "Organized" })).toBeChecked();
+
+      // Pinned section shows pinned active session.
+      const pinnedSec = page.locator("section.group--pinned");
+      await expect(pinnedSec).toBeVisible();
+      await expect(pinnedSec.locator(`article.card[data-flip="${pinnedSess.key}"]`)).toBeVisible();
+
+      // Custom folder shows color dot, name, and its active session.
+      const folderSec = page.locator(`section.group--folder[data-board-folder="${folderId}"]`);
+      await expect(folderSec).toBeVisible();
+      await expect(folderSec.locator(".label-dot--purple")).toBeVisible();
+      await expect(folderSec.locator(`article.card[data-flip="${folderSess.key}"]`)).toBeVisible();
+
+      // Disambiguated projects: alpha-<tag>/shared-app and beta-<tag>/shared-app.
+      const alphaProj = page.locator(`section.group--project[data-board-project="repo:alpha-${tag}/shared-app"]`);
+      const betaProj = page.locator(`section.group--project[data-board-project="repo:beta-${tag}/shared-app"]`);
+      await expect(alphaProj.locator(".group-org-name")).toHaveText(`alpha-${tag}/shared-app`);
+      await expect(betaProj.locator(".group-org-name")).toHaveText(`beta-${tag}/shared-app`);
+      await expect(alphaProj.locator(`article.card[data-flip="${projA.key}"]`)).toBeVisible();
+      await expect(betaProj.locator(`article.card[data-flip="${projB.key}"]`)).toBeVisible();
+
+      // Folding a folder or project hides its rows and surfaces the rolled-up needs_you lamp.
+      await folderSec.locator(".group-toggle").click();
+      await expect(folderSec.locator(".group-toggle")).toHaveAttribute("aria-expanded", "false");
+      await expect(folderSec.locator(`article.card[data-flip="${folderSess.key}"]`)).toHaveCount(0);
+      await expect(folderSec.locator('[data-rolled="needs_you"]')).toBeVisible();
+
+      await alphaProj.locator(".group-toggle").click();
+      await expect(alphaProj.locator(".group-toggle")).toHaveAttribute("aria-expanded", "false");
+      await expect(alphaProj.locator(`article.card[data-flip="${projA.key}"]`)).toHaveCount(0);
+      await expect(alphaProj.locator('[data-rolled="needs_you"]')).toBeVisible();
+
+      // Re-expand both.
+      await folderSec.locator(".group-toggle").click();
+      await expect(folderSec.locator(`article.card[data-flip="${folderSess.key}"]`)).toBeVisible();
+      await alphaProj.locator(".group-toggle").click();
+      await expect(alphaProj.locator(`article.card[data-flip="${projA.key}"]`)).toBeVisible();
+
+      // Zero horizontal overflow at 390px and 320px.
+      await noSidewaysScroll(page);
+      await resizeWindow(page, { width: 320, height: 568 });
+      await noSidewaysScroll(page);
+      await resizeWindow(page, { width: 390, height: 844 });
+
+      // Switching back to Status restores standard status sections.
+      await switcher.locator(".seg-opt", { hasText: "Status" }).click();
+      await expect(switcher.getByRole("radio", { name: "Status" })).toBeChecked();
+      await expect(page.locator("section.group--project")).toHaveCount(0);
+      await expect(page.locator("section.group--needs_you")).toBeVisible();
+    } finally {
+      const cur = (await (await request.get(ARRANGEMENT)).json()) as Arr;
+      await request.patch(ARRANGEMENT, {
+        data: {
+          pinned: cur.pinned.filter((k) => k !== pinnedSess.key),
+          folders: (cur.folders ?? []).filter((f) => f.id !== folderId),
+        },
+      });
+      let clock = Date.now();
+      const endEvents = created.flatMap((s) => {
+        let seq = s.seq;
+        const mk = (type: string, data: Record<string, unknown>, hook: string) => {
+          clock += 10;
+          return {
+            protocol: 1,
+            id: ulid(clock),
+            type,
+            time: new Date(clock).toISOString(),
+            tier: 1,
+            harness: { name: "claude-code", version: "2.1.296", event: hook },
+            session: { id: s.id, seq: seq++, machine: `org-box-${tag}`, cwd: "~/code/cleanup" },
+            privacy: { rulesets: ["secrets@1"], pii: false },
+            data,
+          };
+        };
+        return [
+          ...(s.needs
+            ? [mk("attention.cleared", { attention_id: `a-${s.id}`, reason: "resolved" }, "PostToolUse")]
+            : []),
+          mk("turn.ended", { turn_id: "t1", reason: "stop", ms: 2000 }, "Stop"),
+          mk("session.ended", { reason: "exit" }, "SessionEnd"),
+        ];
+      });
+      await request.post(EVENTS, {
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "sessionpipe-protocol": "1",
+        },
+        data: { events: endEvents },
+      });
+    }
+  });
+
+  test("creates, renames, recolors, and deletes a folder with Undo on phone", async ({ page, request }) => {
+    const tag = randomUUID().slice(0, 6);
+    const initialName = `Release ${tag}`;
+    const renamedName = `Ship ${tag}`;
+    try {
+      await openBoard(page);
+      // View options menu also exposes Organized toggle and New folder….
+      await page.getByRole("button", { name: "View options" }).click();
+      const viewSheet = page.locator(".menu-sheet");
+      await expect(viewSheet.getByRole("menuitem", { name: "New folder…" })).toBeVisible();
+      await viewSheet.getByRole("menuitemcheckbox", { name: "Group by folders & projects" }).click();
+      await expect(page.locator(".board-view-bar").getByRole("radio", { name: "Organized" })).toBeChecked();
+
+      // Create folder via + New folder button in the Folders tier bar.
+      const newBtn = page.locator(".board-org-new");
+      await expect(newBtn).toBeVisible();
+      expect((await newBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await newBtn.click();
+
+      const createDialog = page.getByRole("dialog", { name: "New folder" });
+      await expect(createDialog).toBeVisible();
+      await createDialog.getByRole("textbox", { name: "Folder name" }).fill(initialName);
+      await createDialog.getByRole("button", { name: "Blue" }).click();
+      await createDialog.getByRole("button", { name: "Create" }).click();
+
+      const folderSec = page.locator("section.group--folder", { hasText: initialName });
+      await expect(folderSec).toBeVisible();
+      await expect(folderSec.locator(".label-dot--blue")).toBeVisible();
+      await expect(folderSec.locator(".board-org-empty")).toHaveText("No active sessions");
+
+      // Rename via folder's ⋯ action sheet.
+      const actionBtn = folderSec.getByRole("button", { name: `Actions for ${initialName}` });
+      expect((await actionBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await actionBtn.click();
+      await page.locator(".menu-sheet").getByRole("menuitem", { name: "Rename…" }).click();
+      const renameDialog = page.getByRole("dialog", { name: "Rename folder" });
+      await expect(renameDialog).toBeVisible();
+      await renameDialog.getByRole("textbox", { name: "Folder name" }).fill(renamedName);
+      await renameDialog.getByRole("button", { name: "Save" }).click();
+
+      const renamedSec = page.locator("section.group--folder", { hasText: renamedName });
+      await expect(renamedSec).toBeVisible();
+
+      // Recolor to Green via folder's ⋯ action sheet.
+      await renamedSec.getByRole("button", { name: `Actions for ${renamedName}` }).click();
+      await page.locator(".menu-sheet").getByRole("menuitem", { name: "Color" }).click();
+      await page.locator(".menu-sheet").getByRole("menuitemradio", { name: "Green" }).click();
+      await expect(renamedSec.locator(".label-dot--green")).toBeVisible();
+
+      // Delete folder and Undo via toast.
+      await renamedSec.getByRole("button", { name: `Actions for ${renamedName}` }).click();
+      await page.locator(".menu-sheet").getByRole("menuitem", { name: "Delete folder" }).click();
+      await expect(renamedSec).toHaveCount(0);
+      const undoToast = page.locator(".toast", { hasText: `Deleted folder “${renamedName}”` });
+      await expect(undoToast).toBeVisible();
+      await undoToast.getByRole("button", { name: "Undo" }).click();
+      await expect(renamedSec).toBeVisible();
+      await noSidewaysScroll(page);
+    } finally {
+      const cur = (await (await request.get(ARRANGEMENT)).json()) as Arr;
+      const keep = (cur.folders ?? []).filter((f) => f.name !== initialName && f.name !== renamedName);
+      if (keep.length !== (cur.folders ?? []).length) {
+        await request.patch(ARRANGEMENT, { data: { folders: keep } });
+      }
+    }
+  });
+
+  test("per-project + button opens New session prefilled with that project's machine and folder", async ({
+    context,
+    page,
+  }) => {
+    const tag = randomUUID().slice(0, 6);
+    await seenSetupHere(context);
+    const key = await passkeyPage(context, page);
+    const projCwd = `/Users/e2e/work/proj-${tag}`;
+    const d = await fakeDaemon(key, {
+      name: `org-pair-${tag}`,
+      harnesses: ["claude-code"],
+      folders: [projCwd],
+      mode: "auto",
+      start: { "claude-code": { permissions: ["read", "safe", "auto"], permission: "auto", any_model: true } },
+    });
+    const token = await sinkToken();
+    const id = randomUUID();
+    let seq = 0;
+    let clock = Date.now() - 10_000;
+    const ev = (type: string, data: Record<string, unknown>, hook: string) => {
+      clock += 300;
+      return {
+        protocol: 1,
+        id: ulid(clock),
+        type,
+        time: new Date(clock).toISOString(),
+        tier: 1,
+        harness: { name: "claude-code", version: "2.1.296", event: hook },
+        session: {
+          id,
+          seq: seq++,
+          machine: d.name,
+          cwd: projCwd,
+          repo: `github.com/acme/proj-${tag}`,
+          title: `Paired ${tag}`,
+          title_source: "custom",
+        },
+        privacy: { rulesets: ["secrets@1"], pii: false },
+        data,
+      };
+    };
+    try {
+      await fetch(`${CONTROL_BASE}/api/sessionpipe/v1/events`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "sessionpipe-protocol": "1",
+        },
+        body: JSON.stringify({
+          events: [
+            ev("session.started", { source: "startup" }, "SessionStart"),
+            ev("turn.started", { turn_id: "t1", prompt_chars: 12 }, "UserPromptSubmit"),
+          ],
+        }),
+      });
+      await page.goto(`${CONTROL_BASE}/`);
+      const switcher = page.locator(".board-view-bar");
+      await expect(switcher).toBeVisible();
+      await switcher.locator(".seg-opt", { hasText: "Organized" }).click();
+
+      const projSec = page.locator(`section.group--project[data-board-project="repo:acme/proj-${tag}"]`);
+      await expect(projSec).toBeVisible();
+      const plusBtn = projSec.getByRole("button", { name: `New session in proj-${tag}` });
+      await expect(plusBtn).toBeVisible();
+      const plusBox = (await plusBtn.boundingBox())!;
+      expect(plusBox.width).toBeGreaterThanOrEqual(44);
+      expect(plusBox.height).toBeGreaterThanOrEqual(44);
+      await plusBtn.click();
+
+      const sheet = page.locator("[data-new-session]");
+      await expect(sheet).toBeVisible();
+      await expect(sheet.locator("[data-ns-row=machine]")).toContainText(d.name);
+      await expect(sheet.locator("[data-ns-row=folder]")).toContainText(`proj-${tag}`);
+      await noSidewaysScroll(page);
+    } finally {
+      await d.stop();
+    }
   });
 });

@@ -13,18 +13,44 @@
 // (PullRefresh), and shows a dropped stream as a pill under the bar, which that same
 // pull retries. The wide sidebar ends with what each account has left (UsageGlance.tsx);
 // where those lines are not drawn Usage is a row, and the phone reaches it as More › Usage.
+// Between the pages and the usage lines, the labelled sidebar and the touch app's sidebar
+// list the sessions as a tree the person can arrange (SessionTree.tsx); the icon rail and
+// the phone list none: the phone has the Board.
+
+import { sessionKey } from "@shared/api";
 import type { InstalledTheme } from "@shared/theme-api";
-import { type CSSProperties, Fragment, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ComposeButton, NewSessionHost, useNewFromUrl, useStandaloneNewKey } from "../control/NewSession";
 import { newSessionOpen, openNewSession } from "../control/newSessionState";
 import { useAppState, useNeedsYouCount, useStore, useStreamMark } from "../data/hooks";
-import { onPhoneLayout, phoneLayout, reachName, usePanelCovers, usePhoneLayout, useRegular } from "../lib/device";
+import {
+  onPhoneLayout,
+  phoneLayout,
+  reachName,
+  setShellPanelCovers,
+  usePanelCovers,
+  usePhoneLayout,
+  useRegular,
+} from "../lib/device";
 import { useKeyboardInset } from "../lib/keyboardInset";
 import { useGlobalKeys } from "../lib/keys";
 import { lazyModule, whenIdle } from "../lib/lazy";
 import { linkItems } from "../lib/menus";
 import { reducedMotion, usePresence } from "../lib/motion";
 import { accountMode } from "../lib/net";
+import { PageScrollerCtx, scrollPageTo } from "../lib/pageScroll";
 import {
   Link,
   lastMove,
@@ -36,29 +62,52 @@ import {
   usePath,
   useSearchParam,
 } from "../lib/router";
+import { safeSvg } from "../lib/safeSvg";
 import { useReadyUpdate } from "../lib/selfUpdate";
-import { getSettings as getAppSettings, setMode, useSimple } from "../lib/settings";
+import {
+  getSettings as getAppSettings,
+  SIDE_PAGE_MIN,
+  SIDEBAR_DEFAULT,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  setMode,
+  setSettings,
+  sidebarClamp,
+  treeColumn,
+  useAppSettings,
+  useSimple,
+} from "../lib/settings";
 import { hintFor, isTyping, KeysOff, useShortcut, useShortcutMap } from "../lib/shortcuts";
 import { getSkins, isPlain } from "../lib/skins";
-import { closeSplit, leaveSplit, restoreSplit, useSplitKey, useSplitWidth } from "../lib/split";
+import { closeSplit, leaveSplit, restoreSplit, SPLIT_MIN, useSplitKey, useSplitWidth } from "../lib/split";
 import { getDisplaySettings as getDisplay, setSkin, setTheme, useSettings } from "../lib/theme";
 import { NEW_WORDS } from "../native/accountWords";
-import { WORKFLOWS_ICON_PATHS } from "../orchestrate/workflows/glyphs";
 import { RunnerHost } from "../orchestrate/workflows/useRunner";
 import { useSetupStatus } from "../setup/api";
 import { setupComplete } from "../setup/steps";
 import { reloadThemes, setThemeDisabled, useThemes } from "../themes/host/registry";
 import { Mark } from "./Brand";
 import { MenuHost, type MenuList, useContextMenu } from "./ContextMenu";
+import {
+  MoreDotsIcon,
+  NAV_ICON_PATHS,
+  OPTICAL_STROKE_PX,
+  PLUG_ICON,
+  PlugIcon,
+  SettingsSlidersIcon,
+  SidebarToggleIcon,
+} from "./Icons";
 import type { MoreSheetProps } from "./MoreSheet";
+import { MoveUnderHost } from "./MoveUnder";
 import { openPalette } from "./Palette";
 import { PULL_PAGES, PullRefresh } from "./PullRefresh";
 import { GearIcon, QuickSettings } from "./QuickSettings";
 import { SessionPanel } from "./SessionPanel";
+import { SessionTree } from "./SessionTree";
 import { Settings } from "./Settings";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { TipHost } from "./Tip";
-import { UsageGlance, useGlanceShown } from "./UsageGlance";
+import { USAGE_ONE_LINE, UsageGlance, UsageLine, useGlanceShown } from "./UsageGlance";
 
 /** Whether Setup had steps to go at the last visit: the rail draws its entry from this
  *  until the status answers, so nothing below it moves ~100 ms after the first paint. A
@@ -109,118 +158,13 @@ function useResize(): void {
   }, []);
 }
 
-/* Thin 1.5 px line icons on a 20 px grid. */
-const ICON: Record<string, ReactNode> = {
-  board: (
-    <>
-      <rect x="3" y="3" width="6" height="6" rx="1" />
-      <rect x="11" y="3" width="6" height="6" rx="1" />
-      <rect x="3" y="11" width="6" height="6" rx="1" />
-      <rect x="11" y="11" width="6" height="6" rx="1" />
-    </>
-  ),
-  /* A tray with its lip: the inbox. */
-  inbox: (
-    <>
-      <path d="M3 11l2.2-6.5A1 1 0 0 1 6.2 4h7.6a1 1 0 0 1 1 .5L17 11" />
-      <path d="M3 11h4l1 2h4l1-2h4v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5z" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="8.75" cy="8.75" r="5.25" />
-      <path d="M12.6 12.6 17 17" />
-    </>
-  ),
-  feed: (
-    <>
-      <path d="M3 5h14" />
-      <path d="M3 10h14" />
-      <path d="M3 15h10" />
-    </>
-  ),
-  review: (
-    <>
-      <path d="M3 5h8" />
-      <path d="M3 10h5" />
-      <path d="M3 15h4" />
-      <circle cx="13.5" cy="12" r="3.5" />
-      <path d="M16 14.5 18 16.5" />
-    </>
-  ),
-  /* Three stacked short rules with a chevron: steps, and what follows them. */
-  workflows: (
-    <>
-      {WORKFLOWS_ICON_PATHS.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </>
-  ),
-  machines: (
-    <>
-      <rect x="2.5" y="4" width="15" height="10" rx="1.5" />
-      <path d="M7 17h6" />
-    </>
-  ),
-  /* A gauge: how much is left (Usage, a More row on a phone). */
-  usage: (
-    <>
-      <path d="M3 14.5a7 7 0 0 1 14 0" />
-      <path d="M10 14.5l3.2-4.2" />
-    </>
-  ),
-  /* A short list with a check: the first-run steps. */
-  setup: (
-    <>
-      <path d="M3 5.5l1.5 1.5 3-3" />
-      <path d="M10 5.5h7" />
-      <path d="M3 11l1.5 1.5 3-3" />
-      <path d="M10 11h7" />
-      <path d="M10 16.5h7" />
-      <path d="M3.5 16.5h3" />
-    </>
-  ),
-  /* A room with a door: the office theme, now a plugin (sessionpipe-gui-themes/packages/office), ships its
-     own copy in its manifest; this one stays for anything that wants the same mark. */
-  office: (
-    <>
-      <path d="M3 16.5V5a1.5 1.5 0 0 1 1.5-1.5h11A1.5 1.5 0 0 1 17 5v11.5" />
-      <path d="M2.5 16.5h15" />
-      <path d="M7.5 16.5v-5h5v5" />
-    </>
-  ),
-};
+/* Unified 1.25 px optical-stroke icons on a 20 px grid (Icons.tsx). */
+const ICON: Record<string, ReactNode> = NAV_ICON_PATHS;
 
-/** Three sliders: the settings dialog (the gear is the appearance popover's). */
-export function SlidersIcon({ size = 16 }: { size?: number }) {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M3 5.5h14M3 10h14M3 14.5h14" />
-      <circle cx="7" cy="5.5" r="1.8" fill="var(--bg)" />
-      <circle cx="13" cy="10" r="1.8" fill="var(--bg)" />
-      <circle cx="9" cy="14.5" r="1.8" fill="var(--bg)" />
-    </svg>
-  );
+/** Three sliders: the settings dialog (the sun is the appearance popover's). */
+export function SlidersIcon({ size = 20 }: { size?: number }) {
+  return <SettingsSlidersIcon size={size} />;
 }
-
-/* The default glyph for an installed theme without an icon: a plug. */
-const PLUG_ICON = (
-  <>
-    <path d="M7 3v4" />
-    <path d="M13 3v4" />
-    <path d="M4.5 7h11v3a5.5 5.5 0 0 1-11 0z" />
-    <path d="M10 15.5V18" />
-  </>
-);
 
 interface NavItem {
   to: string;
@@ -248,15 +192,6 @@ const BUILTIN: NavItem[] = [
   { to: "/machines", key: "machines", label: "Machines", glyph: ICON.machines, group: 2 },
 ];
 
-/** A manifest icon is inline SVG the theme author wrote; it is code of the same trust
- *  as the theme itself, but a script-bearing one is refused all the same. */
-const safeSvg = (svg: string | undefined): string | null => {
-  if (!svg) return null;
-  const s = svg.trim();
-  if (!/^<svg[\s>]/i.test(s) || /<script|on[a-z]+\s*=|javascript:|<foreignObject|<iframe/i.test(s)) return null;
-  return s;
-};
-
 export const themeNavItem = (t: InstalledTheme): NavItem => {
   const svg = safeSvg(t.icon);
   return {
@@ -264,7 +199,7 @@ export const themeNavItem = (t: InstalledTheme): NavItem => {
     key: `t:${t.id}`,
     label: t.name || t.id,
     glyph: PLUG_ICON,
-    svg: svg ?? undefined,
+    svg,
     experimental: t.experimental,
     group: t.experimental ? 4 : 3,
   };
@@ -327,7 +262,7 @@ function NavGlyph({ n }: { n: NavItem }) {
       height="20"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth={OPTICAL_STROKE_PX}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -461,7 +396,7 @@ function NavEntry({
 }
 
 /** A tab tapped again: its page goes back to the top, as a native tab bar's does. */
-const toTop = () => window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+const toTop = () => scrollPageTo(0, reducedMotion() ? "auto" : "smooth");
 
 function MoreRow({ n, active, action }: { n: NavItem; active: string; action: string | undefined }) {
   const menu = useContextMenu(() => navMenu(n, action), { title: () => n.label });
@@ -495,12 +430,15 @@ function MoreTab({
   active,
   views,
   regular,
+  inSidebar = false,
 }: {
   items: NavItem[];
   active: string;
   views: NavItem[];
   /** The sidebar is in the tab bar's place and lists it all. */
   regular: boolean;
+  /** The touch sidebar's own More row (its pages are the iPad's four): it stays. */
+  inSidebar?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [display, setDisplay] = useState(false);
@@ -512,11 +450,11 @@ function MoreTab({
   // So does the sidebar taking the tab bar's place: a sheet left open never comes back by
   // itself when the screen is folded again.
   useEffect(() => {
-    if (regular) {
+    if (regular && !inSidebar) {
       setOpen(false);
       setDisplay(false);
     }
-  }, [regular]);
+  }, [regular, inSidebar]);
   // The exit copy marks no page current: the tab itself carries that once it closes.
   const row = (n: NavItem) => <MoreRow key={n.key} n={n} active={closing ? "" : active} action={navAction(n, views)} />;
   return (
@@ -530,11 +468,7 @@ function MoreTab({
         aria-haspopup="dialog"
         data-nav="more"
       >
-        <svg className="nav-glyph" viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true">
-          <circle cx="4" cy="10" r="1.6" />
-          <circle cx="10" cy="10" r="1.6" />
-          <circle cx="16" cy="10" r="1.6" />
-        </svg>
+        <MoreDotsIcon size={20} className="nav-glyph" />
         <span className="nav-label">More</span>
       </button>
       {mounted && (
@@ -572,12 +506,10 @@ function MoreSheetHost(p: MoreSheetProps) {
   return m ? <m.MoreSheet {...p} /> : null;
 }
 
-/** The sidebar's two forms: the labelled one from 1200 px (1360 with the panel open). */
-function useSideForm(splitOpen: boolean): boolean {
-  const wide = useMedia("(min-width: 1200px)");
-  const wider = useMedia("(min-width: 1360px)");
-  return wider || (wide && !splitOpen);
-}
+/** The icon rail's width: the tokens' 72, the Mac app's 80 (its traffic lights sit over it). */
+const railWidth = (): number => (document.documentElement.dataset.shell === "macos" ? 80 : 72);
+
+const SideUsage = USAGE_ONE_LINE ? UsageLine : UsageGlance;
 
 const LISTS = new Set(["board", "inbox", "search", "feed", "review", "workflows"]);
 let fromList = "board";
@@ -634,12 +566,64 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   }, []);
   const splitOpen = useSplitKey() !== null;
   const splitWidth = useSplitWidth();
-  const side = useSideForm(splitOpen && !phone);
+  // A computer's window: the icon rail at its edge, the sessions column beside it while the
+  // window has room for it and the person has not hidden it, else over the page on asking.
+  // The touch app's regular size keeps its own sidebar (the tree under its pages).
+  const desktop = !phone && !regular;
+  const { sidebarWidth, treeHidden } = useAppSettings();
+  const column = treeColumn({
+    window: window.innerWidth,
+    rail: railWidth(),
+    chosen: sidebarWidth,
+    panel: splitOpen ? splitWidth : 0,
+  });
+  const columnShown = desktop && column.fits && !treeHidden;
+  const [overlay, setOverlay] = useState(false);
+  const overlayShown = desktop && overlay && !columnShown;
+  const [liveWidth, setLiveWidth] = useState<number | null>(null);
+  const treeWidth = overlayShown
+    ? Math.min(sidebarWidth, window.innerWidth - railWidth() - 48)
+    : (liveWidth ?? column.width);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--tree-w", `${treeWidth}px`);
+  }, [treeWidth]);
+  const toggleTree = useCallback(() => {
+    if (!desktop) return false;
+    if (column.fits) {
+      setOverlay(false);
+      setSettings({ treeHidden: !treeHidden });
+    } else setOverlay((o) => !o);
+  }, [desktop, column.fits, treeHidden]);
+  useShortcut("sidebar.toggle", toggleTree);
   const railMenuProps = useContextMenu(railMenu, { title: () => "sessionpipe gui" });
   // A route change moves focus to the page (not on the first paint, where Tab must start
   // at the skip link), unless the new page put the caret in a field of its own (Search's),
   // and says the page's name through the live region.
   const mainRef = useRef<HTMLElement>(null);
+  // While the desktop split panel is open, the document is locked and <main> owns page
+  // scrolling (styles/split.css): transfer the outgoing scroll position across the switch
+  // before paint so opening or closing the panel never jumps the page back to the top.
+  const splitLock = splitOpen && !phone;
+  const wasSplit = useRef(splitLock);
+  const transferY = useRef<number | null>(null);
+  if (wasSplit.current === splitLock) {
+    transferY.current = null;
+  } else if (transferY.current === null) {
+    transferY.current = splitLock ? window.scrollY : (mainRef.current?.scrollTop ?? 0);
+  }
+  useLayoutEffect(() => {
+    wasSplit.current = splitLock;
+    const y = transferY.current;
+    if (y === null) return;
+    transferY.current = null;
+    if (splitLock) {
+      const main = mainRef.current;
+      if (main) main.scrollTop = y;
+      window.scrollTo(0, 0);
+    } else {
+      window.scrollTo(0, y);
+    }
+  }, [splitLock]);
   const [announce, setAnnounce] = useState("");
   const fullPath = usePath();
   const path = fullPath.split("?")[0] ?? "/";
@@ -676,13 +660,20 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       navigate(v.to);
     });
   }
-  // A window with a mouse under 840 px has no room for a session beside its page: the
-  // panel covers the page (split.css), from the rail to the window's edge. The page under
-  // it leaves the tab order and the accessibility tree until the panel closes or the
-  // window widens, and its keys are off (KeysOff, below): the palette, the toasts and
-  // Settings are in <main> too, and stay live. The focus goes from the page to the panel,
-  // and back to the row it was on unless it has been put somewhere since.
-  const covers = usePanelCovers() && splitOpen;
+  // Where the panel has no room beside the page (under 840 px with a mouse, or when the
+  // sessions column leaves less than SPLIT_MIN beside the page), the panel covers the page
+  // from the sidebar's edge (split.css .shell[data-covers]). The page under it leaves the
+  // tab order and the accessibility tree until the panel closes or the window widens, and
+  // its keys are off (KeysOff, below): the palette, the toasts and Settings stay live.
+  // Focus from the page goes to the panel; focus in the rail or tree stays on its row.
+  const panelRoom = window.innerWidth - (railWidth() + treeWidth) - SIDE_PAGE_MIN;
+  const roomCovers = columnShown && panelRoom < SPLIT_MIN;
+  useLayoutEffect(() => {
+    setShellPanelCovers(roomCovers);
+    return () => setShellPanelCovers(false);
+  }, [roomCovers]);
+  const wouldCover = usePanelCovers() || roomCovers;
+  const covers = wouldCover && splitOpen;
   const stillOpen = useRef(splitOpen);
   stillOpen.current = splitOpen;
   useEffect(() => {
@@ -718,7 +709,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
     under.current = { path, covered: covers };
     if (was?.covered && was.path !== path && lastMove() === "navigate") leaveSplit();
   }, [path, covers]);
-  const shellStyle = { "--split-width": `${splitOpen && !phone && !covers ? splitWidth : 0}px` } as CSSProperties;
+  // Beside the sessions column the panel takes its room from the page (never the column).
+  const panelWidth = columnShown ? Math.min(splitWidth, panelRoom) : splitWidth;
+  const shellStyle = { "--split-width": `${splitOpen && !phone && !covers ? panelWidth : 0}px` } as CSSProperties;
   const entry = (n: NavItem, tip: boolean) => (
     <NavEntry
       key={n.key}
@@ -737,15 +730,91 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const more = [...nav.filter((n) => !tabs.includes(n) && !n.key.startsWith("t:")), ...views];
   // Usage is in the sidebar once: its lines where they are drawn, a row otherwise. The
   // touch app's sidebar lists what the tab bar and More do, in their order.
-  const glance = useGlanceShown() && side && !phone;
-  const inMore = moreLists(more);
-  const railNav = regular ? [...tabs, ...inMore.pages, ...inMore.plugins] : glance ? nav : withUsage(nav);
+  const glance = useGlanceShown() && (columnShown || overlayShown || regular);
+  // One element while nothing it shows changes, so the tree (memo) does not redraw on
+  // every route change, a search's keystrokes among them.
+  const onUsage = route.name === "usage";
+  const usageFoot = useMemo(() => (glance ? <SideUsage here={onUsage} /> : null), [glance, onUsage]);
+  // The touch sidebar's pages are the iPad's four: Board, Inbox, Search and More (the rest
+  // in More's sheet); the rail lists every page, Usage among them where its line is not drawn.
+  const padPages = nav.filter((n) => n.key === "board" || n.key === "inbox" || n.key === "search");
+  const padMore = [...nav.filter((n) => !padPages.includes(n) && !n.key.startsWith("t:")), ...views];
+  const railNav = regular ? padPages : glance && columnShown ? nav : withUsage(nav);
   const firstView = railNav.findIndex((n) => n.key.startsWith("t:") && !n.experimental);
   // The app's update, downloaded and waiting ("0.8.5 is ready"): the foot's Settings button marks it.
   const update = useReadyUpdate();
+  const splitKey = useSplitKey();
+  const openKey = route.name === "session" ? sessionKey(route.harness, route.id) : splitKey;
+  // The column over the page closes on Esc, a click outside it, and a session opening.
+  const columnRef = useRef<HTMLElement>(null);
+  useEffect(() => setOverlay(false), [openKey]);
+  useEffect(() => {
+    if (!overlayShown) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelector('[role="menu"], [role="dialog"], [aria-modal="true"], .sel-pop, .sel-sheet')) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      setOverlay(false);
+    };
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (
+        columnRef.current?.contains(t) ||
+        t?.closest?.("[data-tree-toggle], .menu, .menu-sheet, [role=dialog], [aria-modal='true'], .sel-pop, .sel-sheet")
+      )
+        return;
+      setOverlay(false);
+    };
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", down, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      document.removeEventListener("pointerdown", down, true);
+    };
+  }, [overlayShown]);
+  const pagesNav = (
+    <div className="rail-nav">
+      {railNav.map((n, i) => {
+        // A hairline where the group changes; Finish setup sits apart, at the foot.
+        const prev = railNav[i - 1];
+        const split = !!prev && n.group !== undefined && n.group !== prev.group;
+        const experimental = n.group === 4 && prev?.group !== 4;
+        return (
+          <Fragment key={n.key}>
+            {split ? (
+              experimental ? (
+                /* Named for the rail, where the label below is not shown; data-nav keeps the divider's name for the tests. */
+                <hr
+                  className="rail-group"
+                  data-nav="experimental"
+                  title="Experimental views"
+                  aria-label="Experimental views"
+                />
+              ) : (
+                <hr className="rail-group" />
+              )
+            ) : null}
+            {i === firstView ? (
+              <div className="rail-section" aria-hidden="true">
+                Views
+              </div>
+            ) : null}
+            {experimental ? (
+              <div className="rail-section" aria-hidden="true">
+                Experimental
+              </div>
+            ) : null}
+            {entry(n, !regular)}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
   return (
     <div
-      className={`shell ${splitOpen && !phone ? "shell--split" : ""} ${side && !phone ? "shell--side" : ""}`}
+      className={`shell ${splitLock ? "shell--split" : ""} ${columnShown ? "shell--tree" : ""}`}
+      data-covers={wouldCover ? "" : undefined}
       style={shellStyle}
     >
       {/* biome-ignore lint/a11y/useValidAnchor: a real in-page link to #main; the handler only keeps the hash out of the URL */}
@@ -763,113 +832,115 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         {announce}
       </div>
       <ConnAnnouncer owned={route.name === "board" || route.name === "inbox"} />
-      <nav className="rail" aria-label="Pages" {...(regular ? {} : railMenuProps)}>
-        <div className="rail-head">
-          <Link to="/" className="rail-brand" title="sessionpipe gui">
-            <Mark size={28} />
-            <span className="rail-word brand-name" aria-hidden="true" />
-            <span className="sr-only">sessionpipe gui</span>
-          </Link>
-          <ComposeButton className="rail-compose" />
-        </div>
-        <div className="rail-nav">
-          {railNav.map((n, i) => {
-            // A hairline where the group changes; Finish setup sits apart, at the foot.
-            const prev = railNav[i - 1];
-            const split = !!prev && n.group !== undefined && n.group !== prev.group;
-            const experimental = n.group === 4 && prev?.group !== 4;
-            return (
-              <Fragment key={n.key}>
-                {split ? (
-                  experimental ? (
-                    /* Named for the rail, where the label below is not shown; data-nav keeps the divider's name for the tests. */
-                    <hr
-                      className="rail-group"
-                      data-nav="experimental"
-                      title="Experimental views"
-                      aria-label="Experimental views"
-                    />
-                  ) : (
-                    <hr className="rail-group" />
-                  )
-                ) : null}
-                {i === firstView ? (
-                  <div className="rail-section" aria-hidden="true">
-                    Views
-                  </div>
-                ) : null}
-                {experimental ? (
-                  <div className="rail-section" aria-hidden="true">
-                    Experimental
-                  </div>
-                ) : null}
-                {entry(n, !side && !regular)}
-              </Fragment>
-            );
-          })}
-        </div>
-        {glance && <UsageGlance here={route.name === "usage"} />}
-        <div className="rail-foot">
+      <nav
+        className={`rail${regular ? " rail--tree" : ""}`}
+        aria-label="Pages"
+        data-tree-overlay={overlayShown ? "" : undefined}
+        {...(regular ? {} : railMenuProps)}
+      >
+        <div className="rail-icons">
+          <div className="rail-head">
+            <Link to="/" className="rail-brand" title="sessionpipe gui">
+              <Mark size={28} />
+              <span className="rail-word brand-name" aria-hidden="true" />
+              <span className="sr-only">sessionpipe gui</span>
+            </Link>
+            {/* New session is the column's first row where the column is drawn. */}
+            {!regular && !columnShown && !overlayShown && <ComposeButton className="rail-compose" />}
+          </div>
+          {desktop && <TreeToggle shown={columnShown || overlayShown} over={!column.fits} onToggle={toggleTree} />}
+          {regular ? null : pagesNav}
           {regular && (
-            <SideFoot
-              display={display}
-              setDisplay={setDisplay}
-              settings={settingsShown}
-              path={fullPath}
-              update={update}
+            <SessionTree
+              open={openKey}
+              touch
+              between={
+                <div className="rail-nav rail-nav--pad">
+                  {railNav.map((n) => entry(n, false))}
+                  <MoreTab items={padMore} active={active} views={views} regular={regular} inSidebar />
+                </div>
+              }
+              foot={usageFoot}
             />
           )}
-          <ConnectionPill />
-          {!account && (
-            <Link
-              to="/themes"
-              className={`theme-btn ${route.name === "themes" ? "nav-link--on" : ""}`}
-              data-tip="Views"
-              data-tip-keys={hintFor("nav.views")}
-              data-tip-side="top"
-              aria-label="Views"
-              aria-current={route.name === "themes" ? "page" : undefined}
-            >
-              <svg
-                viewBox="0 0 20 20"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          <div className="rail-foot">
+            <ConnectionPill />
+            {regular && (
+              <SideFoot
+                display={display}
+                setDisplay={setDisplay}
+                settings={settingsShown}
+                path={fullPath}
+                update={update}
+              />
+            )}
+            {!account && (
+              <Link
+                to="/themes"
+                className={`theme-btn ${route.name === "themes" ? "nav-link--on" : ""}`}
+                data-tip="Views"
+                data-tip-keys={hintFor("nav.views")}
+                data-tip-side="top"
+                aria-label="Views"
+                aria-current={route.name === "themes" ? "page" : undefined}
               >
-                {PLUG_ICON}
-              </svg>
+                <PlugIcon size={20} />
+              </Link>
+            )}
+            <QuickSettings placement="rail" />
+            {/* An update that is downloaded and waits: the quiet dot, and the way to its row. */}
+            <Link
+              to={settingsHref(update ? "about" : null, fullPath)}
+              plainClick={() => openSettings(update ? "about" : null)}
+              className={`theme-btn ${settingsShown ? "nav-link--on" : ""}`}
+              data-tip={update ? `Settings · ${update}` : "Settings"}
+              data-tip-side="top"
+              aria-label={update ? `Settings, ${update}` : "Settings"}
+              aria-haspopup="dialog"
+              aria-expanded={settingsShown}
+              data-nav="settings"
+            >
+              <SlidersIcon />
+              {update ? <span className="nav-dot" aria-hidden="true" /> : null}
             </Link>
-          )}
-          <QuickSettings placement="rail" />
-          {/* An update that is downloaded and waits: the quiet dot, and the way to its row. */}
-          <Link
-            to={settingsHref(update ? "about" : null, fullPath)}
-            plainClick={() => openSettings(update ? "about" : null)}
-            className={`theme-btn ${settingsShown ? "nav-link--on" : ""}`}
-            data-tip={update ? `Settings · ${update}` : "Settings"}
-            data-tip-side="top"
-            aria-label={update ? `Settings, ${update}` : "Settings"}
-            aria-haspopup="dialog"
-            aria-expanded={settingsShown}
-            data-nav="settings"
-          >
-            <SlidersIcon />
-            {update ? <span className="nav-dot" aria-hidden="true" /> : null}
-          </Link>
+          </div>
         </div>
+        {(columnShown || overlayShown) && (
+          // biome-ignore lint/a11y/noStaticElementInteractions: closes narrow overlay when re-selecting an already-open session row
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation fires click on the row's anchor
+          <section
+            className="tree-col"
+            id="tree-col"
+            ref={columnRef}
+            aria-label="Sessions"
+            onClick={(e) => {
+              if (!overlayShown) return;
+              const t = e.target as Element | null;
+              if (t?.closest?.(".stree-chev")) return;
+              if (t?.closest?.("[data-tree-row], [data-starting]")) setOverlay(false);
+            }}
+          >
+            <SessionTree open={openKey} touch={false} foot={usageFoot} />
+          </section>
+        )}
+        {columnShown && (
+          <RailEdge
+            width={column.width}
+            cap={Math.max(SIDEBAR_MIN, column.cap)}
+            live={liveWidth}
+            setLive={setLiveWidth}
+          />
+        )}
       </nav>
       {/* Ahead of the page in the DOM: Esc closes the first drawn [data-dismiss]
           (lib/keys.ts), and Settings is over whatever the page has open (a file, the panel). */}
       <SettingsHost />
       <main className={`main ${route.name === "theme" ? "main--bleed" : ""}`} id="main" ref={mainRef} tabIndex={-1}>
-        {/* Off under Settings too: the page stays mounted under it, and no a, d or Enter
-            may act on a row nobody can see. */}
-        <KeysOff.Provider value={covers || settingsShown}>{children}</KeysOff.Provider>
+        <PageScrollerCtx.Provider value={splitLock ? mainRef : null}>
+          {/* Off under Settings too: the page stays mounted under it, and no a, d or Enter
+              may act on a row nobody can see. */}
+          <KeysOff.Provider value={covers || settingsShown}>{children}</KeysOff.Provider>
+        </PageScrollerCtx.Provider>
       </main>
       <nav className="tabbar" aria-label="Pages">
         {tabs.map((n) => entry(n, false))}
@@ -880,6 +951,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       <SessionPanel phone={phone} />
       <ShortcutHelp />
       <LabelsHost />
+      <MoveUnderHost />
       <NewSessionHost />
       {/* The workflows' signer: claims and signs a run's ready steps, whichever page is open. */}
       <RunnerHost />
@@ -889,9 +961,117 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   );
 }
 
-/** The touch app's sidebar ends as the More sheet does: Display, which opens its sheet,
- *  and Settings, in rows like the pages', with the sheet's glyphs. Settings carries the
- *  rail's dot for an update that waits, and leads to its row. */
+/** The rail's button that shows and hides the sessions column (⌃⌘S): beside the page
+ *  where it fits, over the page where it does not (`over`). */
+function TreeToggle({ shown, over, onToggle }: { shown: boolean; over: boolean; onToggle: () => void }) {
+  const label = shown ? "Hide sessions" : "Show sessions";
+  return (
+    <div className="rail-nav rail-nav--toggle">
+      <button
+        type="button"
+        className="nav-link tree-toggle"
+        aria-label={label}
+        aria-expanded={shown}
+        aria-controls={shown ? "tree-col" : undefined}
+        data-tip={over && !shown ? "Show sessions over the page" : label}
+        data-tip-keys={hintFor("sidebar.toggle") || undefined}
+        data-tip-side="right"
+        data-tree-toggle=""
+        data-on={shown ? "" : undefined}
+        onClick={onToggle}
+      >
+        <SidebarToggleIcon size={20} className="nav-glyph" />
+      </button>
+    </div>
+  );
+}
+
+/** How far an arrow key moves the sidebar's edge. */
+const EDGE_STEP = 16;
+
+/** The sessions column's edge, dragged to make it wider or narrower (SIDEBAR_MIN to
+ *  SIDEBAR_MAX, and no wider than the window allows), as a Mac's sidebar is: a double-click
+ *  puts it back at SIDEBAR_DEFAULT, and it is a window splitter for the keyboard (its value
+ *  in pixels, ← and → by 16, Home and End). The width is this device's (lib/settings.ts),
+ *  set on <html> as --tree-w (shell.css: the column's width; --rail stays the icon rail's);
+ *  index.html sets it before the first paint. While the edge is dragged the width follows
+ *  the pointer and is kept on release. */
+function RailEdge({
+  width,
+  cap,
+  live,
+  setLive,
+}: {
+  /** The width drawn when not dragged: the person's, as far as the window allows. */
+  width: number;
+  /** The widest the window allows. */
+  cap: number;
+  live: number | null;
+  setLive: (px: number | null) => void;
+}) {
+  const shown = live ?? width;
+  const keep = (px: number) => setSettings({ sidebarWidth: sidebarClamp(Math.min(px, cap)) });
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a window splitter (WAI-ARIA), which <hr> cannot be: it takes the focus and a value
+    <div
+      className="rail-edge"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar width"
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={Math.min(SIDEBAR_MAX, cap)}
+      aria-valuenow={shown}
+      aria-valuetext={`${shown} pixels`}
+      tabIndex={0}
+      data-resizing={live !== null ? "" : undefined}
+      onDoubleClick={() => keep(SIDEBAR_DEFAULT)}
+      onKeyDown={(e) => {
+        const to =
+          e.key === "ArrowLeft"
+            ? shown - EDGE_STEP
+            : e.key === "ArrowRight"
+              ? shown + EDGE_STEP
+              : e.key === "Home"
+                ? SIDEBAR_MIN
+                : e.key === "End"
+                  ? SIDEBAR_MAX
+                  : null;
+        if (to === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        keep(to);
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const el = e.currentTarget;
+        const start = e.clientX;
+        const from = shown;
+        let now = from;
+        el.setPointerCapture(e.pointerId);
+        document.documentElement.setAttribute("data-rail-resizing", "");
+        const move = (ev: PointerEvent) => {
+          now = Math.min(sidebarClamp(from + ev.clientX - start), cap);
+          setLive(now);
+        };
+        const up = () => {
+          el.removeEventListener("pointermove", move);
+          el.removeEventListener("pointerup", up);
+          el.removeEventListener("pointercancel", up);
+          document.documentElement.removeAttribute("data-rail-resizing");
+          if (now !== from) keep(now);
+          setLive(null);
+        };
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up);
+        el.addEventListener("pointercancel", up);
+      }}
+    />
+  );
+}
+
+/** The touch app's sidebar ends in one compact row: Display and Settings as 44×44 icon
+ *  buttons beside the connection pill. Settings keeps the update dot when one waits. */
 function SideFoot({
   display,
   setDisplay,
@@ -911,8 +1091,9 @@ function SideFoot({
     <>
       <button
         type="button"
-        className={`nav-link ${display ? "nav-link--on" : ""}`}
+        className={`nav-link side-foot-btn ${display ? "nav-link--on" : ""}`}
         onClick={() => setDisplay(true)}
+        aria-label="Display"
         aria-haspopup="dialog"
         aria-expanded={display}
         data-nav="display"
@@ -920,13 +1101,12 @@ function SideFoot({
         <span className="nav-glyph" aria-hidden="true">
           <GearIcon size={20} />
         </span>
-        <span className="nav-label">Display</span>
       </button>
       <Link
         to={settingsHref(update ? "about" : null, path)}
         plainClick={() => openSettings(update ? "about" : null)}
-        className={`nav-link ${settings ? "nav-link--on" : ""}`}
-        aria-label={update ? `Settings, ${update}` : undefined}
+        className={`nav-link side-foot-btn ${settings ? "nav-link--on" : ""}`}
+        aria-label={update ? `Settings, ${update}` : "Settings"}
         aria-haspopup="dialog"
         aria-expanded={settings}
         data-nav="settings"
@@ -934,7 +1114,6 @@ function SideFoot({
         <span className="nav-glyph" aria-hidden="true">
           <SlidersIcon size={20} />
         </span>
-        <span className="nav-label">Settings</span>
         {update ? <span className="nav-dot" aria-hidden="true" /> : null}
       </Link>
       <QuickSettings placement="tabbar" trigger={false} open={display} onOpenChange={setDisplay} />

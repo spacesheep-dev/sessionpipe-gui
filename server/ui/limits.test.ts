@@ -308,6 +308,14 @@ describe("LimitsStore", () => {
     expect(JSON.parse(readFileSync(path.join(tmp.dir, "limits.json"), "utf8")).entries).toHaveLength(1);
     limits.dropDemo();
     expect(limits.list()[0]?.windows[0]?.usedPercent).toBe(FIVE.used_percent);
+    // Wire snake_case windows arriving on a machine's pool are normalized instead of stored raw.
+    const raw = [
+      { id: "seven_day", used_percent: 42, resets_at: "2026-12-01T00:00:00Z" },
+    ] as unknown as LimitsEntry["windows"];
+    expect(limits.observeMachine(machine(new Date(Date.now() + 5_000).toISOString(), raw))).toBe(true);
+    expect(limits.list()[0]?.windows).toEqual([
+      { id: "seven_day", usedPercent: 42, resetsAt: "2026-12-01T00:00:00.000Z" },
+    ]);
   });
 
   it("keeps the demo's numbers in memory only, under a real report, and drops them with demo mode", () => {
@@ -427,9 +435,44 @@ describe("limits routes", () => {
     for (const [method, route] of [
       ["GET", ROUTES.ui.limits],
       ["POST", ROUTES.ui.limitsForget],
+      ["POST", ROUTES.ui.limitsRefresh],
     ] as const) {
       const reply = await router.match(method, route)!.handler(ctx as never);
       expect(reply).toEqual({ status: 401, json: { reason: "unauthorized" } });
+    }
+  });
+
+  it("supports observeDirect and POST /api/ui/limits/refresh (JSON only)", async () => {
+    const isolated = tempDir();
+    try {
+      const limits = new LimitsStore(isolated.dir);
+      let calls = 0;
+      const router = new Router();
+      registerLimits(router, limits, (h) => h, {
+        refresh: async () => {
+          calls++;
+          limits.observeDirect({
+            harness: "antigravity",
+            machine: "lab-mac",
+            windows: [{ id: "gemini_5h", usedPercent: 12, windowMinutes: 300 }],
+          });
+          return true;
+        },
+      });
+      const m = router.match("POST", ROUTES.ui.limitsRefresh)!;
+      const nonJson = await m.handler({ req: { headers: { "content-type": "text/plain" } } } as never);
+      expect(nonJson).toEqual({ status: 415, json: { reason: "json_only" } });
+      const ok = await m.handler({ req: { headers: { "content-type": "application/json" } } } as never);
+      expect(calls).toBe(1);
+      expect(ok).toMatchObject({
+        status: 200,
+        json: {
+          refreshed: true,
+          limits: [{ key: "antigravity m:lab-mac", harness: "antigravity", machine: "lab-mac" }],
+        },
+      });
+    } finally {
+      isolated.cleanup();
     }
   });
 

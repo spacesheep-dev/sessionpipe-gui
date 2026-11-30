@@ -68,7 +68,7 @@ import {
 import { signHint } from "../control/signer";
 import { useSessionSend } from "../control/useSend";
 import { handoffEndWords, harnessCommand, isFinal, REFUSAL_WORDS, refusalWords, sentLine } from "../control/words";
-import { useLaunched, useLimits, useMachines, useMachinesMap, useResyncs, useSession, useStore } from "../data/hooks";
+import { useLimits, useMachines, useMachinesMap, useResyncs, useSession, useStore } from "../data/hooks";
 import { LIST_PREVIEW, TAIL, takeWarm } from "../data/prefetch";
 import { mergeBySeq, rereadQuery, rereadShort, tapSession } from "../data/sessionFeed";
 import { agentLabel, agentsFact, agentType, openAgent, taskNotification } from "../lib/agents";
@@ -77,11 +77,13 @@ import { FilesButton } from "../files/FilesButton";
 import { BESIDE, FilesDrawer } from "../files/FilesDrawer";
 import { closeDrawer, FILE_PARAM, openDrawer, toggleDrawer, useDrawer } from "../files/state";
 import { useAskedInput } from "../lib/askedInput";
+import { useColumnRef } from "../lib/column";
 import { usePhoneLayout, wideLayout } from "../lib/device";
 import {
   ATTENTION_LABEL,
   attentionMessage,
   basename,
+  customSessionTitle,
   harnessMark,
   isPlanReview,
   isQuestion,
@@ -92,12 +94,14 @@ import {
   sessionTitle,
   toolLabel,
 } from "../lib/format";
+import { useGiveWay } from "../lib/giveWay";
 import { labelMenu } from "../lib/labels";
 import { absoluteUrl, agentItems, askItem, copyItem, sessionItems } from "../lib/menus";
 import { reducedMotion, useFlip } from "../lib/motion";
 import { accountMode } from "../lib/net";
 import { leftOff, type NewLineAt, newLinePlace } from "../lib/newLine";
 import { lastHeard } from "../lib/offline";
+import { usePageScrollerRef } from "../lib/pageScroll";
 import { clockTime, eventWindows, leftBecause, sentenceName, servedBy, swaps, swapWords } from "../lib/pool";
 import { cutReply, cutReplyStart, cutWords, said, stoppedWords, turnWords } from "../lib/replies";
 import { useResizeAnchor, windowSize } from "../lib/resizeAnchor";
@@ -108,7 +112,8 @@ import { useShortcut } from "../lib/shortcuts";
 import { JUMP_EVENT, openSplit, takeJump } from "../lib/split";
 import { agentTabKey } from "../lib/splitState";
 import { atTier, TIER_HINT, TIER_LABEL } from "../lib/tier";
-import { ago, ClockHold, clock, dur, ms, useNow } from "../lib/time";
+import { ClockHold, clock, dur, ms, useNow } from "../lib/time";
+import { triggerWords } from "../lib/triggered";
 import {
   type AgentItem,
   type DelegationItem,
@@ -128,7 +133,8 @@ import {
 import { NEW_WORDS } from "../native/accountWords.new";
 import { HistoryOrMissing } from "../search/HistoryEntry";
 import { AgentGlyph, AgentNow, AgentText } from "./AgentRow";
-import { CopyIconButton, HarnessGlyph, Redacted, Segmented, Since, Spinner, StateDot } from "./bits";
+import { AskedSessions } from "./AskedSessions";
+import { CopyIconButton, HarnessGlyph, MidCut, Redacted, Segmented, Since, Spinner, StateDot } from "./bits";
 import { confirmAction, type MenuItem, type MenuList, MoreButton, openMenu, tidy, useContextMenu } from "./ContextMenu";
 import { answerable } from "./ControlStrip";
 import { LabelDot, useLabelKeys } from "./LabelDot";
@@ -315,7 +321,7 @@ function PromptKept({ chars }: { chars: number | undefined }) {
     <>
       <svg className="prompt-lock" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
         <rect x="2.5" y="5.25" width="7" height="5" rx="1.25" fill="currentColor" />
-        <path d="M4 5.25V4a2 2 0 0 1 4 0v1.25" fill="none" stroke="currentColor" strokeWidth="1.25" />
+        <path d="M4 5.25V4a2 2 0 0 1 4 0v1.25" fill="none" stroke="currentColor" strokeWidth="1.45" />
       </svg>
       {chars !== undefined ? (
         <>
@@ -381,6 +387,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   const lastSeq = useRef(-1);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const columnRef = useColumnRef(listRef);
 
   const [hasOlder, setHasOlder] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
@@ -390,8 +397,9 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   const anchor = useRef<{ seq: number | null; top: number; height: number; y: number } | null>(null);
   const firstPaint = useRef(true);
 
-  // The scroller: the panel's element, or the window.
-  const sc = useCallback(() => scrollRef?.current ?? null, [scrollRef]);
+  // The scroller: the panel's element, the split-locked <main>, or the window.
+  const pageScrollRef = usePageScrollerRef();
+  const sc = useCallback(() => scrollRef?.current ?? pageScrollRef?.current ?? null, [scrollRef, pageScrollRef]);
   const scrollHeight = useCallback(() => sc()?.scrollHeight ?? document.documentElement.scrollHeight, [sc]);
   const scrollY = useCallback(() => sc()?.scrollTop ?? window.scrollY, [sc]);
   const viewHeight = useCallback(() => sc()?.clientHeight ?? window.innerHeight, [sc]);
@@ -889,11 +897,10 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   const askedFromHere = useControlActivity(isFromHere);
 
   const s = live ?? summary;
-  // The launcher and the runs it launched are subscriptions: a launcher's open page shows a
-  // run that starts later, and a run's page finds a launcher that reports later.
+  // The launcher is a subscription: a run's page finds a launcher that reports later. The
+  // runs a session launched are in its list of the sessions it asked (AskedSessions).
   const launcherKey = s?.launchedBy && s.launchedBy !== key ? s.launchedBy : "";
   const launcherSummary = useSession(launcherKey);
-  const launchedRuns = useLaunched(key);
   const sRef = useRef(s);
   sRef.current = s;
   useEffect(() => {
@@ -1325,7 +1332,12 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   const kids = s ? (children.length ? children : childrenFromStore(store, key)) : [];
   // The session's own title once it has one; until then a start's first message, never
   // the folder's name.
-  const title = s?.title?.trim() ? sessionTitle(s) : (startTitle(started) ?? (s ? sessionTitle(s) : "New session"));
+  const custom = s ? customSessionTitle(s.key) : undefined;
+  const title = custom
+    ? custom
+    : s?.title?.trim()
+      ? sessionTitle(s)
+      : (startTitle(started) ?? (s ? sessionTitle(s) : "New session"));
   const startState: SessionState = !started?.outcome ? "idle" : isFinal(started) ? "idle" : "working";
   const copyOf = original
     ? {
@@ -1339,11 +1351,6 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
       ? { path: sessionPath(launcherSummary.harness, launcherSummary.id), title: sessionTitle(launcherSummary) }
       : { path: null, title: launcherKey }
     : undefined;
-  const launched = launchedRuns.map((l) => ({
-    path: sessionPath(l.harness, l.id),
-    title: sessionTitle(l),
-    at: l.startedAt,
-  }));
 
   // The session's "⋯", in three sections at most: what it can be asked now (Allow, Deny,
   // a message, Stop), how the view shows and what it is (Follow, the lens, its own
@@ -1442,14 +1449,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
               meta={
                 s ? (
                   <>
-                    <SessionMeta
-                      s={s}
-                      total={total}
-                      copyOf={copyOf}
-                      launcher={launcher}
-                      launched={launched}
-                      chat={chat}
-                    />
+                    <SessionMeta s={s} total={total} copyOf={copyOf} launcher={launcher} chat={chat} />
                     {applied && <span className="sess-applied">{applied}</span>}
                   </>
                 ) : (
@@ -1470,6 +1470,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
             />
           )}
 
+          {s && <AskedSessions key={s.key} s={s} />}
           {!chat && s && lens < 3 && <LensTools lens={lens} hidden={hidden} maxTier={s.maxTier} />}
           {flags && (
             <p className="page-note sess-flags">
@@ -1517,7 +1518,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
             </p>
           )}
 
-          <ol className={`timeline ${chat ? "timeline--chat" : ""}`} ref={listRef}>
+          <ol className={`timeline ${chat ? "timeline--chat" : ""}`} ref={columnRef}>
             {hasOlder && (
               <li className="older">
                 <button
@@ -1634,7 +1635,6 @@ function SessionMeta({
   total,
   copyOf,
   launcher,
-  launched,
   chat,
 }: {
   s: SessionSummary;
@@ -1643,8 +1643,6 @@ function SessionMeta({
   copyOf?: { path: string; title: string };
   /** The session that launched this one (`session.launched_by`); no path when this receiver never saw it. */
   launcher?: { path: string | null; title: string };
-  /** Sessions this one launched. */
-  launched?: { path: string; title: string; at: string }[];
   chat: boolean;
 }) {
   const repo = chat ? repoShort(s.repo) : repoBranch(s);
@@ -1654,6 +1652,11 @@ function SessionMeta({
   // first; a `delegatedBy` session is not a subagent, so "for" never meets "parent".
   const parent = useSession(s.delegatedBy ?? "");
   const askedBy = s.delegatedBy ? splitKey(s.delegatedBy) : null;
+  const trigger = triggerWords(s);
+  const whereRef = useRef<HTMLSpanElement>(null);
+  // The room is the bar's lead beside the title (the phone's line under it), never this
+  // line's own box, which is as wide as what it holds.
+  useGiveWay(whereRef, !!trigger, ".bar-lead, .bar-sub");
   const more = [
     STATE_LABEL[s.state],
     fact,
@@ -1672,9 +1675,8 @@ function SessionMeta({
   ]
     .filter(Boolean)
     .join(" · ");
-  const first = launched?.[0];
   return (
-    <span className="sess-where" title={more} data-events={total}>
+    <span className="sess-where" title={more} data-events={total} ref={whereRef}>
       {askedBy && (
         <span className="sess-for">
           for{" "}
@@ -1689,7 +1691,11 @@ function SessionMeta({
           Copy of <Link to={copyOf.path}>{copyOf.title}</Link>
         </span>
       ) : (
-        place && <span className="sess-repo">{place}</span>
+        place && (
+          <span className="sess-repo" data-give-way={trigger ? "" : undefined}>
+            {place}
+          </span>
+        )
       )}
       {launcher && (
         <span className="sess-copy sess-launch">
@@ -1703,36 +1709,14 @@ function SessionMeta({
           )}
         </span>
       )}
-      {launched && first && (
-        <span className="sess-copy sess-launch">
-          Launched{" "}
-          {launched.length === 1 ? (
-            <Link to={first.path} title={first.title}>
-              {first.title}
-            </Link>
-          ) : (
-            <MoreButton
-              className="sess-launched"
-              label={`${launched.length} launched sessions`}
-              title={() => `Launched ${launched.length} sessions`}
-              build={() => {
-                // Newest first, each with when it started (a script's runs share a title); the
-                // twelve newest, then a line for the rest.
-                const now = Date.now();
-                const shown = launched.slice(0, 12);
-                return [
-                  ...shown.map((l) => ({ label: `${l.title} · ${ago(l.at, now)}`, run: () => navigate(l.path) })),
-                  launched.length > shown.length && {
-                    label: `${launched.length - shown.length} more, older`,
-                    run: () => {},
-                    disabled: "The newest twelve are listed",
-                  },
-                ];
-              }}
-            >
-              {launched.length} sessions
-            </MoreButton>
-          )}
+      {/* A rule's run (session.triggered_by): words, not a link, since the receiver never
+          sees the rule. Whole while the line holds it; where it does not, the repo gives
+          way first (gone whole below a few characters), then the rule's name, cut in its
+          middle. A stop for the keyboard, whose tooltip (the app's, at once on focus) says
+          where the rule lives. Lineage, never authority. */}
+      {trigger && (
+        <span className="sess-trigger">
+          <MidCut lead={trigger.lead} text={trigger.name} tip={trigger.tip} />
         </span>
       )}
     </span>
@@ -3361,6 +3345,7 @@ function AgentBlock({
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
+              strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
             >
@@ -3528,9 +3513,13 @@ function askRefusal(error: string, machine: string): string | null {
 /** A machine's detail ends the sentence it is quoted in; most arrive without a full stop. */
 const stopped = (s: string): string => (/[.!?…]$/.test(s) ? s : `${s}.`);
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+/** An asked session still at it: working, or waiting on you. */
+const busy = (s: SessionSummary): boolean => s.state === "working" || s.state === "needs_you";
 
 /** The row's state (UX-SPEC §3.1): one phrase in the meta tier, a live timer while it
- *  runs, red only when it went wrong. `child` is the asked session when the store has it. */
+ *  runs, red only when it went wrong. `child` is the asked session when the store has it:
+ *  while the ask is under way its state is in the board's word ("working", "needs you"),
+ *  as the page's list of asked sessions says it. */
 function askState(
   a: Ask,
   o: { machine: string; online: boolean; child?: SessionSummary },
@@ -3541,8 +3530,8 @@ function askState(
     if (isFinal(act) && act.outcome !== "delivered")
       return { text: handoffEndWords(act, o.machine), err: true, glyph: "err" };
     if (act.outcome === "delivered" && o.child)
-      return o.child.state === "working" || o.child.state === "needs_you"
-        ? { text: "running", since: o.child.stateSince, glyph: "run" }
+      return busy(o.child)
+        ? { text: STATE_LABEL[o.child.state], since: o.child.stateSince, glyph: "run" }
         : { text: STATE_LABEL[o.child.state], glyph: o.child.state === "done" ? "ok" : "none" };
     if (!act.outcome && !o.online)
       return { text: `waiting for ${o.machine}. It asks when the machine is back.`, glyph: "run" };
@@ -3553,7 +3542,10 @@ function askState(
     });
     return { text: line ? lower(line.text).replace(/[.…]?$/, "…") : "sent…", glyph: "run" };
   }
-  if (!a.endedAt) return { text: "running", since: a.startedAt, glyph: "run" };
+  if (!a.endedAt)
+    return o.child && busy(o.child)
+      ? { text: STATE_LABEL[o.child.state], since: o.child.stateSince, glyph: "run" }
+      : { text: "running", since: a.startedAt, glyph: "run" };
   const took = a.ms !== undefined ? dur(a.ms) : dur(ms(a.endedAt) - ms(a.startedAt));
   if (a.ok === false) {
     const refusal = a.error ? askRefusal(a.error, o.machine) : null;

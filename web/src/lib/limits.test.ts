@@ -65,6 +65,17 @@ describe("windowLabel / windowShort", () => {
     expect(windowLabel({ id: "secondary", windowMinutes: 10_080 })).toBe("This week");
     expect(windowShort({ id: "secondary", windowMinutes: 10_080 })).toBe("week");
   });
+  it("names Antigravity model-group windows clearly", () => {
+    expect(windowLabel({ id: "gemini_5h", windowMinutes: 300 })).toBe("Gemini, 5 hours");
+    expect(windowLabel({ id: "gemini_weekly", windowMinutes: 10_080 })).toBe("Gemini, this week");
+    expect(windowLabel({ id: "3p_5h", windowMinutes: 300 })).toBe("Claude & GPT, 5 hours");
+    expect(windowLabel({ id: "3p_weekly", windowMinutes: 10_080 })).toBe("Claude & GPT, this week");
+    expect(windowLabel({ id: "argon_7d", windowMinutes: 10_080 })).toBe("Argon, this week");
+    expect(windowShort({ id: "gemini_5h", windowMinutes: 300 })).toBe("Gemini 5h");
+    expect(windowShort({ id: "gemini_weekly", windowMinutes: 10_080 })).toBe("Gemini 7d");
+    expect(windowShort({ id: "3p_5h", windowMinutes: 300 })).toBe("Claude/GPT 5h");
+    expect(windowShort({ id: "3p_weekly", windowMinutes: 10_080 })).toBe("Claude/GPT 7d");
+  });
   it("words an unknown id by its length, else by the id itself", () => {
     expect(windowLabel({ id: "burst", windowMinutes: 45 })).toBe("45 minutes");
     expect(windowLabel({ id: "burst", windowMinutes: 120 })).toBe("2 hours");
@@ -98,6 +109,13 @@ describe("readWindow", () => {
   });
   it("invents no reset time", () => {
     expect(readWindow(win("x", 10), NOW).when).toBe("");
+  });
+  it("never produces NaN% left for missing/non-finite percentages and reads snake_case fallbacks", () => {
+    const snake = { id: "seven_day", used_percent: 35, resets_at: at(2 * H) } as unknown as LimitWindow;
+    expect(readWindow(snake, NOW)).toMatchObject({ kind: "left", value: "65% left", when: "resets in 2 h" });
+    const bad = { id: "seven_day", usedPercent: undefined as unknown as number };
+    expect(readWindow(bad, NOW)).toMatchObject({ kind: "reset", value: "—", fill: null });
+    expect(readWindow(bad, NOW).value).not.toContain("NaN");
   });
 });
 
@@ -195,9 +213,10 @@ describe("names", () => {
     expect([...twoUnknown.values()]).toEqual(["a-mac", "b-mac"]);
     expect([...shortNames([e("a", { accountId: "u1", machine: "" })], names).values()]).toEqual(["Claude Code"]);
   });
-  it("orders Claude Code, then Codex, then the rest, each by title, never by numbers", () => {
+  it("orders Claude Code, then Codex, then Antigravity, then the rest, each by title, never by numbers", () => {
     const rows = [
       { harness: "goose", title: "goose on x", machine: "x" },
+      { harness: "antigravity", title: "Antigravity on lab-mac", machine: "lab-mac" },
       { harness: "codex", title: "Codex on lab-mac", machine: "lab-mac" },
       { harness: "claude-code", title: "dev@example.com", machine: "lab-mac" },
       { harness: "codex", title: "Codex on build-box", machine: "build-box" },
@@ -208,6 +227,7 @@ describe("names", () => {
       "dev@example.com",
       "Codex on build-box",
       "Codex on lab-mac",
+      "Antigravity on lab-mac",
       "goose on x",
     ]);
   });
@@ -328,25 +348,28 @@ describe("accountFor / agentWords", () => {
     expect(agentWords(null, NOW)).toEqual({});
   });
   it("words the pick by its tightest window", () => {
-    expect(agentWords({ kind: "entry", entry: codex }, NOW)).toEqual({
+    expect(agentWords({ kind: "entry", entry: codex }, NOW)).toMatchObject({
       hint: "74% left",
       detail: "This week, resets in 4 d 2 h",
       out: false,
+      tone: "neutral",
+      aside: "74% left",
     });
     const stale = { ...dev, observedAt: at(-3 * H) };
     expect(agentWords({ kind: "entry", entry: stale }, NOW).detail).toBe("5 hours, resets in 2 h 21 m, as of 3 h ago");
     const out = { ...dev, windows: [win("five_hour", 100, { resetsAt: at(H + 10 * MIN) })] };
-    expect(agentWords({ kind: "entry", entry: out }, NOW)).toEqual({
+    expect(agentWords({ kind: "entry", entry: out }, NOW)).toMatchObject({
       hint: "None left",
       detail: "5 hours, resets in 1 h 10 m",
       out: true,
-      aside: "None left, resets in 1 h 10 m",
+      tone: "out",
+      aside: "None left · resets in 1 h 10 m",
     });
     // Every window reset since: no bare "Reset", nothing at all.
     const reset = { ...dev, windows: [win("five_hour", 90, { resetsAt: at(-40 * MIN) })] };
     expect(agentWords({ kind: "entry", entry: reset }, NOW)).toEqual({});
   });
-  it("under the chosen agent, only what would change what is done", () => {
+  it("gives calm quota tones and aside lines across healthy, low, and out states", () => {
     const left = (used: number, timed = true) =>
       agentWords(
         {
@@ -354,25 +377,28 @@ describe("accountFor / agentWords", () => {
           entry: { ...dev, windows: [win("five_hour", used, { resetsAt: timed ? at(H) : undefined })] },
         },
         NOW,
-      ).aside;
-    expect(left(38)).toBeUndefined();
-    expect(left(79)).toBeUndefined();
-    expect(left(80)).toBe("20% left");
-    expect(left(88)).toBe("12% left");
-    expect(left(99.5)).toBe("<1% left");
-    expect(left(100)).toBe("None left, resets in 1 h");
-    expect(left(112)).toBe("12% over, resets in 1 h");
-    expect(left(100, false)).toBe("None left");
+      );
+    expect(left(38)).toMatchObject({ aside: "62% left", tone: "neutral", out: false });
+    expect(left(79)).toMatchObject({ aside: "21% left", tone: "neutral", out: false });
+    expect(left(80)).toMatchObject({ aside: "20% left · resets in 1 h", tone: "low", out: false });
+    expect(left(88)).toMatchObject({ aside: "12% left · resets in 1 h", tone: "low", out: false });
+    expect(left(88, false)).toMatchObject({ aside: "12% left", tone: "low", out: false });
+    expect(left(99.5)).toMatchObject({ aside: "<1% left · resets in 1 h", tone: "low", out: false });
+    expect(left(100)).toMatchObject({ aside: "None left · resets in 1 h", tone: "out", out: true });
+    expect(left(112)).toMatchObject({ aside: "12% over · resets in 1 h", tone: "out", out: true });
+    expect(left(100, false)).toMatchObject({ aside: "None left", tone: "out", out: true });
   });
 });
 
 describe("footnote and quiet accounts", () => {
   it("names the harnesses with no source, once", () => {
-    expect(footnote(["claude-code", "codex", "gemini-cli"], [])).toBe("Gemini CLI doesn't report its limits.");
+    expect(footnote(["claude-code", "codex", "antigravity", "gemini-cli"], [])).toBe(
+      "Gemini CLI doesn't report its limits.",
+    );
     expect(footnote(["gemini-cli", "cursor", "goose", "gemini-cli", "codex"], [])).toBe(
       "Cursor, Gemini CLI and goose don't report their limits.",
     );
-    expect(footnote(["claude-code", "codex"], [])).toBe("");
+    expect(footnote(["claude-code", "codex", "antigravity"], [])).toBe("");
   });
   it("drops a harness once it sends numbers", () => {
     expect(footnote(["gemini-cli"], [{ harness: "gemini-cli" }])).toBe("");

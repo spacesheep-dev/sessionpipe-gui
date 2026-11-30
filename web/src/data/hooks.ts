@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // React bindings for the store. One Store per page load, chosen in main.tsx (real or mock).
 import type {
+  Arrangement,
   Attention,
   LabelColor,
   Labels,
@@ -13,6 +14,7 @@ import type {
 import { isEmptySession, LABEL_DEFAULT_NAMES, SESSION_STATES } from "@shared/api";
 import {
   createContext,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -27,9 +29,20 @@ import { answerable } from "../components/ControlStrip";
 import { type AnswerOut, answersOut } from "../control/answers";
 import { answerLate, useAnswerClock } from "../lib/answerWindow";
 import { isQuestion, sessionTitle } from "../lib/format";
-import { isHidden, useHidden } from "../lib/hidden";
+import {
+  canHideUntilNeeded,
+  type Hidden,
+  hiddenNow,
+  hide,
+  hideUntilNeeded,
+  isHidden,
+  unhide,
+  useHidden,
+} from "../lib/hidden";
+import { inPanel } from "../lib/keys";
 import { canMark, isUnread, markSeen, SEEN_AFTER_MS, setUnread } from "../lib/marks";
 import { useShortcut } from "../lib/shortcuts";
+import { syncSpins } from "../lib/spin";
 import type { AppState, Store } from "./store";
 
 export const StoreContext = createContext<Store | null>(null);
@@ -111,7 +124,11 @@ export function useStreamMark(): void {
   useEffect(() => {
     const root = document.documentElement;
     if (down) root.dataset.stream = "down";
-    else delete root.dataset.stream;
+    else {
+      delete root.dataset.stream;
+      // Back: the rings that stopped turn again, all on one phase.
+      syncSpins();
+    }
     return () => {
       delete root.dataset.stream;
     };
@@ -134,28 +151,17 @@ export function useSession(key: SessionKey): SessionSummary | undefined {
   return useSyncExternalStore(store.subscribe, read, read);
 }
 
-/** The sessions that name `key` as their launcher, newest first. The array is kept until
- *  the set, a title or a state changes, so a launcher's page follows runs that start later. */
-export function useLaunched(key: SessionKey): SessionSummary[] {
-  const store = useStore();
-  const last = useRef<{ sig: string; list: SessionSummary[] }>({ sig: "", list: [] });
-  const read = useCallback(() => {
-    const list: SessionSummary[] = [];
-    for (const s of store.get().sessions.values()) if (s.launchedBy === key && s.key !== key) list.push(s);
-    list.sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.key.localeCompare(b.key));
-    // What the header renders: the title as sessionTitle derives it, and the state.
-    // ...and the start, which the menu's "ago" and the order read.
-    const sig = list.map((s) => `${s.key}\u0000${sessionTitle(s)}\u0000${s.state}\u0000${s.startedAt}`).join("\u0001");
-    if (sig !== last.current.sig) last.current = { sig, list };
-    return last.current.list;
-  }, [store, key]);
-  return useSyncExternalStore(store.subscribe, read, read);
-}
-
 /** The person's colour labels (the whole document: names and every session's). */
 export function useLabels(): Labels {
   const store = useStore();
   const read = useCallback(() => store.get().labels, [store]);
+  return useSyncExternalStore(store.subscribe, read, read);
+}
+
+/** How the person arranged the session tree (lib/tree.ts reads it). */
+export function useArrangement(): Arrangement {
+  const store = useStore();
+  const read = useCallback(() => store.get().arrangement, [store]);
   return useSyncExternalStore(store.subscribe, read, read);
 }
 
@@ -237,16 +243,53 @@ export function useSeen(key: SessionKey | null): void {
   }, [store, key, here, ready, newsAt]);
 }
 
+/** Where a list's key handler belongs, as useShortcut takes it: the sidebar's tree passes
+ *  its own element (`within`), so its keys act on its row while the focus is in it. */
+export type ListKeyOptions = { enabled?: boolean; priority?: number; within?: RefObject<HTMLElement | null> };
+
 /** `u` marks what a list's cursor is on read when it is unread, else unread; on a row that
  *  can draw neither it does nothing. */
-export function useUnreadKeys(sessions: () => readonly SessionSummary[]): void {
+export function useUnreadKeys(sessions: () => readonly SessionSummary[], opts: ListKeyOptions = {}): void {
   const store = useStore();
-  useShortcut("list.unread", () => {
-    const list = sessions().filter(canMark);
-    if (!list.length) return false;
-    const marks = store.get().marks;
-    setUnread(store, list, !list.every((s) => isUnread(s, marks)));
-  });
+  useShortcut(
+    "list.unread",
+    () => {
+      const list = sessions().filter(canMark);
+      if (!list.length) return false;
+      const marks = store.get().marks;
+      setUnread(store, list, !list.every((s) => isUnread(s, marks)));
+    },
+    opts,
+  );
+}
+
+/** e hides the session `row()` names (the row under a list's cursor) or unhides it, ⇧E
+ *  hides it until it needs you; a key with nothing to hide passes. `leave()` runs first,
+ *  so the cursor can stay where the row was (the Board's cursor, the tree's focus). */
+export function useHideKeys(row: () => SessionSummary | undefined, leave: () => void, opts: ListKeyOptions = {}): void {
+  // Not from inside the panel beside the board (the list's own menu and ⌘1–9 keep the
+  // same rule): e there would hide whatever row the cursor last rested on.
+  useShortcut(
+    "list.hide",
+    () => {
+      const s = row();
+      if (!s || inPanel()) return false;
+      leave();
+      if (hiddenNow(s)) unhide(s.key);
+      else hide(s.key, s.stateSince, { title: sessionTitle(s), session: s.key });
+    },
+    opts,
+  );
+  useShortcut(
+    "list.hideUntil",
+    () => {
+      const s = row();
+      if (!s || inPanel() || hiddenNow(s) || !canHideUntilNeeded(s)) return false;
+      leave();
+      hideUntilNeeded(s.key, { title: sessionTitle(s), session: s.key });
+    },
+    opts,
+  );
 }
 
 /** The machines map alone (it changes at most about once a second). */
@@ -261,15 +304,22 @@ const STATE_RANK: Record<SessionState, number> = Object.fromEntries(SESSION_STAT
   number
 >;
 
+const newestFirst = (a: SessionSummary, b: SessionSummary) =>
+  b.startedAt.localeCompare(a.startedAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
 /** The board's order: by state, then, within a state, newest session first by when it
  *  started, a key that never changes while it lives. Ordering by the last event made a
  *  group re-sort on every event (9 swaps in 20 s under the pointer); a row now moves only
  *  when it changes section. The key breaks a tie so two renders never disagree. The name
  *  is kept for its callers (the palette). */
 export const byStateThenRecent = (a: SessionSummary, b: SessionSummary) =>
-  STATE_RANK[a.state] - STATE_RANK[b.state] ||
-  b.startedAt.localeCompare(a.startedAt) ||
-  (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  STATE_RANK[a.state] - STATE_RANK[b.state] || newestFirst(a, b);
+
+/** The same order by the section a row is drawn in (`sectionOf`), which for a parent whose
+ *  child needs you is Needs you (pages/Board.tsx). */
+export const bySectionThenRecent =
+  (sectionOf: (s: SessionSummary) => SessionState) => (a: SessionSummary, b: SessionSummary) =>
+    STATE_RANK[sectionOf(a)] - STATE_RANK[sectionOf(b)] || newestFirst(a, b);
 
 /** The sessions a list or a picker offers: every one the store holds but those nothing has
  *  happened in yet (shared/api.ts `isEmptySession`). The same map, so `get` and `values`
@@ -385,10 +435,19 @@ export function useOpenAttentions(): OpenAttention[] {
 export const answeredAll = (s: SessionSummary, out: Readonly<Record<string, AnswerOut>>): boolean =>
   s.openAttentions.length > 0 && s.openAttentions.every((a) => !!out[a.attentionId]);
 
+/** Whether a session waits on you, as the badge counts it: it needs you, is not hidden on
+ *  this device in that state, and has no prompt left without an answer out. */
+export const needsYouNow = (
+  s: SessionSummary,
+  hidden: Readonly<Hidden>,
+  out: Readonly<Record<string, AnswerOut>>,
+): boolean => s.state === "needs_you" && !isHidden(hidden, s.key, s.stateSince, true) && !answeredAll(s, out);
+
 /** The sessions that need you: the inbox badge, the title's "(n)" and the app's badge, the
- *  same number the Board's Needs you, the Dock and the menu bar count. Every session in
- *  that state, the Board's filters or not, less one hidden on this device and one whose
- *  every prompt has its answer out, from the moment the answer went. */
+ *  same number the Board's Needs you (a child under its parent included), the Dock and the
+ *  menu bar count. Every session in that state, the Board's filters or not, less one
+ *  hidden on this device and one whose every prompt has its answer out, from the moment
+ *  the answer went. */
 export function useNeedsYouCount(): number {
   const store = useStore();
   const { sessions, control } = useAppState();
@@ -410,5 +469,5 @@ export function useNeedsYouCount(): number {
       ),
     [control, waiting],
   );
-  return waiting.filter((s) => !answeredAll(s, out)).length;
+  return waiting.filter((s) => needsYouNow(s, hidden, out)).length;
 }

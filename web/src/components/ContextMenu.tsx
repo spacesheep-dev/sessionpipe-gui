@@ -25,10 +25,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { copyText } from "../lib/clipboard";
-import { phoneLayout } from "../lib/device";
+import { phoneLayout, useTouchKeys } from "../lib/device";
 import { reducedMotion, tokenMs, useSheetDrag } from "../lib/motion";
 import { usePath } from "../lib/router";
 import { hintFor } from "../lib/shortcuts";
+import { CheckIcon, ChevronIcon, MoreDotsIcon } from "./Icons";
 import "../styles/menu.css";
 
 export type MenuItem =
@@ -158,6 +159,7 @@ export function openMenu(list: MenuList, at: { x: number; y: number } | DOMRect 
   lastOpenAt = Date.now();
   openedAt = point;
   menu?.owner?.removeAttribute("data-menu-open");
+  menu?.owner?.removeAttribute("data-pressed");
   const owner = o.owner ?? el;
   owner?.setAttribute("data-menu-open", "");
   menu = {
@@ -175,10 +177,12 @@ export function openMenu(list: MenuList, at: { x: number; y: number } | DOMRect 
   emit();
 }
 
-export function closeMenu(restoreFocus = true) {
+export function closeMenu(restoreFocus = true, o: { immediate?: boolean } = {}) {
   if (!menu) return;
+  if (o.immediate) draggedOut = true;
   const inv = menu.invoker;
   menu.owner?.removeAttribute("data-menu-open");
+  menu.owner?.removeAttribute("data-pressed");
   menu = null;
   emit();
   if (restoreFocus && inv?.isConnected) inv.focus({ preventScroll: true });
@@ -346,12 +350,13 @@ function useMenuPolicy() {
     };
 
     // A long-press on touch: the same event, marked, after 450 ms held still.
+    // The session tree runs its own 500 ms long-press (SessionTree.tsx), so skip targets inside it.
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
       lastTouchDown = Date.now();
       clear();
       const el = (e.target as HTMLElement | null)?.closest?.("[data-menu]");
-      if (!el || editable(e.target)) return;
+      if (!el || editable(e.target) || el.closest(".stree")) return;
       touch = { x: e.clientX, y: e.clientY, t: Date.now(), target: e.target };
       timer = window.setTimeout(() => {
         const at = touch;
@@ -442,33 +447,11 @@ const rowProps = (o: {
 });
 
 function Chevron() {
-  return (
-    <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-      <path
-        d="M4.5 2.5 8 6l-3.5 3.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <ChevronIcon size={10} />;
 }
 /** The one check, for a toggled item and a chosen one alike (macOS draws both with ✓). */
 function Check(_: { radio?: boolean }) {
-  return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-      <path
-        d="M2.5 6.5 5 9l4.5-6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <CheckIcon size={12} />;
 }
 
 /** One level of the desktop menu; a submenu is another level beside its row. */
@@ -757,10 +740,14 @@ function MenuPanel({
 let draggedOut = false;
 
 /** The touch presentation: an action sheet with the same items on one platter (the
- *  separators become wider rules, as an iOS context menu's are), destructive items last,
- *  Cancel apart; a submenu pushes into the sheet. It follows the finger down from its
- *  grabber or head and leaves by velocity (lib/motion.ts useSheetDrag). `closing` is its
- *  exit copy: drawn, inert, sliding down. */
+ *  separators become wider rules, as an iOS context menu's are), destructive items last;
+ *  a submenu pushes into the sheet. Under a finger no Cancel, as iOS's context menu has
+ *  none: the scrim covers the whole window at every size and a tap on it closes the
+ *  sheet, Esc closes it, and the scrim is a button named Close, the way out VoiceOver
+ *  reaches (and its escape gesture is Esc). A mouse, in a window narrow enough for the
+ *  sheet, keeps Cancel apart, as before. It follows the finger down from its grabber or
+ *  head and leaves by velocity (lib/motion.ts useSheetDrag). `closing` is its exit copy:
+ *  drawn, inert, sliding down. */
 function ActionSheet({
   req,
   onCloseAll,
@@ -771,6 +758,7 @@ function ActionSheet({
   closing?: boolean;
 }) {
   const [stack, setStack] = useState<{ label: string; items: MenuItem[] }[]>([]);
+  const finger = useTouchKeys();
   const level = stack[stack.length - 1];
   const items = level ? level.items : req.items;
   const ref = useRef<HTMLDivElement>(null);
@@ -881,11 +869,13 @@ function ActionSheet({
             </Fragment>
           ))}
         </div>
-        <div className="menu-sheet-group">
-          <button type="button" className="menu-sheet-item menu-sheet-cancel" onClick={() => onCloseAll(true)}>
-            Cancel
-          </button>
-        </div>
+        {finger ? null : (
+          <div className="menu-sheet-group">
+            <button type="button" className="menu-sheet-item menu-sheet-cancel" onClick={() => onCloseAll(true)}>
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1146,13 +1136,7 @@ export function MoreButton({
         }
       }}
     >
-      {children ?? (
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
-          <circle cx="4.5" cy="10" r="1.5" />
-          <circle cx="10" cy="10" r="1.5" />
-          <circle cx="15.5" cy="10" r="1.5" />
-        </svg>
-      )}
+      {children ?? <MoreDotsIcon size={16} />}
     </button>
   );
 }

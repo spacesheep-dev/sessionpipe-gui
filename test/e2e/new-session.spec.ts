@@ -92,9 +92,9 @@ test("c opens the sheet for the board's context, and so does the palette", async
   await page.keyboard.type("new session");
   await page.locator(".pal-row, [role=option]", { hasText: "New session…" }).first().click();
   await expect(sheet(page)).toBeVisible();
-  // The compose glyph in the sidebar header too.
+  // The sessions column's New session row too.
   await page.keyboard.press("Escape");
-  await page.locator("nav.rail [data-compose]").click();
+  await page.locator("nav.rail .tree-col .stree-new").click();
   await expect(sheet(page)).toBeVisible();
 });
 
@@ -127,7 +127,8 @@ test("right-click a session: New session here, prefilled; a machine's menu: New 
   // one (`MachineControl.tilde`); elsewhere it starts from the machine's own folders.
   if (await tildeOn(name)) {
     await expect(rowValue(page, "folder")).toHaveAttribute("data-value", "~/code/billing");
-    await expect(rowValue(page, "folder")).toContainText("~/code/billing");
+    await expect(rowValue(page, "folder")).toContainText("billing");
+    await expect(rowValue(page, "folder")).toContainText("~/code");
   } else {
     await expect(rowValue(page, "folder")).toHaveAttribute("data-value", "/Users/e2e/code");
     await expect(status(page)).not.toHaveText(/needs the full path/);
@@ -505,4 +506,83 @@ test("a picture being made smaller says so on its chip", async ({ page }) => {
   await expect(chip.locator(".ns-file-size")).toHaveText("Making it smaller…");
   await expect(chip).toHaveAttribute("data-file-state", "held", { timeout: 30_000 });
   await expect(chip.locator(".ns-file-size")).not.toHaveText("Making it smaller…");
+});
+
+test("same-device sessionpipe settings can be changed from New session and Machines, while remote machines stay read-only", async ({
+  page,
+}) => {
+  const localName = `ns-local-${tag()}`;
+  const remoteName = `ns-remote-${tag()}`;
+  const safeHello = (name: string) => ({
+    name,
+    harnesses: ["claude-code"],
+    folders: ["/Users/e2e/code"],
+    mode: "safe" as const,
+    start: {
+      "claude-code": { permissions: ["read", "safe"], permission: "safe" },
+    },
+  });
+  const localDaemon = await fakeDaemon(key, safeHello(localName), { sinkToken: sink });
+  const remoteDaemon = await fakeDaemon(key, safeHello(remoteName), { sinkToken: sink });
+  daemons.push(localDaemon, remoteDaemon);
+
+  const settings = {
+    installed: true,
+    machine: localName,
+    version: "0.18.6",
+    controlRunning: true,
+    mode: "safe" as "safe" | "auto" | "inherit",
+    folders: ["/Users/e2e/code"],
+    ask: false,
+    titles: false,
+    autoUpdate: true,
+  };
+  const posted: unknown[] = [];
+  await page.route("**/api/ui/local-machine", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      posted.push(body);
+      if (body.kind === "mode") settings.mode = body.mode as typeof settings.mode;
+      if (body.kind === "ask") settings.ask = Boolean(body.on);
+      if (body.kind === "titles") settings.titles = Boolean(body.on);
+      if (body.kind === "autoUpdate") settings.autoUpdate = Boolean(body.on);
+      if (body.kind === "folder.add" && typeof body.folder === "string") settings.folders.push(body.folder);
+      if (body.kind === "folder.remove" && typeof body.folder === "string") {
+        settings.folders = settings.folders.filter((f) => f !== body.folder);
+      }
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(settings) });
+  });
+
+  // Remote machine in safe mode keeps the read-only note.
+  await page.goto(`${CONTROL_BASE}/?new=1&machine=${remoteName}`);
+  await expect(rowValue(page, "machine")).toHaveAttribute("data-value", remoteName);
+  await rowValue(page, "permission").click();
+  await expect(page.locator(".sel-foot")).toContainText("Wider levels are set at the machine.");
+  await page.keyboard.press("Escape");
+
+  // Same device in safe mode offers one-click Switch to Auto right in the dropdown footer.
+  await page.goto(`${CONTROL_BASE}/?new=1&machine=${localName}`);
+  await expect(rowValue(page, "machine")).toHaveAttribute("data-value", localName);
+  await rowValue(page, "permission").click();
+  await page.locator(".sel-foot").getByRole("button", { name: "Switch to Auto" }).click();
+  await expect.poll(() => posted).toContainEqual({ kind: "mode", mode: "auto" });
+  await expect(page.locator(".sel-foot")).toContainText(`Switched to auto mode — updating ${localName}`);
+
+  // Machines page exposes all same-device settings on this device's card only.
+  await page.goto(`${CONTROL_BASE}/machines`);
+  const localCard = page.locator(`section.machine[aria-label="${localName}"]`);
+  const remoteCard = page.locator(`section.machine[aria-label="${remoteName}"]`);
+  await expect(localCard.locator(".machine-this")).toHaveText("This device");
+  await expect(remoteCard.locator(".machine-this")).toHaveCount(0);
+  await expect(remoteCard.locator("[data-local-setting]")).toHaveCount(0);
+
+  await localCard.getByRole("switch", { name: "Agents asking agents" }).click();
+  await expect.poll(() => posted).toContainEqual({ kind: "ask", on: true });
+  await localCard.getByLabel("Add allowed folder").fill("/Users/e2e/work");
+  await localCard.getByRole("button", { name: "Add", exact: true }).click();
+  await expect.poll(() => posted).toContainEqual({ kind: "folder.add", folder: "/Users/e2e/work" });
+  await expect(localCard.locator(".machine-local-folder-list")).toContainText("work");
+
+  await page.unroute("**/api/ui/local-machine");
 });

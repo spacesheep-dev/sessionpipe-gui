@@ -11,6 +11,9 @@
 .main > .session {
   min-height: 100dvh;
 }
+.shell.shell--split > .main > .session {
+  min-height: 100%;
+}
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   .main:has(> .session) {
     padding-bottom: calc(var(--tabbar) + var(--safe-bottom, env(safe-area-inset-bottom)));
@@ -21,7 +24,8 @@
 }
 /* A row scrolled into view (a jump, the focused prompt) clears the bar and the docked
    control (SessionView measures it). */
-html:has(.main > .session) {
+html:has(.main > .session),
+.shell.shell--split > .main:has(> .session) {
   scroll-padding-top: calc(var(--bar) + var(--safe-top, env(safe-area-inset-top)) + 28px);
   scroll-padding-bottom: calc(var(--sess-ctl-h, 120px) + 8px);
 }
@@ -74,13 +78,15 @@ html:has(.main > .session) {
 .sess-bar .bar-tools {
   flex: 0 1 auto;
 }
+/* The meta clips too: the same room for a ring, its 4 px after the title padding now. */
 .sess-bar .bar-meta {
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-left: 4px;
+  margin: -4px -4px -4px 0;
+  padding: 4px;
 }
 /* The stream down, in a column with no room for the title beside the status (the Files
    drawer and a session beside, both open): nothing is shown in part. Where the title would
@@ -100,6 +106,18 @@ html:has(.main > .session) {
   }
 }
 @container bar (max-width: 150px) {
+  .sess-bar .bar-lead {
+    gap: 2px;
+    margin-left: -10px;
+  }
+  .sess-bar .bar-conn {
+    margin: 0;
+    padding-right: 0;
+    gap: 0;
+  }
+  .sess-bar .bar-actions {
+    margin-right: -10px;
+  }
   .sess-bar .bar-conn-label {
     display: none;
   }
@@ -124,7 +142,7 @@ html:has(.main > .session) {
 /* A copy of another session (a fork): the original, named and linked, in the same muted tier. */
 .sess-copy {
   flex: none;
-  max-width: 40%;
+  max-width: calc(40% + 4px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -134,34 +152,23 @@ html:has(.main > .session) {
   color: var(--fg-2);
   font-weight: 500;
 }
-/* Several launched runs fold into one entry that opens a menu; it reads like the link. */
-.sess-copy .sess-launched {
-  width: auto;
-  height: auto;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  font: inherit;
-  line-height: inherit;
-  cursor: pointer;
-  color: var(--fg-2);
-  font-weight: 500;
-}
 @media (hover: hover) {
-  .sess-copy a:hover,
-  .sess-copy .sess-launched:hover {
+  .sess-copy a:hover {
     background: none;
     color: var(--fg);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 }
-/* Where it runs: the machine never truncates; the repo gives way first. */
+/* Where it runs: the machine never truncates; the repo gives way first. Its links and the
+   rule's sentence are as tall as the line and may end it, so it keeps the room a focus
+   ring takes (2 px, 2 px off the edge) inside its own clip, and gives it back in margin:
+   the line sits where it did. */
 .sess-where {
   display: flex;
   min-width: 0;
+  margin: -4px;
+  padding: 4px;
   overflow: hidden;
   white-space: nowrap;
   color: var(--fg-3);
@@ -174,16 +181,56 @@ html:has(.main > .session) {
   margin: 0 6px;
   color: var(--fg-4);
 }
+/* Nothing on the line before it but a repo that gave way: no dot to lead the line. */
+.sess-where > [data-gone]:first-child + *::before {
+  content: none;
+}
 .sess-repo,
 .sess-where > .sess-copy {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The launcher link or the folded runs: readable beside a short machine and repo too. The
+/* The launcher link: readable beside a short machine and repo too. The
    40% is of a line sized by its own content, which beside "dev-mac · acme/api" is an ellipsis. */
 .sess-where > .sess-launch {
-  max-width: max(40%, 14em);
+  max-width: calc(max(40%, 14em) + 4px);
+}
+/* The line's links ("for", "Copy of", "Launched by") are cut off by their own part too:
+   each part keeps a ring's room above, below and after its words inside its clip and
+   gives it back in margin, its cap 4 px wider to match, so it sits and cuts where it did. */
+.sess-where > .sess-for,
+.sess-where > .sess-copy {
+  margin: -4px -4px -4px 0;
+  padding: 4px 4px 4px 0;
+}
+/* "Started by trigger card-todo": words, not a link, whole while the line holds it. Where it
+   does not, the repo gives way first (gone whole below a few characters, lib/giveWay.ts),
+   then the rule's name, cut in its middle (MidCut), "Started by trigger " kept. Lengths,
+   not shares: the line is as wide as what it holds. Beside the desktop bar's title the
+   sentence is cut past 24em whatever the room. */
+.sess-where > .sess-trigger {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 24em;
+}
+/* The phone's line under the bar: its width is the only limit, so nothing is cut while the
+   line holds it all (the 24em is the desktop bar's, beside a title). */
+.bar-sub .sess-where > .sess-trigger {
+  max-width: none;
+}
+/* While the repo is on the line the sentence keeps its width: a share of the shortfall,
+   however small, would cut it before the repo had gone. */
+.sess-where:has(> .sess-repo:not([data-gone])) > .sess-trigger {
+  flex-shrink: 0;
+}
+.sess-trigger > .chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
 }
 /* The phone: the meta is the line under the navigation bar. */
 .session > .bar + .bar-below {
@@ -428,11 +475,24 @@ html:has(.main > .session) {
    lists, quotes and headings stop there, from the column's leading edge; its code and
    tables keep the column. In em, so a larger text size holds the same count. The chat's
    reply too (chat.css `.chat-card`), an agent's last word, and a reply read from the
-   search index with what was found marked in it (search.css `.hx-prose`). */
+   search index with what was found marked in it (search.css `.hx-prose`).
+   That is in a column of 640 pt and more. In a narrower one (beside the sidebar on a phone
+   opened flat, upright or turned, or on a tablet held upright) the measure would stop a
+   reply short of the messages and the message field: there it takes the column's whole
+   width, as on a phone held upright. The column is the transcript's own (a session's, or
+   one read from Search), measured where it is drawn (lib/column.ts data-column), so the
+   sidebar and the bands at the sides are not counted; the bubble follows it (chat.css). */
 @media (pointer: coarse) {
   :is(.reply, .chat-card, .agent-result-text) > .md > :is(p, ul, ol, blockquote, h1, h2, h3, h4),
   .chat-card > .hx-prose {
     max-width: 33em;
+  }
+  .timeline[data-column="narrow"]
+    :is(.reply, .chat-card, .agent-result-text)
+    > .md
+    > :is(p, ul, ol, blockquote, h1, h2, h3, h4),
+  .timeline[data-column="narrow"] .chat-card > .hx-prose {
+    max-width: none;
   }
 }
 
@@ -716,6 +776,10 @@ html:has(.main > .session) {
   font-size: var(--text-sm);
   transform: translate(-50%, -100%);
   animation: fade-in var(--dur) var(--ease-out);
+}
+.sess-new svg {
+  flex: none;
+  display: block;
 }
 @media (hover: hover) {
   .sess-new:hover {
