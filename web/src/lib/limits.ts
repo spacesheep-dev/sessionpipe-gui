@@ -134,13 +134,21 @@ export interface Reading {
 
 /** One window at `now`. */
 export function readWindow(w: LimitWindow, now: number): Reading {
-  const u = w.usedPercent;
-  const at = ms(w.resetsAt);
+  const raw = w as LimitWindow & { used_percent?: unknown; resets_at?: unknown };
+  const u =
+    typeof w.usedPercent === "number"
+      ? w.usedPercent
+      : typeof raw.used_percent === "number"
+        ? raw.used_percent
+        : Number.NaN;
+  const resetsIso = w.resetsAt ?? (typeof raw.resets_at === "string" ? raw.resets_at : undefined);
+  const at = ms(resetsIso);
   const room = 100 - u;
   if (!Number.isNaN(at) && at <= now) {
-    return { kind: "reset", value: "Reset", fill: null, when: `Reset ${ago(w.resetsAt, now)}`, room };
+    return { kind: "reset", value: "Reset", fill: null, when: `Reset ${ago(resetsIso, now)}`, room };
   }
   const when = Number.isNaN(at) ? "" : untilWords(at - now);
+  if (!Number.isFinite(u)) return { kind: "reset", value: "—", fill: null, when, room: Number.POSITIVE_INFINITY };
   if (u > 100) return { kind: "over", value: `${Math.ceil(u - 100)}% over`, fill: 0, when, room };
   if (u >= 100) return { kind: "none", value: "None left", fill: 0, when, room };
   if (u >= 99) return { kind: "left", value: "<1% left", fill: 0.01, when, room };

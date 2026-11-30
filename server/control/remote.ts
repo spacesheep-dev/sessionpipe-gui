@@ -17,6 +17,7 @@ import {
   uploadLimitWords,
 } from "../../shared/attachments.js";
 import { cleanReason } from "../../shared/reason.js";
+import { parsePool } from "./parse.js";
 import {
   activity,
   activityById,
@@ -147,7 +148,10 @@ export class RemoteSlice {
         ask: r.ask,
         handoff: !!r.handoff,
         start: r.start,
-        pool: r.pool ?? undefined,
+        // The relay forwards the daemon's hello `pool` with wire snake_case windows
+        // (`used_percent`, `resets_at`, `limited_by`): parse it through the same schema
+        // local hellos use so every account's windows carry `usedPercent` / `resetsAt`.
+        pool: parsePool(r.pool) ?? undefined,
       } as unknown as Hello;
       let m = this.machinesById.get(r.id);
       if (!m) {

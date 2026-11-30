@@ -308,6 +308,14 @@ describe("LimitsStore", () => {
     expect(JSON.parse(readFileSync(path.join(tmp.dir, "limits.json"), "utf8")).entries).toHaveLength(1);
     limits.dropDemo();
     expect(limits.list()[0]?.windows[0]?.usedPercent).toBe(FIVE.used_percent);
+    // Wire snake_case windows arriving on a machine's pool are normalized instead of stored raw.
+    const raw = [
+      { id: "seven_day", used_percent: 42, resets_at: "2026-12-01T00:00:00Z" },
+    ] as unknown as LimitsEntry["windows"];
+    expect(limits.observeMachine(machine(new Date(Date.now() + 5_000).toISOString(), raw))).toBe(true);
+    expect(limits.list()[0]?.windows).toEqual([
+      { id: "seven_day", usedPercent: 42, resetsAt: "2026-12-01T00:00:00.000Z" },
+    ]);
   });
 
   it("keeps the demo's numbers in memory only, under a real report, and drops them with demo mode", () => {

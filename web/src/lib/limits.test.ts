@@ -110,6 +110,13 @@ describe("readWindow", () => {
   it("invents no reset time", () => {
     expect(readWindow(win("x", 10), NOW).when).toBe("");
   });
+  it("never produces NaN% left for missing/non-finite percentages and reads snake_case fallbacks", () => {
+    const snake = { id: "seven_day", used_percent: 35, resets_at: at(2 * H) } as unknown as LimitWindow;
+    expect(readWindow(snake, NOW)).toMatchObject({ kind: "left", value: "65% left", when: "resets in 2 h" });
+    const bad = { id: "seven_day", usedPercent: undefined as unknown as number };
+    expect(readWindow(bad, NOW)).toMatchObject({ kind: "reset", value: "—", fill: null });
+    expect(readWindow(bad, NOW).value).not.toContain("NaN");
+  });
 });
 
 describe("untilWords", () => {

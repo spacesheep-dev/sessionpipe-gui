@@ -731,6 +731,44 @@ describe("remote machines in the control state", () => {
     expect(state.activity()[0]!.detail).toBe(note);
   });
 
+  it("parses wire snake_case pool windows and limited_by from spacesheep's machine list", () => {
+    state.setRemoteAccount(account);
+    const rawPool = {
+      on: true,
+      harness: "claude-code",
+      accounts: [
+        {
+          id: "acc-1",
+          email: "dev@example.com",
+          enabled: true,
+          status: "limited",
+          current: false,
+          limited_by: "seven_day",
+          windows: [
+            { id: "seven_day", used_percent: 25, resets_at: "2026-12-01T12:00:00Z", window_minutes: 10_080 },
+            { id: "seven_day_fable", used_percent: 10 },
+          ],
+        },
+      ],
+    };
+    state.upsertRemoteMachines([listed({ pool: rawPool as never })], remote);
+    const pool = state.machine("m_0123456789abcdefghij")!.pool!;
+    expect(pool.accounts).toEqual([
+      {
+        id: "acc-1",
+        email: "dev@example.com",
+        enabled: true,
+        status: "limited",
+        current: false,
+        limitedBy: "seven_day",
+        windows: [
+          { id: "seven_day", usedPercent: 25, resetsAt: "2026-12-01T12:00:00.000Z", windowMinutes: 10_080 },
+          { id: "seven_day_fable", usedPercent: 10 },
+        ],
+      },
+    ]);
+  });
+
   it("a row of this receiver's own machine says its detail as the machine acked it, cleaned by no one", () => {
     // What is cleaned is spacesheep's note alone: a row with no job of spacesheep's is as it was.
     const detail = `first line\nsecond\u202E line ${"x".repeat(700)}`;
