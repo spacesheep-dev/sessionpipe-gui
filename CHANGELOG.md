@@ -19,6 +19,9 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ### Fixed
 
+- **Sidebar usage footer spacing and alignment.** Resets flex direction and grid columns
+  inside `.usage-line` so the account name, window label, and remaining quota sit vertically
+  centered with balanced padding and breathing room.
 - **A Windows folder spelled in another case is one project in the sidebar.** Sessions in
   `C:\Users\Me\Proj` and `c:\users\me\proj`, or `~\Code\acme` and `~\code\acme`, were
   two Projects groups, labelled `Me/Proj` and `me/proj`; Windows folders ignore case, so
