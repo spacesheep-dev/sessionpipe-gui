@@ -1436,6 +1436,28 @@ export interface Info {
   remote?: RemoteInfo;
 }
 
+/** Local `sessionpipe` CLI settings on the same device (GET/POST ROUTES.ui.localMachine,
+ *  loopback only). Never served to another device or through a reverse proxy. */
+export interface LocalMachineSettings {
+  installed: boolean;
+  machine?: string;
+  version?: string;
+  controlRunning?: boolean;
+  mode?: MachineMode;
+  folders?: string[];
+  ask?: boolean;
+  titles?: boolean;
+  autoUpdate?: boolean;
+}
+
+export type LocalMachinePatch =
+  | { kind: "mode"; mode: MachineMode }
+  | { kind: "ask"; on: boolean }
+  | { kind: "titles"; on: boolean }
+  | { kind: "autoUpdate"; on: boolean }
+  | { kind: "folder.add"; folder: string }
+  | { kind: "folder.remove"; folder: string };
+
 /** The GUI from outside the LAN. The proxy terminates https with a certificate browsers
  *  already trust, so no CA to install; it runs on this machine and forwards to the port,
  *  and the server trusts its `X-Forwarded-For` / `-Proto` / `-Host` on connections from
@@ -1921,6 +1943,9 @@ export const ROUTES = {
      *  POST …/device { key } → the app's device key asked to be trusted there: { code, devicesUrl, trustedOn };
      *  GET …/device?id= → { trustedOn, machines, pending }. */
     spacesheep: "/api/ui/spacesheep",
+    /** GET / POST, this computer only (loopback): read or change local `sessionpipe` CLI
+     *  settings (control mode, folders, ask, titles, automatic updates) on the same machine. */
+    localMachine: "/api/ui/local-machine",
     /** GET → image/svg+xml: the LAN URL with the UI key, for a phone camera. */
     qr: "/api/ui/qr.svg",
     /** Everything under it is the control channel's UI side (server/control/README.md),

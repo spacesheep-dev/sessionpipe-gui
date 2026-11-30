@@ -70,6 +70,7 @@ import { registerUi, uiGuard } from "./ui/index.js";
 import { watchUiKey } from "./ui/keyRenewal.js";
 import { LabelStore } from "./ui/labels.js";
 import { LimitsStore } from "./ui/limits.js";
+import { registerLocalMachine } from "./ui/localMachine.js";
 import { MarkStore } from "./ui/marks.js";
 import { registerSpacesheepUi } from "./ui/spacesheep.js";
 import { Broadcast } from "./ui/stream.js";
@@ -717,6 +718,15 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
     },
     uiGuard(uiKey),
   );
+  registerLocalMachine(router, uiGuard(uiKey), {
+    onChanged: () => {
+      // Refresh SpaceSheep's machine list right away and once more shortly after so the
+      // local daemon's updated hello (mode / folders / ask) reaches the UI within seconds.
+      void spacesheep?.pollMachines();
+      const t = setTimeout(() => void spacesheep?.pollMachines(), 1500);
+      t.unref();
+    },
+  });
   const themes = new ThemeRegistry(opts.themesDir ?? path.join(stateDir, "themes"), {
     bundledDir: bundled.view,
     disabled,

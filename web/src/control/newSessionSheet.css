@@ -824,3 +824,17 @@
   border-radius: 12px;
   font-size: var(--text-md);
 }
+.ns-mode-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ns-mode-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.ns-mode-err {
+  color: var(--needs-fg);
+}
