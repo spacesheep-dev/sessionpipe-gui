@@ -23,6 +23,7 @@ interface Arr {
   pinned: string[];
   folders?: { id: string; name: string; color?: string }[];
   inFolder?: Record<string, string>;
+  titles?: Record<string, string>;
 }
 const arrangement = async (request: APIRequestContext): Promise<Arr> =>
   (await (await request.get(ARRANGEMENT)).json()) as Arr;
