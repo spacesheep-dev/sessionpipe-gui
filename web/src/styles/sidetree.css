@@ -201,7 +201,10 @@
   }
 }
 .usage-line[data-here] .glance-line {
-  background-color: var(--press);
+  background-color: var(--sel);
+}
+.usage-line[data-here] .glance-out {
+  color: color-mix(in oklch, var(--needs-fg) 84%, var(--fg));
 }
 .usage-line .glance-top {
   display: grid;
