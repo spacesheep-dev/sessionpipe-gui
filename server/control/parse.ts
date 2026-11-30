@@ -24,8 +24,9 @@ import {
 } from "../../shared/api.js";
 import { isCalendarTime } from "../receiver/validate.js";
 // The same reader the limits store uses for a limits.observed, so a hello's windows and an
-// event's are one shape (server-core owns it; control only reads with it).
-import { readWindows } from "../ui/limits.js";
+// event's are one shape (server-core owns it; control only reads with it). Imported from
+// limitsCore so parse.ts stays browser-safe for remote.ts / MemoryControl.
+import { readWindows } from "../ui/limitsCore.js";
 import { SESSION_REF } from "./refs.js";
 import { FINAL_OUTCOMES, type Hello, isFinal, MACHINE_RE } from "./rows.js";
 
@@ -128,7 +129,8 @@ export function parsePool(v: unknown): MachinePool | null {
     if (isTime(a.until)) acc.until = new Date(a.until).toISOString();
     const windows = readWindows(a.windows);
     if (windows.length) acc.windows = windows;
-    if (typeof a.limited_by === "string" && /^[a-z0-9_]{1,64}$/.test(a.limited_by)) acc.limitedBy = a.limited_by;
+    const limitedBy = a.limited_by ?? a.limitedBy;
+    if (typeof limitedBy === "string" && /^[a-z0-9_]{1,64}$/.test(limitedBy)) acc.limitedBy = limitedBy;
     accounts.push(acc);
   }
   return { on: p.on, harness: p.harness, accounts };

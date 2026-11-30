@@ -183,13 +183,14 @@ export class LimitsCore {
     let changed = false;
     if (name(m.name) === undefined) return false;
     for (const a of pool.accounts) {
-      if (!a.windows?.length || name(a.id) === undefined) continue;
+      const windows = readWindows(a.windows);
+      if (!windows.length || name(a.id) === undefined) continue;
       if (
         this.put({
           harness: pool.harness,
           account: a.id,
           machine: m.name,
-          windows: a.windows,
+          windows,
           observedAt,
           arrived: clamp("", undefined),
           demo,

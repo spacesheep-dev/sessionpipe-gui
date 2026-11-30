@@ -166,7 +166,7 @@ test("the core bundles for the browser from the repo's own files alone, naming n
   // What the core may read: its own folder, the shared types and readings, the validator.
   // The reader and the slice: their own files and the same.
   const allowed =
-    /^(server\/store|shared|server\/receiver|server\/sources\/relay\.ts$|server\/control\/(refs|rows|remote)\.ts$|server\/ui\/(labelsCore|marksCore|limitsCore|docKeep|snapshot)\.ts$)/;
+    /^(server\/store|shared|server\/receiver|server\/sources\/relay\.ts$|server\/control\/(refs|rows|remote|parse)\.ts$|server\/ui\/(labelsCore|marksCore|limitsCore|docKeep|snapshot)\.ts$)/;
   expect(files.filter((f) => !allowed.test(f))).toEqual([]);
   expect(files).toContain("server/store/core.ts");
   expect(files).toContain("server/sources/relay.ts");
