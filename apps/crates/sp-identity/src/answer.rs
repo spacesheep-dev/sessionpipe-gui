@@ -47,9 +47,7 @@ async fn relay_target(
     let v = json(&bytes).ok()?;
     let origin = v.pointer("/link/origin").and_then(Value::as_str)?;
     rp::check(asked, origin, false).ok()?;
-    let host = rp::split_origin(origin)
-        .map(|(_, h)| h)
-        .unwrap_or_default();
+    let host = rp::split_origin(origin).map(|(_, h)| h).unwrap_or_default();
     Some(Target {
         rp: asked.to_string(),
         host,
