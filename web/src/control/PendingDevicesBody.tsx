@@ -24,7 +24,7 @@ const CONFIRM_FALLBACK = new Set(["bad_grant", "outside_grant", "bad_csig", "bad
 
 export function PendingDevicesBody({ bar = false, list }: { bar?: boolean; list: DeviceRequest[] }) {
   const machines = useMachines();
-  const paired = machines.filter((m) => m.control);
+  const paired = machines.filter((m) => m.control && !m.control.remote);
   const rp = useRpId();
   const secure = canSign(rp);
   const grant = useGrant(rp);

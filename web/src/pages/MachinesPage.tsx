@@ -157,12 +157,13 @@ function MachineBlock({
   secure: boolean;
 }) {
   const c = m.control;
+  const effectiveRp = c?.remote?.rpId ?? rp;
   // The keys this device holds for the rp id (this browser's passkeys, or the app's device
   // key): one of them trusted here is "this one".
-  const mine = new Set(useOwnKeys(rp).map((k) => k.id));
+  const mine = new Set(useOwnKeys(effectiveRp).map((k) => k.id));
   // Whether this device can send there: on an account the device door's word (approved,
   // the hour, this computer's own entry), else the key list (account/sendable.ts).
-  const send = useSendStates(rp)(c);
+  const send = useSendStates(effectiveRp)(c);
   // Simple mode: online, paired or the pair line, the start form; the daemon's details wait in Advanced.
   const simple = useSimple();
   const pairCmd = `sessionpipe control pair ${lanUrl}`;

@@ -19,6 +19,11 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ### Fixed
 
+- **Approving the desktop app when using a SpaceSheep relay.** Allows a local receiver's
+  native signer to read keys and sign for its connected SpaceSheep relay RP ID, checks
+  relayed machines against their remote RP ID across the composer, Inbox, and Machines page,
+  and routes `/add-device` directly to SpaceSheep's device approval flow instead of local
+  passkey pairing.
 - **Sidebar usage footer spacing and alignment.** Resets flex direction and grid columns
   inside `.usage-line` so the account name, window label, and remaining quota sit vertically
   centered with balanced padding and breathing room.
