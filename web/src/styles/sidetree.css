@@ -659,6 +659,7 @@
   .stree-disc,
   .stree-disc svg,
   .stree-group-chev svg,
+  .stree-group-count,
   .stree-project-add,
   .stree-lead .glyph-wrap {
     transition: none;
@@ -672,6 +673,9 @@
   cursor: default;
   -webkit-user-select: none;
   user-select: none;
+}
+.stree-group-row > .stree-title {
+  font-weight: 500;
 }
 .stree-group-chev {
   flex: none;
@@ -702,12 +706,18 @@
 }
 .stree-group-count {
   flex: none;
+  min-width: 22px;
+  text-align: right;
   color: var(--fg-4);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .stree-group-body {
-  padding-left: 12px;
+  padding: 0 0 6px 12px;
+}
+.stree-group-item:last-child > .stree-group-body {
+  padding-bottom: 0;
 }
 .stree-group-empty {
   margin: 0;
@@ -732,16 +742,19 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* Sits inside the reserved count column (to the left of the 16 px lamp slot) so it never
+   overlaps the rolled-up status dot or the project title, and keeps every row's lamp on
+   one vertical axis. */
 .stree-project-add {
   position: absolute;
-  right: 22px;
+  right: 26px;
   top: 50%;
   transform: translateY(-50%);
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-inner);
   color: var(--fg-3);
   opacity: 0;
@@ -897,7 +910,10 @@
   opacity: 1;
 }
 .stree--touch .stree-group-body {
-  padding-left: 10px;
+  padding: 0 0 8px 10px;
+}
+.stree--touch .stree-group-item:last-child > .stree-group-body {
+  padding-bottom: 0;
 }
 .stree--touch .stree-group-empty {
   min-height: 44px;
@@ -907,6 +923,7 @@
   font-size: var(--text-sm);
 }
 .stree--touch .stree-group-count {
+  min-width: 0;
   font-size: var(--text-sm);
 }
 .stree--touch .stree-needs-pill {

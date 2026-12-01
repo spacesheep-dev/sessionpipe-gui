@@ -1428,4 +1428,60 @@ test.describe("Sidebar project grouping and custom folders", () => {
     await expect(row(page, s1!.key)).toContainText(`Renamed ${tag} twice`);
     await expect.poll(async () => (await arrangement(request)).titles?.[s1!.key]).toBe(`Renamed ${tag} twice`);
   });
+
+  test("project group hover + button never overlaps rolled lamp or title and aligns lamps across rows", async ({
+    page,
+  }) => {
+    await openPage(page, "/");
+    const toggle = page.locator(".stree [data-tree-group-toggle]");
+    if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+      await toggle.click();
+    }
+
+    const pairedHead = page.locator(".stree .stree-project-head--add").first();
+    await expect(pairedHead).toBeVisible();
+    const pairedRow = pairedHead.locator(".stree-project-row");
+    if ((await pairedRow.getAttribute("aria-expanded")) === "true") {
+      await pairedRow.click();
+    }
+    await pairedRow.hover();
+
+    const addBtn = pairedHead.locator(".stree-project-add");
+    await expect(addBtn).toHaveCSS("position", "absolute");
+    await expect(addBtn).toHaveCSS("opacity", "1");
+
+    const metrics = await page.evaluate(() => {
+      const paired = document.querySelector<HTMLElement>(".stree .stree-project-head--add");
+      const unpaired = document.querySelector<HTMLElement>(".stree .stree-project-head:not(.stree-project-head--add)");
+      const childLamp = document.querySelector<HTMLElement>(".stree .stree-group-body .stree-row .stree-lamp");
+      if (!paired) throw new Error("missing paired project");
+      const row = paired.querySelector<HTMLElement>(".stree-project-row")!.getBoundingClientRect();
+      const title = paired.querySelector<HTMLElement>(".stree-title")!.getBoundingClientRect();
+      const lamp = paired.querySelector<HTMLElement>(".stree-lamp")!.getBoundingClientRect();
+      const add = paired.querySelector<HTMLElement>(".stree-project-add")!.getBoundingClientRect();
+      const unpairedRow = unpaired?.querySelector<HTMLElement>(".stree-project-row")?.getBoundingClientRect();
+      const unpairedLamp = unpaired?.querySelector<HTMLElement>(".stree-lamp")?.getBoundingClientRect();
+      const childLampRect = childLamp?.getBoundingClientRect();
+      return {
+        rowW: Math.round(row.width),
+        unpairedRowW: unpairedRow ? Math.round(unpairedRow.width) : null,
+        lampLeft: Math.round(lamp.left),
+        unpairedLampLeft: unpairedLamp ? Math.round(unpairedLamp.left) : null,
+        childLampLeft: childLampRect ? Math.round(childLampRect.left) : null,
+        addLeft: Math.round(add.left),
+        addRight: Math.round(add.right),
+        titleRight: Math.round(title.right),
+        centerDeltaY: Math.abs(add.top + add.height / 2 - (row.top + row.height / 2)),
+      };
+    });
+
+    // + sits cleanly inside the count slot: no overlap with the lamp or title, vertically centered.
+    expect(metrics.addRight).toBeLessThanOrEqual(metrics.lampLeft);
+    expect(metrics.addLeft).toBeGreaterThanOrEqual(metrics.titleRight);
+    expect(metrics.centerDeltaY).toBeLessThanOrEqual(1);
+    // Paired and unpaired project headers share the exact same width and lamp rail as child rows.
+    if (metrics.unpairedRowW !== null) expect(metrics.rowW).toBe(metrics.unpairedRowW);
+    if (metrics.unpairedLampLeft !== null) expect(metrics.lampLeft).toBe(metrics.unpairedLampLeft);
+    if (metrics.childLampLeft !== null) expect(metrics.lampLeft).toBe(metrics.childLampLeft);
+  });
 });
