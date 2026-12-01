@@ -29,7 +29,7 @@
    second under the pointer, as an OS tooltip does, and never shows over its own open
    popover or on touch. The tip is drawn, not spoken: its empty alt text keeps it out of
    the button's accessible name, which would otherwise change under the pointer. */
-[data-tip] {
+:where([data-tip]) {
   position: relative;
 }
 [data-tip]::after {
