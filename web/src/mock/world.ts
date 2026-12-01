@@ -553,6 +553,9 @@ export class World {
           lastUser = cut(String(d.user ?? ""));
           lastAssistant = cut(String(d.assistant ?? ""));
           if (progress && progress.turn === d.turn) progress = undefined;
+          // A backfill's exchanges are its turns (readings.ts).
+          if (!live && counts.events > 1 && e.harness.event === "backfill" && typeof d.turn === "number" && d.turn >= 0)
+            counts.turns = Math.max(counts.turns, Math.floor(d.turn) + 1);
           break;
         case "turn.progress":
           progress = {

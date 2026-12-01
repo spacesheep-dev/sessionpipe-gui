@@ -677,6 +677,21 @@ export function applyEvent(rec: SessionRecord, ev: ProtocolEvent, arrivedAt: str
     }
     const turns = num(d.turns);
     if (turns !== undefined && turns > s.counts.turns) s.counts.turns = turns;
+  } else if (ev.type === "turn.transcript" && ev.harness.event === "backfill" && !first && !rec.live) {
+    // `sessionpipe backfill` sends a session's exchanges as turn.transcript after a
+    // session.backfill that then carries no `turns` (PROTOCOL.md §4): history, stamped
+    // with each turn's own time, inside the span the backfill gave. `turn` is the
+    // exchange's ordinal from 0, so the count is the highest one read plus one: a
+    // backfill's own `turns`, an exchange sent twice and a later backfill that goes on
+    // from where the last one stopped count each turn once. Such a later backfill sends
+    // no session.backfill again, so the exchange's own time widens the span; an exchange
+    // with none says nothing about when it was.
+    const turn = num(d.turn);
+    if (turn !== undefined && turn >= 0) s.counts.turns = Math.max(s.counts.turns, Math.floor(turn) + 1);
+    const stamped = str(d.at);
+    const when = stamped && Number.isFinite(Date.parse(stamped)) ? clampTime(stamped, arrivedAt) : undefined;
+    if (when && when < s.startedAt) s.startedAt = when;
+    if (when && when > s.lastAt) s.lastAt = when;
   } else if (ev.type === "limits.observed" && !first) {
     // The account's numbers, not the session's activity (server/ui/limits.ts keeps them):
     // they never move lastAt, so they never wake a session or keep it working. One thing
