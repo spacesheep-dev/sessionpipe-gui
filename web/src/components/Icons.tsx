@@ -87,6 +87,14 @@ export const NAV_ICON_PATHS = {
       ))}
     </>
   ),
+  /** Stacked skill layers with a 4-point capability spark. */
+  skills: (
+    <>
+      <path d="M10 3 17 6.5 10 10 3 6.5 10 3Z" />
+      <path d="M3 10.25 10 13.75 17 10.25" />
+      <path d="M3 13.75 10 17.25 17 13.75" />
+    </>
+  ),
   /** Studio monitor with vertical stem and wide base. */
   machines: (
     <>

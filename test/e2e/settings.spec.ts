@@ -240,7 +240,7 @@ test.describe("settings dialog", () => {
             .filter((k) => !k?.startsWith("t:")),
         );
     await openBoard(page);
-    expect((await order()).slice(0, 10)).toEqual([
+    expect((await order()).slice(0, 11)).toEqual([
       "board",
       "inbox",
       "search",
@@ -249,6 +249,7 @@ test.describe("settings dialog", () => {
       "review",
       "hr",
       "workflows",
+      "skills",
       "machines",
       "hr",
     ]);
@@ -256,7 +257,16 @@ test.describe("settings dialog", () => {
     // Simple is Advanced less its middle group: no row stands alone between two lines.
     await page.evaluate(() => localStorage.setItem("sessionpipe-gui.settings", JSON.stringify({ mode: "simple" })));
     await openBoard(page);
-    expect((await order()).slice(0, 7)).toEqual(["board", "inbox", "search", "hr", "workflows", "machines", "hr"]);
+    expect((await order()).slice(0, 8)).toEqual([
+      "board",
+      "inbox",
+      "search",
+      "hr",
+      "workflows",
+      "skills",
+      "machines",
+      "hr",
+    ]);
     // The icon rail: 20 px glyphs, each page named by its tooltip, its label kept for
     // assistive tech only.
     const type = await page.locator("nav.rail .rail-nav > a.nav-link").evaluateAll((els) =>

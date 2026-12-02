@@ -17,9 +17,12 @@ import type {
   MachineControl,
   MachineMode,
   MachinePool,
+  MachineSkills,
   MachineSummary,
   POOL_SESSION,
   PoolAction,
+  SKILLS_SESSION,
+  SkillCommandAction,
   StartFile,
   StartPermission,
   TrustedKey,
@@ -56,6 +59,8 @@ export interface Hello {
   ask?: boolean;
   /** `handoff: true`: it takes `reply_to` on a prompt or a start; absent when not sent. */
   handoff?: boolean;
+  /** `skills` (CONTROL.md §2 `skills`): the machine's skills inventory; null/absent on older daemons. */
+  skills?: MachineSkills | null;
 }
 
 export const FINAL_OUTCOMES = new Set<ControlOutcome>([
@@ -195,6 +200,8 @@ export interface MachineRow {
    *  `handoff` when it takes `reply_to`. Absent when the hello said nothing (a 0.10 daemon). */
   ask?: boolean;
   handoff?: boolean;
+  /** The last hello's `skills` inventory (CONTROL.md §2 `skills`). */
+  skills?: MachineSkills;
   waiting?: string[];
   lastHelloAt?: string;
   lastPollAt?: string;
@@ -258,6 +265,9 @@ export interface MessageRow {
   /** A pool command's action and account, as signed (pool.ts read them). */
   poolAction?: PoolAction;
   poolAccount?: string;
+  /** A skill command's action and slug, as signed (skills.ts read them). */
+  skillAction?: SkillCommandAction;
+  skillSlug?: string;
   /** A handoff: `reply_to` as signed on a prompt or a start (CONTROL.md §3.1). */
   replyTo?: string;
   /** The UI's unsigned note of which session's page sent it (SendBody.from). */
@@ -279,6 +289,26 @@ export interface PoolCommand {
   pool_account?: string;
   pool_order?: string[];
   pool_code?: string;
+  note?: string;
+  nonce: string;
+  iat: number;
+}
+
+/** A `skill` command's fields, read from the exact string (CONTROL.md §6 `skill`). */
+export interface SkillCommand {
+  v: 1;
+  t: typeof COMMAND_TYPE;
+  machine: string;
+  kind: "skill";
+  session: typeof SKILLS_SESSION;
+  skill_action: SkillCommandAction;
+  skill_slug: string;
+  skill_harnesses?: string[];
+  skill_hash?: string;
+  skill_from?: string;
+  skill_overwrite?: boolean;
+  skill_remove_canonical?: boolean;
+  files?: StartFile[];
   note?: string;
   nonce: string;
   iat: number;
@@ -324,6 +354,8 @@ export function toActivity(m: MessageRow): ControlActivity {
   if (m.applied) a.applied = m.applied;
   if (m.poolAction) a.poolAction = m.poolAction;
   if (m.poolAccount) a.poolAccount = m.poolAccount;
+  if (m.skillAction) a.skillAction = m.skillAction;
+  if (m.skillSlug) a.skillSlug = m.skillSlug;
   if (m.replyTo) a.replyTo = m.replyTo;
   if (m.from) a.from = m.from;
   if (m.unfollowed && !isFinal(m.outcome)) a.unfollowed = m.unfollowed === "revoked" ? "revoked" : "disconnected";
@@ -365,7 +397,23 @@ export function describe(cmd: ControlCommand): string | undefined {
   if (cmd.kind === "permission.answer") return cmd.note ? `${cmd.decision}: ${cmd.note}` : cmd.decision;
   if (cmd.kind === "key.add") return cmd.name ? `trust ${cmd.name}` : "trust a new device";
   if ((cmd.kind as string) === "pool") return describePool(cmd as unknown as PoolCommand);
+  if ((cmd.kind as string) === "skill") return describeSkill(cmd as unknown as SkillCommand);
   return cmd.note;
+}
+
+export function describeSkill(cmd: SkillCommand): string {
+  switch (cmd.skill_action) {
+    case "install":
+      return `Install skill ${cmd.skill_slug}`;
+    case "link":
+      return `Link skill ${cmd.skill_slug}${cmd.skill_harnesses?.length ? ` → ${cmd.skill_harnesses.join(", ")}` : ""}`;
+    case "unlink":
+      return `Unlink skill ${cmd.skill_slug}${cmd.skill_harnesses?.length ? ` (${cmd.skill_harnesses.join(", ")})` : ""}`;
+    case "adopt":
+      return `Adopt skill ${cmd.skill_slug}`;
+    case "remove":
+      return `Remove skill ${cmd.skill_slug}`;
+  }
 }
 
 /** A pool command in words, as the activity shows it: "Turn the pool on", "Move Fiction
@@ -422,6 +470,8 @@ export function applyFacts(m: MachineRow, h: Hello): void {
   else delete m.ask;
   if (h.handoff) m.handoff = true;
   else delete m.handoff;
+  if (h.skills) m.skills = h.skills;
+  else delete m.skills;
 }
 
 /** A machine as the UI reads it. `queued`: how many of its messages are not finally acked;
@@ -457,6 +507,7 @@ export function machineControl(m: MachineRow, o: { queued: number; tilde: boolea
   if (m.pool) c.pool = m.pool;
   if (m.ask !== undefined) c.ask = m.ask;
   if (m.handoff) c.handoff = true;
+  if (m.skills) c.skills = m.skills;
   return c;
 }
 
@@ -495,6 +546,11 @@ export function messageRow(
     row.poolAction = c.pool_action;
     if (c.pool_account) row.poolAccount = c.pool_account;
   }
+  if ((cmd.kind as string) === "skill") {
+    const c = cmd as unknown as SkillCommand;
+    row.skillAction = c.skill_action;
+    row.skillSlug = c.skill_slug;
+  }
   if (o.from) row.from = o.from;
   // A handoff (CONTROL.md §3.1): the session the daemon relays the answer into. Inside the
   // signed bytes; the caller's second look (ui.ts) held it to the machine's hello.
@@ -511,7 +567,7 @@ export function messageRow(
   // A start's files, and a prompt's (the pictures sent beside a message): the row names
   // them, so their bytes are kept as long as the row (state.ts enqueue) and the page can
   // say what a message carried.
-  if (cmd.kind === "start" || cmd.kind === "prompt") {
+  if (cmd.kind === "start" || cmd.kind === "prompt" || (cmd.kind as string) === "skill") {
     const files = (cmd as ControlCommand & { files?: StartFile[] }).files;
     if (Array.isArray(files) && files.length) {
       row.files = files.map((f) => ({ name: f.name, type: f.type, size: f.size, sha256: f.sha256 }));
