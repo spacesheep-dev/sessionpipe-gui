@@ -725,7 +725,7 @@
   font-family: var(--font-mono);
 }
 
-.btn--sm {
+.skills-page .btn--sm {
   height: 28px;
   padding: 0 10px;
   font-size: var(--text-xs);

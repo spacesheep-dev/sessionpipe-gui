@@ -3,6 +3,7 @@
 // strictly loopback-only (`ctx.remote.thisComputer`) for real filesystem operations;
 // serves an interactive in-memory demo library when demo mode is active.
 import { existsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   type LocalSkill,
@@ -638,18 +639,26 @@ export function registerSkills(router: Router, guard: (h: Handler) => Handler, d
         return { status: 200, json: demoSnapshot(demoState) };
       }
       try {
-        const isLocal = existsSync(path.resolve(source)) && !source.endsWith(".git");
+        const homeDir = deps.env?.home ?? os.homedir();
+        const expandedSource =
+          source === "~"
+            ? homeDir
+            : source.startsWith("~/") || source.startsWith("~\\")
+              ? path.join(homeDir, source.slice(2))
+              : source;
+        const isLocal = existsSync(path.resolve(expandedSource)) && !source.endsWith(".git");
         if (isLocal) {
           const slug = typeof body?.slug === "string" && isValidSlug(body.slug) ? body.slug : undefined;
           return {
             status: 200,
-            json: installLocalSkillFromDir(source, {
+            json: installLocalSkillFromDir(expandedSource, {
               ...deps.env,
               ...(slug ? { slug } : {}),
               ...(harnesses ? { harnesses } : {}),
               ...(collectionId ? { collectionId } : {}),
               linkOnly: body?.linkOnly === true,
               overwrite: body?.overwrite === true,
+              forceHarnesses: body?.forceHarnesses === true,
             }),
           };
         }

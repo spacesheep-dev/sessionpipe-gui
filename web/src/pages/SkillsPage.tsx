@@ -98,6 +98,7 @@ export function Skills() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [colOpen, setColOpen] = useState(false);
+  const [removeStep, setRemoveStep] = useState<{ slug: string; force: boolean } | null>(null);
 
   const pairedMachines = useMemo(
     () =>
@@ -194,6 +195,31 @@ export function Skills() {
       showNotice(doneText);
     } catch (e) {
       showNotice((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleConfirmRemove = async (slug: string, force: boolean) => {
+    setBusy(`rm:${slug}`);
+    setNotice(null);
+    try {
+      const next = await removeLocalSkill(slug, true, force);
+      setSnap(next);
+      setRemoveStep(null);
+      showNotice(`Removed "${slug}" from library and harnesses.`);
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (!force && msg.toLowerCase().includes("unmanaged")) {
+        setRemoveStep({ slug, force: true });
+        showNotice(
+          `"${slug}" is an unmanaged folder in ~/.agents/skills. Click "Force remove" to delete it permanently.`,
+          true,
+        );
+      } else {
+        setRemoveStep(null);
+        showNotice(msg, true);
+      }
     } finally {
       setBusy(null);
     }
@@ -570,22 +596,36 @@ export function Skills() {
                           Adopt to library
                         </button>
                       )}
-                      {activeSkill.canonicalPath && (
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          disabled={!!busy}
-                          onClick={() =>
-                            void runMutation(
-                              `rm:${activeSkill.slug}`,
-                              () => removeLocalSkill(activeSkill.slug, true, true),
-                              `Removed "${activeSkill.slug}" from library and harnesses.`,
-                            )
-                          }
-                        >
-                          Remove
-                        </button>
-                      )}
+                      {activeSkill.canonicalPath &&
+                        (removeStep?.slug === activeSkill.slug ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn--sm"
+                              disabled={!!busy}
+                              onClick={() => void handleConfirmRemove(activeSkill.slug, removeStep.force)}
+                            >
+                              {removeStep.force ? "Force remove" : "Confirm remove"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--sm"
+                              disabled={!!busy}
+                              onClick={() => setRemoveStep(null)}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            disabled={!!busy}
+                            onClick={() => setRemoveStep({ slug: activeSkill.slug, force: false })}
+                          >
+                            Remove
+                          </button>
+                        ))}
                     </div>
                   </header>
 

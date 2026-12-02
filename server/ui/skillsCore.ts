@@ -715,12 +715,21 @@ export function adoptLocalSkill(
   const candidates = opts?.fromHarness ? targets.filter((t) => t.id === opts.fromHarness) : targets;
   let foundPath: string | null = null;
   let foundHarness: SkillHarnessId | null = null;
+  let fromClaudeSynced = false;
   for (const t of candidates) {
     const p = path.join(t.skillsDir, slug);
     if (existsSync(p) && scanSkillDir(p, slug).meta) {
       foundPath = p;
       foundHarness = t.id;
       break;
+    }
+  }
+  if (!foundPath && (!opts?.fromHarness || opts.fromHarness === "claude-code")) {
+    const syncedHit = listClaudeSynced(resolveHome(opts)).find((s) => s.slug === slug);
+    if (syncedHit && scanSkillDir(syncedHit.dir, slug).meta) {
+      foundPath = syncedHit.dir;
+      foundHarness = "claude-code";
+      fromClaudeSynced = true;
     }
   }
   if (!foundPath || !foundHarness) throw new Error(`skill "${slug}" not found in any harness`);
@@ -750,7 +759,7 @@ export function adoptLocalSkill(
       throw new Error(`skill "${slug}" already exists in ${canonRoot} (pass force to replace)`);
     }
     const platform = opts?.platform ?? process.platform;
-    if (symTarget) {
+    if (symTarget && !fromClaudeSynced) {
       rmSync(canonPath, { recursive: true, force: true });
       symlinkSync(symTarget, canonPath, platform === "win32" ? "junction" : "dir");
       rmSync(foundPath, { recursive: true, force: true });
@@ -758,7 +767,7 @@ export function adoptLocalSkill(
       recordTarget = symTarget;
     } else {
       writeValidatedFiles(scanned.files, canonPath);
-      rmSync(foundPath, { recursive: true, force: true });
+      if (!fromClaudeSynced) rmSync(foundPath, { recursive: true, force: true });
       recordSource = "managed";
     }
   }
@@ -776,7 +785,7 @@ export function adoptLocalSkill(
 
   const linkTargets = opts?.harnesses ?? [...new Set([...detectedHarnesses(opts), foundHarness])];
   for (const h of linkTargets) {
-    if (h === foundHarness || opts?.force) {
+    if ((h === foundHarness && !fromClaudeSynced) || opts?.force) {
       linkLocalSkill(slug, [h], { ...opts, force: true });
     } else {
       const dest = path.join(targets.find((t) => t.id === h)!.skillsDir, slug);
@@ -795,6 +804,7 @@ export function installLocalSkillFromDir(
     harnesses?: readonly SkillHarnessId[];
     linkOnly?: boolean;
     overwrite?: boolean;
+    forceHarnesses?: boolean;
     collectionId?: string;
   },
 ): LocalSkillsSnapshot {
@@ -830,8 +840,17 @@ export function installLocalSkillFromDir(
   }
   writeState(state, opts);
 
+  // Keep canonical overwrite separate from harness force: never rm -rf unmanaged harness folders
+  // unless forceHarnesses is explicitly requested; leave conflicting harnesses intact for the user.
   const harnesses = opts?.harnesses ?? detectedHarnesses(opts);
-  if (harnesses.length > 0) linkLocalSkill(slug, harnesses, { ...opts, force: !!opts?.overwrite });
+  const forceHarnesses = opts?.forceHarnesses === true;
+  for (const h of harnesses) {
+    try {
+      linkLocalSkill(slug, [h], { ...opts, force: forceHarnesses });
+    } catch {
+      if (forceHarnesses) throw new Error(`failed to link "${slug}" into ${h}`);
+    }
+  }
   return discoverLocalSkills(opts);
 }
 
@@ -965,6 +984,8 @@ export function syncLocalGitCollection(
 
     const prevState = readState(opts);
     const existing = prevState.collections.find((c) => c.id === collectionId);
+    const importedSlugs = dirs.map((d) => d.slug);
+    const preserveLocal = existing?.source.kind === "local";
     upsertLocalCollection(
       {
         id: collectionId,
@@ -977,15 +998,17 @@ export function syncLocalGitCollection(
             ? { defaultHarnesses: existing.defaultHarnesses }
             : {}),
         ...(existing?.autoSyncMachines ? { autoSyncMachines: existing.autoSyncMachines } : {}),
-        source: {
-          kind: "git",
-          repo,
-          ...(opts?.ref ? { ref: opts.ref } : {}),
-          ...(opts?.subpath ? { subpath: opts.subpath } : {}),
-          commit,
-          lastSyncedAt: new Date().toISOString(),
-        },
-        skills: dirs.map((d) => d.slug),
+        source: preserveLocal
+          ? existing.source
+          : {
+              kind: "git",
+              repo,
+              ...(opts?.ref ? { ref: opts.ref } : {}),
+              ...(opts?.subpath ? { subpath: opts.subpath } : {}),
+              commit,
+              lastSyncedAt: new Date().toISOString(),
+            },
+        skills: preserveLocal ? [...new Set([...existing.skills, ...importedSlugs])] : importedSlugs,
       },
       opts,
     );
