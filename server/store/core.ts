@@ -29,7 +29,7 @@ import {
   splitKey,
 } from "../../shared/api.js";
 import { decodeCursor, encodeCursor } from "./cursor.js";
-import type { EventLog } from "./log.js";
+import { type EventLog, safeName } from "./log.js";
 import { applyEvent, newRecord, refreshFlags, refreshState, type SessionRecord, settleAgents } from "./readings.js";
 import { digest, filesChanged, type ReviewIndex, search } from "./review.js";
 import { type SlimEvent, slimEvent, trimPreview } from "./slim.js";
@@ -116,6 +116,10 @@ const DETAIL_MAX = 1000;
 const LATENCY_WINDOW = 200;
 /** How long a machine frame that only moves `lastAt` may wait, so a burst of events is one frame. */
 const MACHINE_LASTAT_MS = 1_000;
+/** The file a session's events go to, as a key: the names after safeName, which is all a
+ *  file with no valid line can tell (files.ts scanEach). safeName leaves a safe name as it is. */
+const unreadKey = (harness: string, id: string): string => `${safeName(harness)}/${safeName(id)}`;
+
 const withoutLastAt = (json: string): string => json.replace(/"lastAt":"[^"]*",?/, "");
 
 export class StoreCore {
@@ -134,8 +138,10 @@ export class StoreCore {
   private arrivals: number[] = [];
   private storageBytes = 0;
   /** Files boot counted in storageBytes that hold no event yet (a first append cut short):
-   *  a session that later appends to one starts from that size, so it is not counted twice. */
-  private readonly unreadSizes = new Map<SessionKey, number>();
+   *  a session that later appends to one starts from that size, so it is not counted twice.
+   *  Keyed by the file's name (unreadKey): such a file has no event to give the real harness
+   *  and id, only its folder and file name, which went through safeName. */
+  private readonly unreadSizes = new Map<string, number>();
   private readonly machinesSent = new Map<string, string>();
   /** Machines whose lastAt moved since their last frame; sent together by flushMachines. */
   private readonly machinesDue = new Set<string>();
@@ -174,7 +180,7 @@ export class StoreCore {
     for (const f of files) {
       this.storageBytes += f.size;
       if (!f.lines) {
-        this.unreadSizes.set(sessionKey(f.harness, f.id), f.size);
+        this.unreadSizes.set(unreadKey(f.harness, f.id), f.size);
         continue;
       }
       const entry = this.entry(f.harness, f.id, f.firstArrivedAt ?? new Date().toISOString(), "outbox");
@@ -275,8 +281,9 @@ export class StoreCore {
     const key = sessionKey(harness, id);
     let e = this.sessions.get(key);
     if (!e) {
-      e = { ...newRecord(harness, id, at, source), recs: [], seqs: new Set(), size: this.unreadSizes.get(key) ?? 0 };
-      this.unreadSizes.delete(key);
+      const unread = unreadKey(harness, id);
+      e = { ...newRecord(harness, id, at, source), recs: [], seqs: new Set(), size: this.unreadSizes.get(unread) ?? 0 };
+      this.unreadSizes.delete(unread);
       const kids = this.childrenOf.get(key);
       if (kids) {
         e.childKeys = kids;

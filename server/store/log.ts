@@ -37,6 +37,13 @@ export interface EventLog {
   remove(harness: string, id: string): void;
 }
 
+/** A file-name-safe id (the same rule as sessionpipe-core's safeId). Here, with no Node in
+ *  it, so the store's core can name a session's file too (core.ts unreadKey). */
+export const safeName = (s: string): string =>
+  String(s)
+    .replace(/[^A-Za-z0-9_.-]/g, "_")
+    .slice(0, 160);
+
 /** UTF-8 length of a string: what Buffer.byteLength gives, without Buffer. */
 export function utf8Bytes(s: string): number {
   let n = 0;

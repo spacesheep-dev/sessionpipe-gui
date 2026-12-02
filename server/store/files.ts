@@ -16,12 +16,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { StoredEvent } from "../../shared/api.js";
+import { safeName } from "./log.js";
 
-/** A file-name-safe id (the same rule as sessionpipe-core's safeId). */
-export const safeName = (s: string): string =>
-  String(s)
-    .replace(/[^A-Za-z0-9_.-]/g, "_")
-    .slice(0, 160);
+export { safeName };
 
 export interface Line {
   event: StoredEvent;

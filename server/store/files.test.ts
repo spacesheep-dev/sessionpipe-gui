@@ -114,4 +114,25 @@ describe("EventFiles.append after one that was cut short", () => {
       await store.close();
     }
   });
+
+  it("so is one whose harness and id the file name had to change (safeName), and forget takes the figure back to 0", async () => {
+    const id = `ses:${"x".repeat(170)} /1`;
+    const s = new Session(id, "my harness");
+    const key = sessionKey("my harness", id);
+    const files = new EventFiles(tmp.dir);
+    files.append("my harness", id, [], 0);
+    const file = files.file("my harness", id);
+    expect(path.basename(file)).not.toBe(`${id}.jsonl`);
+    appendFileSync(file, JSON.stringify(s.ev("session.started")).slice(0, 40));
+    const store = new Store(tmp.dir, { tickMs: 1_000, statsMs: 1_000 });
+    try {
+      expect(store.stats().storageBytes).toBe(40);
+      expect(store.ingest([s.ev("turn.started", { turn_id: "t1" })], "outbox").accepted).toBe(1);
+      expect(store.stats().storageBytes).toBe(statSync(file).size);
+      expect(store.forget(key)).toBe(true);
+      expect(store.stats().storageBytes).toBe(0);
+    } finally {
+      await store.close();
+    }
+  });
 });
