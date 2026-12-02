@@ -6,6 +6,28 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.8.16] - 2026-12-02
+
+### Added
+
+- **Cross-harness, cross-device Agent Skills & Collections (`/skills`).** Adds a
+  first-class **Skills** page in the navigation rail backed by the canonical
+  `~/.agents/skills/<slug>/` library and `~/.config/sessionpipe/skills.json` collections
+  (loopback-only `/api/ui/skills/*`). Supports multi-harness symlink projections across
+  Claude Code, Codex, Gemini CLI, Antigravity, and Cursor; Git repository and collection
+  sync; adopting unmanaged or `~/.claude/skills/synced/*` skills; inspecting `SKILL.md`
+  and bundle files; and a **Devices × Harnesses** sync matrix for pushing signed `skill`
+  updates to paired machines (automatically requiring a fresh passkey confirm whenever a
+  bundle includes `scripts/`, executable files, or non-prompt files).
+
+### Fixed
+
+- **Sidebar project & folder grouping polish.** Prevents hover `+` button overlap with
+  session counts/indicators and tightens spacing and alignment across collapsed/expanded
+  project and custom folder rows.
+- **Orchestrate step claim safety.** Rejects stale step claims after a step has been
+  re-claimed by another worker.
+
 ## [0.8.15] - 2026-11-30
 
 ### Added
@@ -2465,7 +2487,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.16...HEAD
+[0.8.16]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...v0.8.16
 [0.8.15]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...v0.8.15
 [0.8.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...v0.8.14
 [0.8.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.12...v0.8.13
