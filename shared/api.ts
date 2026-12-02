@@ -433,6 +433,9 @@ export interface MachineControl {
   /** Hello `handoff: true`: the daemon takes `reply_to` on a `prompt` or a `start` and
    *  relays the answer into that session (CONTROL.md §3.1). Absent: never offered. */
   handoff?: boolean;
+  /** Hello `skills` (CONTROL.md §2 `skills`): the machine's discovered Agent Skills and
+   *  skill-capable harnesses. Absent on daemons that predate skills. */
+  skills?: MachineSkills;
 }
 
 /** How a machine hands a message to a session, the first that fits (sessionpipe CONTROL.md
@@ -516,6 +519,108 @@ export const POOL_ACCOUNTS_MAX = 20;
 /** The session a `pool` command names: the machine's own pool, not a coding session
  *  (like `sessionpipe:keys` for a `key.add`). */
 export const POOL_SESSION = "sessionpipe:pool";
+
+/** Supported Agent Skills harnesses across local management and remote daemons. */
+export const SKILL_HARNESS_IDS = ["claude-code", "codex", "gemini-cli", "antigravity", "cursor"] as const;
+export type SkillHarnessId = (typeof SKILL_HARNESS_IDS)[number];
+
+/** The session a `skill` control command names (CONTROL.md §6 `skill`). */
+export const SKILLS_SESSION = "sessionpipe:skills";
+
+export const SKILL_ACTIONS = ["install", "link", "unlink", "adopt", "remove"] as const;
+export type SkillCommandAction = (typeof SKILL_ACTIONS)[number];
+export const SKILL_SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+export const SKILL_HASH_RE = /^[a-f0-9]{64}$/;
+export const SKILL_HARNESSES_MAX = 10;
+export const MACHINE_SKILLS_MAX = 200;
+
+export type SkillSource = "managed" | "symlink" | "discovered" | "claude-synced";
+export type SkillLinkState = "linked" | "native" | "copied" | "unmanaged" | "conflict";
+
+export interface SkillLinkStatus {
+  harness: SkillHarnessId;
+  status: SkillLinkState;
+  path: string;
+  target?: string;
+  hash?: string;
+}
+
+export interface MachineSkillItem {
+  slug: string;
+  name: string;
+  hash: string;
+  harnesses: string[];
+  source: SkillSource;
+  hasScripts?: boolean;
+  collections?: string[];
+}
+
+export interface MachineSkills {
+  items: MachineSkillItem[];
+  harnesses: string[];
+}
+
+export type SkillCollectionSource =
+  | { kind: "local" }
+  | {
+      kind: "git";
+      repo: string;
+      ref?: string;
+      subpath?: string;
+      commit?: string;
+      lastSyncedAt?: string;
+    };
+
+export interface SkillCollection {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  source: SkillCollectionSource;
+  skills: string[];
+  defaultHarnesses?: SkillHarnessId[];
+  autoSyncMachines?: string[];
+}
+
+export interface LocalSkill {
+  slug: string;
+  name: string;
+  description: string;
+  hash: string;
+  source: SkillSource;
+  canonicalPath?: string;
+  linkedTarget?: string;
+  hasScripts: boolean;
+  hasReferences: boolean;
+  hasAssets: boolean;
+  fileCount: number;
+  totalBytes: number;
+  harnesses: SkillHarnessId[];
+  links: SkillLinkStatus[];
+  collections: string[];
+  problems: string[];
+}
+
+export interface SkillFileEntry {
+  path: string;
+  size: number;
+  executable: boolean;
+}
+
+export interface LocalSkillDetail {
+  skill: LocalSkill;
+  skillMd: string;
+  files: SkillFileEntry[];
+}
+
+export interface LocalSkillsSnapshot {
+  dir: string;
+  available: boolean;
+  demo?: boolean;
+  detectedHarnesses: SkillHarnessId[];
+  skills: LocalSkill[];
+  collections: SkillCollection[];
+}
 
 /** What a `pool` command asks for (CONTROL.md, the pool). `on` / `off` switch the pool and
  *  take nothing else, as does `login.begin`, which starts a sign-in (the ack's detail is
@@ -1694,7 +1799,7 @@ export interface Applied {
 /** `pool` (sessionpipe 0.11): a machine-level command on `POOL_SESSION`, verified like a
  *  `key.add` (server/control/pool.ts); its fields are `pool_action`, `pool_account`,
  *  `pool_order` and `pool_code`. */
-export type ControlKind = "prompt" | "permission.answer" | "cancel" | "start" | "key.add" | "pool";
+export type ControlKind = "prompt" | "permission.answer" | "cancel" | "start" | "key.add" | "pool" | "skill";
 /** `unconfirmed` is this app's own, never a machine's ack: a send spacesheep carried whose
  *  end nobody here can say. Either the computer took it and said nothing more within
  *  spacesheep's day (server/control/remote.ts applyRemoteJobs; a later read of its job may
@@ -1768,6 +1873,9 @@ export interface ControlActivity {
    *  "<pending login id> <URL>" (web/src/lib/pool.ts `loginFromDetail` reads it). */
   poolAction?: PoolAction;
   poolAccount?: string;
+  /** A `skill` command's action and target slug, as signed (CONTROL.md §6 `skill`). */
+  skillAction?: SkillCommandAction;
+  skillSlug?: string;
   /** A handoff: the session the answer is relayed into, as signed (`reply_to` on a
    *  `prompt` or a `start`, CONTROL.md §3.1). */
   replyTo?: SessionKey;
@@ -1948,6 +2056,9 @@ export const ROUTES = {
     /** GET / POST, this computer only (loopback): read or change local `sessionpipe` CLI
      *  settings (control mode, folders, ask, titles, automatic updates) on the same machine. */
     localMachine: "/api/ui/local-machine",
+    /** Local Agent Skills library, collections, and bundle packing under `/api/ui/skills/*`.
+     *  Loopback-only for real filesystem access; demo fixtures when demo mode is active. */
+    skills: "/api/ui/skills",
     /** GET → image/svg+xml: the LAN URL with the UI key, for a phone camera. */
     qr: "/api/ui/qr.svg",
     /** Everything under it is the control channel's UI side (server/control/README.md),
