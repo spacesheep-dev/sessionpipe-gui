@@ -28,7 +28,8 @@ export interface LogFileInfo {
 export interface EventLog {
   /** Every kept event, one line at a time, at boot; then what each session holds. */
   scanEach(visit: (file: LogFileInfo, line: LogLine) => void): LogFileInfo[];
-  /** Append to a session; `size` is the session's size before, and the answer its size after. */
+  /** Append to a session; `size` is the session's size before, as the store last saw it, and
+   *  the answer its size after (the files read their real end instead: EventFiles.append). */
   append(harness: string, id: string, events: StoredEvent[], size: number): { lines: LogLine[]; size: number };
   /** Full events back by the places `append` and `scanEach` gave; undefined where one cannot be read. */
   readAt(harness: string, id: string, at: { offset: number; bytes: number }[]): (StoredEvent | undefined)[];

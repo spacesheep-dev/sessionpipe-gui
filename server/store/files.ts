@@ -6,6 +6,7 @@ import {
   appendFileSync,
   closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -163,21 +164,38 @@ export class EventFiles {
     });
   }
 
-  /** Append events to a session's file; returns each line's offset and length. */
-  append(harness: string, id: string, events: StoredEvent[], size: number): { lines: Line[]; size: number } {
+  /** Append events to a session's file; returns each line's offset and length, and the
+   *  file's new size. The offsets come from the file's real end, not from the `size` the
+   *  store last saw, so an earlier write that failed part-way cannot shift them. An append that
+   *  was cut short (a full disk, a file-size limit, a killed process) leaves a line with no
+   *  end: this one starts on a line of its own, in the same write, so only the cut event is
+   *  lost and not the whole one written after it. */
+  append(harness: string, id: string, events: StoredEvent[], _size?: number): { lines: Line[]; size: number } {
     const file = this.file(harness, id);
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    const lines: Line[] = [];
-    const parts: Buffer[] = [];
-    let pos = size;
-    for (const event of events) {
-      const b = Buffer.from(`${JSON.stringify(event)}\n`);
-      lines.push({ event, offset: pos, bytes: b.length - 1 });
-      parts.push(b);
-      pos += b.length;
+    const fd = openSync(file, "a+", 0o600);
+    try {
+      let pos = fstatSync(fd).size;
+      const parts: Buffer[] = [];
+      if (pos) {
+        const last = Buffer.alloc(1);
+        if (readSync(fd, last, 0, 1, pos - 1) === 1 && last[0] !== 10) {
+          parts.push(Buffer.from("\n"));
+          pos++;
+        }
+      }
+      const lines: Line[] = [];
+      for (const event of events) {
+        const b = Buffer.from(`${JSON.stringify(event)}\n`);
+        lines.push({ event, offset: pos, bytes: b.length - 1 });
+        parts.push(b);
+        pos += b.length;
+      }
+      appendFileSync(fd, Buffer.concat(parts));
+      return { lines, size: pos };
+    } finally {
+      closeSync(fd);
     }
-    appendFileSync(file, Buffer.concat(parts), { mode: 0o600 });
-    return { lines, size: pos };
   }
 
   /** Read full events back by offset. A line that cannot be read yields undefined. */

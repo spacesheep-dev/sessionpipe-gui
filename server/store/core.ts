@@ -133,6 +133,9 @@ export class StoreCore {
   private latencies: number[] = [];
   private arrivals: number[] = [];
   private storageBytes = 0;
+  /** Files boot counted in storageBytes that hold no event yet (a first append cut short):
+   *  a session that later appends to one starts from that size, so it is not counted twice. */
+  private readonly unreadSizes = new Map<SessionKey, number>();
   private readonly machinesSent = new Map<string, string>();
   /** Machines whose lastAt moved since their last frame; sent together by flushMachines. */
   private readonly machinesDue = new Set<string>();
@@ -170,7 +173,10 @@ export class StoreCore {
     });
     for (const f of files) {
       this.storageBytes += f.size;
-      if (!f.lines) continue;
+      if (!f.lines) {
+        this.unreadSizes.set(sessionKey(f.harness, f.id), f.size);
+        continue;
+      }
       const entry = this.entry(f.harness, f.id, f.firstArrivedAt ?? new Date().toISOString(), "outbox");
       entry.size = f.size;
     }
@@ -269,7 +275,8 @@ export class StoreCore {
     const key = sessionKey(harness, id);
     let e = this.sessions.get(key);
     if (!e) {
-      e = { ...newRecord(harness, id, at, source), recs: [], seqs: new Set(), size: 0 };
+      e = { ...newRecord(harness, id, at, source), recs: [], seqs: new Set(), size: this.unreadSizes.get(key) ?? 0 };
+      this.unreadSizes.delete(key);
       const kids = this.childrenOf.get(key);
       if (kids) {
         e.childKeys = kids;
