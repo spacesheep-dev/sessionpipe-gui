@@ -23,6 +23,12 @@ const BOUNDARY = /[\s\-_./:@#()[\]{}"'“”«»,;|]/;
 const isUpper = (c: string) => c !== c.toLowerCase() && c === c.toUpperCase();
 const isLower = (c: string) => c !== c.toUpperCase() && c === c.toLowerCase();
 
+/** `s` in lower case and the same length, so an index into it is an index into `s`. The
+ *  dotted capital İ (U+0130) is the one character whose lower case is longer: "i" and a
+ *  combining dot, which would shift every index after it. It lowers to the "i" alone here;
+ *  everything else, a word-final sigma included, lowers as the whole string does. */
+const lowerSameLength = (s: string) => s.replace(/\u0130/g, "i").toLowerCase();
+
 /** Whether `text[i]` begins a word. */
 export function isWordStart(text: string, i: number): boolean {
   if (i <= 0) return true;
@@ -35,8 +41,8 @@ export function isWordStart(text: string, i: number): boolean {
 /** The best way `query` fits into `text` as a subsequence, or null when it does not.
  *  An empty query matches everything with a score of 0. */
 export function fuzzy(query: string, text: string): FuzzyMatch | null {
-  const q = query.toLowerCase();
-  const t = text.toLowerCase();
+  const q = lowerSameLength(query);
+  const t = lowerSameLength(text);
   const m = q.length;
   const n = t.length;
   if (m === 0) return { score: 0, positions: [] };
