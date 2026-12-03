@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -100,6 +100,65 @@ describe("skillsCore local library", () => {
 
     const afterRm = removeLocalSkill("writer", { ...env, removeCanonical: true });
     expect(afterRm.skills.find((s) => s.slug === "writer")).toBeUndefined();
+  });
+});
+
+// Symlinks need extra rights on Windows, so these run on macOS and Linux only.
+describe.skipIf(process.platform === "win32")("skillsCore symlink loops", () => {
+  function homeWithLoop(link: string, target: string) {
+    const home = makeTmp();
+    const canon = path.join(home, ".agents", "skills");
+    writeSkill(path.join(canon, "good"), "good");
+    const loop = writeSkill(path.join(canon, "loop"), "loop");
+    mkdirSync(path.dirname(path.join(loop, link)), { recursive: true });
+    symlinkSync(target, path.join(loop, link), "dir");
+    return { env: { home, env: {} }, loop };
+  }
+
+  it.each([
+    ["a link to the skill folder itself", "a", "."],
+    ["a link to its own parent folder", "sub/up", ".."],
+  ])("lists the other skills and reports %s as a problem", (_label, link, target) => {
+    const { env } = homeWithLoop(link, target);
+    const snap = discoverLocalSkills(env);
+    expect(snap.skills.map((s) => s.slug).sort()).toEqual(["good", "loop"]);
+    expect(snap.skills.find((s) => s.slug === "good")?.problems).toEqual([]);
+    expect(snap.skills.find((s) => s.slug === "loop")?.problems).toEqual([`symlink loop "${link}"`]);
+    expect(inspectLocalSkill("loop", env)?.files.map((f) => f.path)).toEqual(["SKILL.md"]);
+    expect(() => packLocalSkill("loop", env)).toThrow(/symlink loop/);
+  });
+
+  it("follows a long chain of folder links that never loops", () => {
+    const { env, loop } = homeWithLoop("d0/next", "../d1");
+    for (let i = 1; i <= 40; i++) mkdirSync(path.join(loop, `d${i}`));
+    for (let i = 1; i < 40; i++) symlinkSync(`../d${i + 1}`, path.join(loop, `d${i}`, "next"), "dir");
+    writeFileSync(path.join(loop, "d40", "end.md"), "end\n");
+    const skill = discoverLocalSkills(env).skills.find((s) => s.slug === "loop");
+    expect(skill?.problems).toEqual([]);
+    const files = inspectLocalSkill("loop", env)?.files.map((f) => f.path) ?? [];
+    expect(files).toContain(`d0/${"next/".repeat(40)}end.md`);
+  });
+
+  it("catches a loop whose link spells the folder in another case", (ctx) => {
+    const { env, loop } = homeWithLoop("sub/x", "../SUB");
+    writeFileSync(path.join(loop, "sub", "f.md"), "f\n");
+    if (!existsSync(path.join(loop, "SUB"))) ctx.skip(); // case-sensitive disk: the link is just broken
+    expect(discoverLocalSkills(env).skills.find((s) => s.slug === "loop")?.problems).toEqual([`symlink loop "sub/x"`]);
+    expect(inspectLocalSkill("loop", env)?.files.map((f) => f.path)).toEqual(["SKILL.md", "sub/f.md"]);
+  });
+
+  it("still follows a link to a sibling folder inside the skill", () => {
+    const { env, loop } = homeWithLoop("alias", "refs");
+    mkdirSync(path.join(loop, "refs"));
+    writeFileSync(path.join(loop, "refs", "note.md"), "note\n");
+    const snap = discoverLocalSkills(env);
+    const skill = snap.skills.find((s) => s.slug === "loop");
+    expect(skill?.problems).toEqual([]);
+    expect(inspectLocalSkill("loop", env)?.files.map((f) => f.path)).toEqual([
+      "alias/note.md",
+      "refs/note.md",
+      "SKILL.md",
+    ]);
   });
 });
 
