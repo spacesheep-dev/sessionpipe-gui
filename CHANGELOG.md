@@ -6,6 +6,14 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A second receiver on the same state folder no longer hides the first.** Stopping a
+  receiver started on another `--port` with the same `--state` left no `run.json` while
+  the first one still ran, so `service status` (and the desktop app, for a first receiver
+  off the default port) lost it; the stopping receiver now writes the first one's entry
+  back.
+
 ## [0.8.16] - 2026-12-02
 
 ### Added
