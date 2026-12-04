@@ -6,6 +6,18 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.8.18] - 2026-12-04
+
+### Fixed
+
+- **Skills row text containment in WebKit / macOS WKWebView.** Switched `.skill-row` and
+  `.skill-row-grid` to explicit CSS Grid layout with `display: block; overflow: hidden`
+  on `<button class="skill-row-main">` and strictly phrasing `<span>` children (removing
+  `<button>` column-flex + `<p>`/`<div>` layout that caused long skill descriptions to
+  bleed over trailing harness icons and device counts in Safari/WKWebView). Also applied
+  grid containment to `.skill-kv-well` and added permanent Chromium + WebKit row
+  non-overlap regression checks.
+
 ## [0.8.17] - 2026-12-04
 
 ### Changed
