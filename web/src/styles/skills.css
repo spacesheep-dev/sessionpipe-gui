@@ -628,13 +628,6 @@
   display: flex;
 }
 
-@media (max-width: 719px) {
-  .skills-inspector {
-    top: 0;
-    z-index: calc(var(--z-chrome) + 10);
-  }
-}
-
 /* Side-by-side split pane once the skills workspace itself has >= 780px */
 @container skills (min-width: 780px) {
   .skills-workspace {
@@ -1147,7 +1140,11 @@
   padding-top: 4px;
 }
 
-@media (max-width: 719px) {
+@media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
+  .skills-inspector {
+    top: 0;
+    z-index: calc(var(--z-chrome) + 10);
+  }
   .skills-subbar {
     flex-wrap: wrap;
     padding-top: 4px;
