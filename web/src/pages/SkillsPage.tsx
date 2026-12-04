@@ -1176,69 +1176,75 @@ export function Skills() {
                                       setDrawerOpen(true);
                                     }}
                                   >
-                                    <div className="skill-row-top">
-                                      <span className="skill-row-name">{skill.name}</span>
-                                      {showSlug && <span className="skill-row-slug skills-mono">{skill.slug}</span>}
-                                      {skill.collections.map((cid) => {
-                                        const c = collectionById.get(cid);
-                                        if (!c) return null;
-                                        return (
-                                          <span
-                                            key={cid}
-                                            className={`skills-dot skills-dot--${c.color ?? "default"}`}
-                                            title={c.name}
-                                          />
-                                        );
-                                      })}
-                                      {conflict && <span className="skill-flag skill-flag--err">conflict</span>}
-                                      {driftedMachines > 0 && (
-                                        <span className="skill-flag skill-flag--scripts">outdated</span>
-                                      )}
-                                      {skill.hasScripts && (
-                                        <span
-                                          className="skill-flag skill-flag--scripts"
-                                          title="Contains scripts or runnable files (passkey confirm on remote push)"
-                                        >
-                                          <ShieldInfoIcon size={11} />
-                                          scripts
+                                    <span className="skill-row-grid">
+                                      <span className="skill-row-body">
+                                        <span className="skill-row-top">
+                                          <span className="skill-row-name">{skill.name}</span>
+                                          {showSlug && <span className="skill-row-slug skills-mono">{skill.slug}</span>}
+                                          {skill.collections.map((cid) => {
+                                            const c = collectionById.get(cid);
+                                            if (!c) return null;
+                                            return (
+                                              <span
+                                                key={cid}
+                                                className={`skills-dot skills-dot--${c.color ?? "default"}`}
+                                                title={c.name}
+                                              />
+                                            );
+                                          })}
+                                          {conflict && <span className="skill-flag skill-flag--err">conflict</span>}
+                                          {driftedMachines > 0 && (
+                                            <span className="skill-flag skill-flag--scripts">outdated</span>
+                                          )}
+                                          {skill.hasScripts && (
+                                            <span
+                                              className="skill-flag skill-flag--scripts"
+                                              title="Contains scripts or runnable files (passkey confirm on remote push)"
+                                            >
+                                              <ShieldInfoIcon size={11} />
+                                              scripts
+                                            </span>
+                                          )}
+                                          {adoptable && <span className="skill-flag">adopt</span>}
+                                          {skill.source === "symlink" && <span className="skill-flag">symlink</span>}
                                         </span>
-                                      )}
-                                      {adoptable && <span className="skill-flag">adopt</span>}
-                                      {skill.source === "symlink" && <span className="skill-flag">symlink</span>}
-                                    </div>
-                                    {skill.description && <p className="skill-row-desc">{skill.description}</p>}
-                                  </button>
-
-                                  <div className="skill-row-trail" aria-hidden="true">
-                                    <span className="skill-glyphs">
-                                      {SKILL_HARNESS_IDS.map((h) => {
-                                        const st = linkStatusOf(skill, h)?.status;
-                                        const on = isHarnessActive(st);
-                                        const isConf = st === "conflict";
-                                        return (
-                                          <span
-                                            key={h}
-                                            className={`skill-glyph${on ? " is-on" : ""}${isConf ? " is-conflict" : ""}`}
-                                            title={`${HARNESS_META[h].label}: ${st ?? "not linked"}`}
-                                          >
-                                            <HarnessGlyph name={h} size="sm" decorative />
-                                          </span>
-                                        );
-                                      })}
-                                    </span>
-                                    {pairedMachines.length > 0 && (
-                                      <span
-                                        className={`skill-dev-count${driftedMachines > 0 ? " is-drifted" : ""}`}
-                                        title={
-                                          driftedMachines > 0
-                                            ? `${driftedMachines} paired machine(s) outdated`
-                                            : `Synced on ${syncedMachines} of ${pairedMachines.length} paired machines`
-                                        }
-                                      >
-                                        {syncedMachines}/{pairedMachines.length}
+                                        {skill.description && (
+                                          <span className="skill-row-desc">{skill.description}</span>
+                                        )}
                                       </span>
-                                    )}
-                                  </div>
+
+                                      <span className="skill-row-trail" aria-hidden="true">
+                                        <span className="skill-glyphs">
+                                          {SKILL_HARNESS_IDS.map((h) => {
+                                            const st = linkStatusOf(skill, h)?.status;
+                                            const on = isHarnessActive(st);
+                                            const isConf = st === "conflict";
+                                            return (
+                                              <span
+                                                key={h}
+                                                className={`skill-glyph${on ? " is-on" : ""}${isConf ? " is-conflict" : ""}`}
+                                                title={`${HARNESS_META[h].label}: ${st ?? "not linked"}`}
+                                              >
+                                                <HarnessGlyph name={h} size="sm" decorative />
+                                              </span>
+                                            );
+                                          })}
+                                        </span>
+                                        {pairedMachines.length > 0 && (
+                                          <span
+                                            className={`skill-dev-count${driftedMachines > 0 ? " is-drifted" : ""}`}
+                                            title={
+                                              driftedMachines > 0
+                                                ? `${driftedMachines} paired machine(s) outdated`
+                                                : `Synced on ${syncedMachines} of ${pairedMachines.length} paired machines`
+                                            }
+                                          >
+                                            {syncedMachines}/{pairedMachines.length}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </span>
+                                  </button>
                                 </li>
                               );
                             })}

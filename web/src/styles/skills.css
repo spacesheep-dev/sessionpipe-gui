@@ -407,12 +407,14 @@
 
 .skill-row {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  column-gap: 8px;
   margin: 0 8px;
-  padding: 0 10px 0 10px;
+  padding: 0 10px;
   border-radius: var(--radius);
+  overflow: hidden;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 
@@ -469,18 +471,37 @@
 }
 
 .skill-row-main {
-  flex: 1 1 auto;
+  display: block;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   padding: 8px 0;
   border: 0;
   background: transparent;
   text-align: left;
   font: inherit;
   color: inherit;
+  overflow: hidden;
   cursor: pointer;
+}
+
+.skill-row-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.skill-row-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .skill-row-main:focus-visible {
@@ -496,11 +517,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
   min-width: 0;
+  overflow: hidden;
   line-height: var(--lh-tight);
 }
 
 .skill-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: var(--text-md);
   font-weight: 500;
   color: var(--fg);
@@ -510,21 +535,27 @@
 }
 
 .skill-row-slug {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 11.5px;
   color: var(--fg-4);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex-shrink: 1;
 }
 
 .skill-row-desc {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   font-size: var(--text-xs);
   color: var(--fg-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-wrap: nowrap;
   line-height: 1.35;
 }
 
@@ -739,15 +770,17 @@
 
 /* Single-line key/value path well with CopyIconButton — ZERO horizontal scrollbar */
 .skill-kv-well {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
   min-height: 34px;
   padding: 2px 4px 2px 12px;
   border-radius: var(--radius);
   border: var(--hairline) solid var(--line);
   background: var(--bg-3);
   font-size: var(--text-xs);
+  overflow: hidden;
 }
 
 .skill-kv-label {
@@ -1170,6 +1203,12 @@
   }
   .skills-org-controls::-webkit-scrollbar {
     display: none;
+  }
+  .skill-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .skills-list-pane:has(.skills-bulk-bar) .skill-row {
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .skill-row-check {
     display: none;
