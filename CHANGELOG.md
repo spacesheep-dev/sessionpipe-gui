@@ -6,6 +6,28 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.8.17] - 2026-12-04
+
+### Changed
+
+- **Redesigned Agent Skills workbench (`/skills`).** Rebuilt the Skills page to match
+  `sessionpipe-gui`'s native flat hairline-divided list grammar (`Inbox` / `Feed`) and
+  grouped inset inspector controls:
+  - Compact ~48px list rows with monochrome pixel-aligned 5-harness glyphs, tabular
+    device counts, subtle inline status flags (`adopt`, `scripts`, `conflict`,
+    `outdated`, `symlink`), and keyboard navigation (`↑`/`↓`, `j`/`k`, `/`, `Escape`).
+  - Organization tools for large skill libraries: persisted **Group** (`None`, `Source`,
+    `Collection`, `Status`) and **Sort** (`Name`, `Needs attention`, `Devices`, `Size`)
+    controls, collapsible group headers with per-group select, multi-select checkboxes
+    (including Shift-click range select), a docked **Bulk actions bar** (`Adopt (N)`,
+    `Add to collection…`, `Link harness…`, `Push to device…`), `Adopt all (N)` in the
+    `Needs adopt` view, and **Edit** support for existing collections.
+  - Container-query responsive inspector (`@container skills`) that opens as a clean
+    slide-over drawer on narrow desktop panes (e.g. with the sidebar open) and phones
+    instead of cramping, and docks side-by-side at ≥780px workspace width, with native
+    `<Segmented>` tabs (`Overview`, `SKILL.md` with YAML frontmatter stripped, `Files`),
+    a single-line path well with copy button, and grouped inset `<Switch>` rows.
+
 ## [0.8.16] - 2026-12-02
 
 ### Added
