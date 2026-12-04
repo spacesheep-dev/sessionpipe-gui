@@ -610,9 +610,20 @@ export class ControlState {
       // spacesheep's to settle (applyRemoteJobs): its day is its own, and it may still
       // hand the job out after this receiver's clock said the row was over.
       if (isRemoteRow(row)) continue;
-      row.outcome = "expired";
-      row.ackedAt = new Date(now).toISOString();
-      row.detail = "expired before the machine took it";
+      // A `taken` row is the machine's to finish: its final ack follows (CONTROL.md §10).
+      // It stays open for the taken pause, and never longer than that past expires_at
+      // (takenAt is the machine's clock). After that it is `unconfirmed`, as remote.ts
+      // closes a job taken and never heard of again: the machine did take it.
+      if (row.takenAt) {
+        const taken = Date.parse(row.takenAt);
+        if (now - taken < TAKEN_PAUSE_MS && now - Date.parse(row.expiresAt) < TAKEN_PAUSE_MS) continue;
+        row.outcome = "unconfirmed";
+        row.ackedAt = new Date(now).toISOString();
+      } else {
+        row.outcome = "expired";
+        row.ackedAt = new Date(now).toISOString();
+        row.detail = "expired before the machine took it";
+      }
       const m = this.machinesById.get(id);
       if (m && row.kind === "key.add") this.keyAddSettled(m, row);
       changed = true;

@@ -42,7 +42,9 @@ export interface PoolSend {
 }
 
 const isLogin = (a: ControlActivity): boolean => !!a.poolAction?.startsWith("login");
-const onItsWay = (a: ControlActivity, now: number): boolean => !isFinal(a) && Date.parse(a.expiresAt) > now;
+// A taken row stays open past expires_at until its final ack (state.ts expireQueue).
+const onItsWay = (a: ControlActivity, now: number): boolean =>
+  !isFinal(a) && (a.outcome === "taken" || Date.parse(a.expiresAt) > now);
 
 export function usePoolSend(m: MachineSummary): PoolSend {
   const control = m.control;

@@ -32,6 +32,7 @@ import { fileHash } from "./files.js";
 import { type Control, createControl } from "./index.js";
 import { parseAccounts, parseAcks, parseHello } from "./parse.js";
 import { pairUrlFor } from "./routes.js";
+import { TAKEN_PAUSE_MS } from "./state.js";
 import { commandStr, signCommand, signWithDevice, TestDayKey, TestDeviceKey, TestPasskey } from "./testkeys.js";
 import { readKey, readProof } from "./ui.js";
 
@@ -707,6 +708,40 @@ describe("the queue", () => {
     // A late final ack for it is tolerated and changes nothing.
     await ack(m, [{ id: r.body.id as string, outcome: "delivered" }]);
     expect(b.control.activity().find((a) => a.id === r.body.id)?.outcome).toBe("expired");
+  });
+
+  it("a message the machine has taken is not expired at expires_at; its final ack is kept", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const m = await enrolled(b, pk, "m_takenexpiry000000001");
+    const r = await send(m.machine, await signedPrompt(pk, day, m.machine), { expires_in_s: 60 });
+    const id = r.body.id as string;
+    expect((await poll(m)).body.messages!.map((x) => x.id)).toContain(id);
+    await ack(m, [{ id, outcome: "taken", mode: "sdk" }]);
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    expect((await poll(m)).status).toBe(204);
+    expect(b.control.activity().find((a) => a.id === id)).toMatchObject({ outcome: "taken" });
+    await ack(m, [{ id, outcome: "delivered", reply: "Done." }]);
+    expect(b.control.activity().find((a) => a.id === id)).toMatchObject({ outcome: "delivered", reply: "Done." });
+
+    // Taken, then silence: once the taken pause is over it is closed `unconfirmed`, since the
+    // machine did take it.
+    const s = await send(m.machine, await signedPrompt(pk, day, m.machine), { expires_in_s: 60 });
+    const sid = s.body.id as string;
+    await poll(m);
+    await ack(m, [{ id: sid, outcome: "taken" }]);
+    vi.setSystemTime(Date.now() + TAKEN_PAUSE_MS + 1000);
+    expect((await poll(m)).status).toBe(204);
+    expect(b.control.activity().find((a) => a.id === sid)).toMatchObject({ outcome: "unconfirmed" });
+
+    // A taken ack stamped by a machine clock far ahead holds the row no longer than the
+    // pause past expires_at.
+    const f = await send(m.machine, await signedPrompt(pk, day, m.machine), { expires_in_s: 60 });
+    const fid = f.body.id as string;
+    await poll(m);
+    await ack(m, [{ id: fid, outcome: "taken", at: new Date(Date.now() + 24 * 3600_000).toISOString() }]);
+    vi.setSystemTime(Date.now() + 60_000 + TAKEN_PAUSE_MS);
+    await poll(m);
+    expect(b.control.activity().find((a) => a.id === fid)).toMatchObject({ outcome: "unconfirmed" });
   });
 
   it("off removes the machine, its token and its queue; forget does the same locally", async () => {
