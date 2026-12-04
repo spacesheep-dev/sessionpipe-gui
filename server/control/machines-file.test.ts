@@ -49,6 +49,23 @@ describe("control/machines.json at start", () => {
     expect(readFileSync(queue, "utf8")).toBe(queued);
   });
 
+  it("reads a machines.json saved as UTF-16 with a byte-order mark, as PowerShell 5.1's Out-File writes it", () => {
+    writeFileSync(machines, Buffer.from(BOM + readFileSync(machines, "utf8"), "utf16le"));
+    expect(
+      start()
+        .allMachines()
+        .map((m) => m.id),
+    ).toEqual(["m_machinesfile00000001"]);
+    expect(readFileSync(queue, "utf8")).toBe(queued);
+  });
+
+  it("keeps a machine's queue file saved as UTF-16 with a byte-order mark", () => {
+    const wide = Buffer.from(BOM + queued, "utf16le");
+    writeFileSync(queue, wide);
+    start();
+    expect(readFileSync(queue).equals(wide)).toBe(true);
+  });
+
   it("stops on a machines.json that is empty, cut short or without a machines list, leaving it and every queue as they were", () => {
     const whole = readFileSync(machines, "utf8");
     for (const [text, says] of [

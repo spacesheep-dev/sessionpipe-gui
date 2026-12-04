@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Owned by: server-core (composition root). Every module plugs in here and nowhere
 // else. Module boundaries and who owns what: ARCHITECTURE.md.
-import { type FSWatcher, readFileSync, statSync, watch } from "node:fs";
+import { type FSWatcher, statSync, watch } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import type net from "node:net";
@@ -17,6 +17,7 @@ import {
   RETIRED_MAX,
   readGuiConfig,
   readRetired,
+  readText,
   renewUiKey,
   retire,
   rotateSinkToken,
@@ -29,7 +30,6 @@ import {
   setSpacesheep,
   setTlsPreference,
   takeWrite,
-  withoutBom,
   writeChanged,
 } from "./config.js";
 import { type Control, createControl } from "./control/index.js";
@@ -233,7 +233,7 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
   const configFile = path.join(stateDir, "config.json");
   const fileText = (): string | null => {
     try {
-      return readFileSync(configFile, "utf8");
+      return readText(configFile);
     } catch {
       return null;
     }
@@ -254,7 +254,7 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
     lastRead = text;
     let disk: unknown;
     try {
-      disk = JSON.parse(withoutBom(text));
+      disk = JSON.parse(text);
     } catch {
       return config;
     }

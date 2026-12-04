@@ -3,10 +3,10 @@
 // a `ColorTheme` (shared/color-theme.ts); the web app lists them after its built-ins.
 // Read on every request (the folder is small and edits should show on reload); a file
 // that does not parse or validate is reported, never served.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { type ColorThemesResponse, parseColorTheme } from "../../shared/color-theme.js";
-import { withoutBom } from "../config.js";
+import { readText } from "../config.js";
 
 export function readColorThemes(dir: string): ColorThemesResponse {
   const out: ColorThemesResponse = { themes: [], errors: [] };
@@ -22,7 +22,7 @@ export function readColorThemes(dir: string): ColorThemesResponse {
   for (const file of files) {
     let doc: unknown;
     try {
-      doc = JSON.parse(withoutBom(readFileSync(path.join(dir, file), "utf8")));
+      doc = JSON.parse(readText(path.join(dir, file)));
     } catch (err) {
       out.errors.push({ file, error: `not JSON: ${err instanceof Error ? err.message : String(err)}` });
       continue;
