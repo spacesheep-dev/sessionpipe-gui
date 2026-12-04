@@ -125,6 +125,33 @@ describe("harness probes", () => {
     expect(misplaced.codex.hooks).toBe("off");
   });
 
+  it("Codex under $CODEX_HOME: its hooks.json and config.toml are read there, not in ~/.codex", () => {
+    const hooks = JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: "sessionpipe hook codex" }] }] } });
+    const elsewhere = `${HOME}/.codex-elsewhere`;
+    const h = byName(fakeFs({ [`${elsewhere}/hooks.json`]: hooks }, { CODEX_HOME: elsewhere, PATH: "/usr/bin" }));
+    expect(h.codex).toMatchObject({ installed: true, hooks: "on", configPath: `${elsewhere}/hooks.json` });
+    // The notify fallback is read there too.
+    const notify = byName(
+      fakeFs({ [`${elsewhere}/config.toml`]: 'notify = ["sessionpipe"]\n' }, { CODEX_HOME: elsewhere }),
+    );
+    expect(notify.codex).toMatchObject({ installed: true, hooks: "on" });
+    // A leading ~ is the home, as search's codexHome reads it.
+    const tilde = byName(fakeFs({ [`${elsewhere}/hooks.json`]: hooks }, { CODEX_HOME: "~/.codex-elsewhere" }));
+    expect(tilde.codex).toMatchObject({ hooks: "on", configPath: `${elsewhere}/hooks.json` });
+    // ~bob is not this home: no ~ expansion, so it is a relative path like any other,
+    // taken from the working directory, as Codex and sessionpipe's adapter take it.
+    expect(byName(fakeFs({}, { CODEX_HOME: "~bob/.codex" })).codex.configPath).toBe(
+      path.resolve("~bob/.codex", "hooks.json"),
+    );
+    expect(byName(fakeFs({}, { CODEX_HOME: "rel" })).codex.configPath).toBe(path.resolve("rel", "hooks.json"));
+    // With CODEX_HOME set, Codex does not read ~/.codex, so hooks left there do not count.
+    const stale = byName(fakeFs({ [`${HOME}/.codex/hooks.json`]: hooks }, { CODEX_HOME: elsewhere, PATH: "/usr/bin" }));
+    expect(stale.codex).toMatchObject({ installed: false, hooks: "off", configPath: `${elsewhere}/hooks.json` });
+    // An empty CODEX_HOME is unset, as in sessionpipe's Codex adapter.
+    const empty = byName(fakeFs({ [`${HOME}/.codex/hooks.json`]: hooks }, { CODEX_HOME: "" }));
+    expect(empty.codex).toMatchObject({ installed: true, hooks: "on", configPath: `${HOME}/.codex/hooks.json` });
+  });
+
   it("not installed: nothing of it on the disk or the PATH", () => {
     const h = byName(fakeFs({ [`${HOME}/.codex`]: null }, { PATH: "/usr/bin" }));
     expect(h["claude-code"]).toMatchObject({ installed: false, hooks: "off" });
