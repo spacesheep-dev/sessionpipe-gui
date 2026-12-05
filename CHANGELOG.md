@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Backfilled transcript exchanges count as turns and preserve the session's backfilled state after a restart.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
