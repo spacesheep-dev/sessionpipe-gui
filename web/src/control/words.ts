@@ -19,6 +19,7 @@ export const KIND_LABEL: Record<ControlKind, string> = {
   start: "start",
   "key.add": "trust a device",
   pool: "manage its accounts",
+  skill: "manage its skills",
 };
 
 /** Why the machine (or the receiver's early check) said no. */

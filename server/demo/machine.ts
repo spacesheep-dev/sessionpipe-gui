@@ -17,10 +17,11 @@
 // ten minutes, as a daemon says it (so a pool never reads "as of 31 m ago" however long
 // demo mode runs); nothing is ever queued for them, and they go when demo mode does. lab-mac's hello says `ask` and `handoff`, so the
 // agents-asking-each-other scenes (sim.ts) run on a machine the GUI offers those on.
-import type { MachinePool } from "../../shared/api.js";
+import type { MachinePool, MachineSkills } from "../../shared/api.js";
 import type { Control } from "../control/index.js";
 import type { Hello } from "../control/parse.js";
 import { DEMO_MACHINE } from "../control/state.js";
+import { DEMO_SKILL_HASHES } from "../ui/skills.js";
 import { DEMO_API_ACCOUNT, DEMO_POOL, DEMO_POOL_UNTIL_MS, type DemoStarted } from "./sim.js";
 
 const POLL_MS = 20_000;
@@ -114,6 +115,86 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
     files: true,
     keyTypes: ["passkey", "device"] as Hello["keyTypes"],
   };
+  const labSkills: MachineSkills = {
+    harnesses: ["claude-code", "codex", "gemini-cli", "antigravity", "cursor"],
+    items: [
+      {
+        slug: "code-review",
+        name: "Code Review",
+        hash: DEMO_SKILL_HASHES["code-review"],
+        harnesses: ["claude-code", "codex", "gemini-cli", "antigravity", "cursor"],
+        source: "managed",
+        collections: ["core-engineering"],
+      },
+      {
+        slug: "release-checklist",
+        name: "Release Checklist",
+        hash: DEMO_SKILL_HASHES["release-checklist"],
+        harnesses: ["claude-code", "codex", "antigravity"],
+        source: "managed",
+        hasScripts: true,
+        collections: ["core-engineering"],
+      },
+      {
+        slug: "design-critique",
+        name: "Design Critique",
+        hash: DEMO_SKILL_HASHES["design-critique"],
+        harnesses: ["claude-code", "codex", "antigravity", "cursor"],
+        source: "symlink",
+        collections: ["design-craft"],
+      },
+      {
+        slug: "sql-optimizer",
+        name: "SQL Optimizer",
+        hash: DEMO_SKILL_HASHES["sql-optimizer"],
+        harnesses: ["claude-code", "codex", "gemini-cli", "antigravity"],
+        source: "managed",
+        collections: ["core-engineering"],
+      },
+    ],
+  };
+  const miniSkills: MachineSkills = {
+    harnesses: ["claude-code", "codex"],
+    items: [
+      {
+        slug: "code-review",
+        name: "Code Review",
+        hash: DEMO_SKILL_HASHES["code-review"],
+        harnesses: ["claude-code", "codex"],
+        source: "managed",
+        collections: ["core-engineering"],
+      },
+      {
+        slug: "sql-optimizer",
+        name: "SQL Optimizer",
+        hash: DEMO_SKILL_HASHES["sql-optimizer-old"],
+        harnesses: ["claude-code"],
+        source: "managed",
+        collections: ["core-engineering"],
+      },
+      {
+        slug: "incident-triage",
+        name: "Incident Triage",
+        hash: DEMO_SKILL_HASHES["incident-triage"],
+        harnesses: ["claude-code", "codex"],
+        source: "managed",
+        hasScripts: true,
+        collections: ["ops-runbooks"],
+      },
+    ],
+  };
+  const deskSkills: MachineSkills = {
+    harnesses: ["claude-code", "cursor"],
+    items: [
+      {
+        slug: "code-review",
+        name: "Code Review",
+        hash: DEMO_SKILL_HASHES["code-review"],
+        harnesses: ["claude-code", "cursor"],
+        source: "managed",
+      },
+    ],
+  };
   return [
     {
       ...base,
@@ -133,6 +214,7 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
       ask: true,
       handoff: true,
       pool: labPool,
+      skills: labSkills,
     },
     {
       ...base,
@@ -143,6 +225,7 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
       accounts: [misha, work, old],
       start: { "claude-code": { permissions: ["read", "safe"], permission: "safe" } },
       pool: miniPool,
+      skills: miniSkills,
     },
     {
       ...base,
@@ -153,6 +236,7 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
       accounts: [misha, fiction],
       start: { "claude-code": { permissions: ["read", "safe"], permission: "safe" } },
       pool: deskPool,
+      skills: deskSkills,
     },
   ];
 }
