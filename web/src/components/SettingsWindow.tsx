@@ -141,10 +141,19 @@ const shellApp = (
     sessionpipeShell?: {
       platform?: string;
       appVersion?: string;
+      features?: string[];
       receiver?: { name?: string; origin?: string; local?: boolean } | null;
     };
   }
 ).sessionpipeShell;
+const AppIconRow =
+  inShell && shellApp?.features?.includes("appIcon")
+    ? lazy(() => import("../native/AppSettings").then((m) => ({ default: m.AppIconRow })))
+    : null;
+const AboutAppIcon =
+  inShell && shellApp?.features?.includes("appIcon")
+    ? lazy(() => import("../native/AppSettings").then((m) => ({ default: m.AboutAppIcon })))
+    : null;
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "general", label: "General" },
@@ -597,6 +606,11 @@ function Display({ only }: { only?: "skin" }) {
         </TileGroup>
       </Row>
       {skinTiles}
+      {AppIconRow && (
+        <Suspense fallback={null}>
+          <AppIconRow />
+        </Suspense>
+      )}
       <Row label="Text size">
         <span className="settings-size">
           <TextSizeSlider value={d.textSize} onChange={setTextSize} />
@@ -608,7 +622,7 @@ function Display({ only }: { only?: "skin" }) {
 
 /** A row of picture choices, one checked: real radios, visually hidden, in a fieldset,
  *  so Tab lands on the group and the arrows pick. */
-function TileGroup({ label, disabled, children }: { label: string; disabled?: boolean; children: ReactNode }) {
+export function TileGroup({ label, disabled, children }: { label: string; disabled?: boolean; children: ReactNode }) {
   const name = useId();
   return (
     <fieldset className="tiles" disabled={disabled}>
@@ -618,22 +632,25 @@ function TileGroup({ label, disabled, children }: { label: string; disabled?: bo
   );
 }
 
-function Tile({
+export function Tile({
   label,
   on,
   onPick,
   children,
+  className,
   ...rest
 }: {
   label: string;
   on: boolean;
   onPick: () => void;
   children: ReactNode;
+  className?: string;
   "data-skin"?: string;
+  "data-app-icon"?: string;
 }) {
   const group = useContext(TileName);
   return (
-    <label className={`tile ${on ? "tile--on" : ""}`} {...rest}>
+    <label className={`tile ${on ? "tile--on" : ""}${className ? ` ${className}` : ""}`} {...rest}>
       <input type="radio" className="sr-only" name={group} checked={on} onChange={onPick} />
       <span className="tile-pic">{children}</span>
       <span className="tile-name">{label}</span>
@@ -1269,7 +1286,13 @@ function About({ seen, onSeen }: { seen: ServiceSeen; onSeen: (s: ServiceSeen) =
     <>
       <div className="about-head">
         <span className="about-icon" aria-hidden="true">
-          <AppIcon size={64} />
+          {AboutAppIcon ? (
+            <Suspense fallback={<AppIcon size={64} />}>
+              <AboutAppIcon />
+            </Suspense>
+          ) : (
+            <AppIcon size={64} />
+          )}
         </span>
         <h3 className="about-name">sessionpipe gui</h3>
         <p className="about-version num">{version ? `Version ${version}` : "–"}</p>
