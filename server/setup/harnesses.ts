@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { HarnessStatus, SessionSummary } from "../../shared/api.js";
+import { codexHomeOf } from "../search/sources/homes.js";
 
 export interface HarnessFs {
   home: string;
@@ -141,9 +142,9 @@ export function probeHarnesses(fs: HarnessFs): HarnessProbe[] {
       configPath: path.join(dirs[0] ?? path.join(h, ".claude"), "settings.json"),
     });
   }
-  // Codex: ~/.codex; hooks.json, or the top-level `notify` in config.toml as the fallback.
+  // Codex: $CODEX_HOME, else ~/.codex; hooks.json, or the top-level `notify` in config.toml as the fallback.
   {
-    const dir = path.join(h, ".codex");
+    const dir = codexHomeOf(h, fs.env);
     const installed = fs.isDir(dir) || onPath(fs, "codex");
     const hooksJson = path.join(dir, "hooks.json");
     // `notify` counts only at the top level of config.toml, before the first [table] (ADAPTERS.md).
