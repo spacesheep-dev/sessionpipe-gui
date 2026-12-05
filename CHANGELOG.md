@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Command palette matches containing a dotted capital İ keep the correct underline positions without throwing.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
