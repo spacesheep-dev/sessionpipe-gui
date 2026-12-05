@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Search's redaction fast path recognizes the cookie, authorization and signed-link triggers added in sessionpipe-core 0.18–0.19.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
