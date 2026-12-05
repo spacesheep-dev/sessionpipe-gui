@@ -146,6 +146,9 @@ pub fn run() {
             if s.menu_bar_only {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
+            if s.app_icon != settings::AppIcon::Default {
+                window::apply_icon(app.handle(), s.app_icon);
+            }
             menu::install(app.handle())?;
             if s.menu_bar {
                 tray::install(app.handle())?;
