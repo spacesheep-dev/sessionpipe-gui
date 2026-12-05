@@ -33,11 +33,12 @@ async function poolSession(page: Page): Promise<{ harness: string; id: string }>
 
 /** The session from its first turn, where the switch fell. The pooled session takes a turn
  *  every few minutes and never ends, so late in the run its newest page no longer reaches
- *  back to that turn: until "Older turns" brings it, no turn on the page holds the switch. */
+ *  back to that turn, and "Older turns" brings it. Nothing is asked of the page before
+ *  that: for a while the newest page still holds the switch and already has older turns
+ *  behind it. */
 async function fromFirstTurn(page: Page): Promise<void> {
   await expect(page.locator("li.turn").first()).toBeVisible();
   const older = page.locator("li.older button");
-  if (await older.count()) await expect(page.locator("[data-swap]")).toHaveCount(0);
   while (await older.count()) {
     await older.click();
     // A page of 200 events is drawn into the chat; on a busy runner that takes a while.
