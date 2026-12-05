@@ -2,8 +2,11 @@
 // Owned by: search sources. Gemini CLI history (sources.md §5): `~/.gemini/tmp/<slug>/chats/
 // session-*.jsonl` (current: a header line, message records, `$set` patches) and the older
 // whole-file `session-*.json` (`{sessionId, messages: […]}`, read whole when it changes).
-// User text → prompt, `gemini` text → reply, `toolCalls[]` → tool lines; thoughts, tool
-// results, info/error/warning never. No resume line (not verified; SEARCH-SPEC.md D10).
+// The .jsonl appends a message's whole record again each time it changes (tokens, tool
+// calls scheduled, then done), under the same `id`; the CLI keeps the last one per id, so
+// a repeat adds only what is not indexed yet. User text → prompt, `gemini` text → reply,
+// `toolCalls[]` → tool lines; thoughts, tool results, info/error/warning never. No resume
+// line (not verified; SEARCH-SPEC.md D10).
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { sessionKey } from "../../../shared/api.js";
@@ -29,6 +32,9 @@ const CHAT = /^session-.*\.jsonl?$/;
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : undefined);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+/** A recent message: its id, whether its text is indexed, the tool call keys indexed. */
+type Rec = [string, boolean, string[]];
+const RECENT = 8;
 
 /** A message's text: a string, a part list `[{text}]`, or a single part. */
 function textOf(c: unknown): string {
@@ -129,10 +135,21 @@ export function geminiAdapter(): SourceAdapter {
         const key = x.key;
         const t = ms(m.timestamp);
         const type = m.type;
+        if (type !== "user" && type !== "gemini" && type !== "model") return;
+        // Gemini CLI appends a message's whole record again under the same id each time it
+        // changes. `rec` keeps the last few ids, whether their text is indexed and the tool
+        // calls already indexed; it is copied, never changed in place (a read may be retried).
+        const id = str(m.id);
+        const rec = (Array.isArray(st.rec) ? st.rec : []) as Rec[];
+        const was = id ? rec.find((e) => e[0] === id) : undefined;
+        const r: Rec = was ? [id, was[1], [...was[2]]] : [id, false, []];
+        if (id) st.rec = [...rec.filter((e) => e !== was), r].slice(-RECENT);
         if (type === "user") {
           time(t);
+          if (r[1]) return;
           const text = finish(cleanPromptBlock(textOf(m.content ?? m.message ?? m.text)).text);
           if (!text) return;
+          r[1] = true;
           sink.doc({ key, field: "prompt", at: t, text, offset: at });
           if (!st.fa) {
             st.fa = true;
@@ -141,19 +158,27 @@ export function geminiAdapter(): SourceAdapter {
         } else if (type === "gemini" || type === "model") {
           time(t);
           const text = finish(textOf(m.content ?? m.message ?? m.text));
-          if (text) sink.doc({ key, field: "reply", at: t, text, offset: at });
-          for (const c of Array.isArray(m.toolCalls) ? m.toolCalls : []) {
+          if (text && !r[1]) {
+            r[1] = true;
+            sink.doc({ key, field: "reply", at: t, text, offset: at });
+          }
+          const calls = Array.isArray(m.toolCalls) ? m.toolCalls : [];
+          for (const [n, c] of calls.entries()) {
             const o = obj(c);
             const name = str(o?.name);
-            if (name)
-              sink.doc({
-                key,
-                field: "tool",
-                at: t,
-                text: toolLine(name, toolArg(o?.args, ["absolute_path", "dir_path", "file_paths"])),
-                offset: at,
-                tool: name,
-              });
+            if (!name) continue;
+            // A call without an id is keyed by its place in the list (the recorder keeps the order).
+            const tk = str(o?.id) || `#${n} ${name}`;
+            if (r[2].includes(tk)) continue;
+            r[2].push(tk);
+            sink.doc({
+              key,
+              field: "tool",
+              at: t,
+              text: toolLine(name, toolArg(o?.args, ["absolute_path", "dir_path", "file_paths"])),
+              offset: at,
+              tool: name,
+            });
           }
         }
       };
