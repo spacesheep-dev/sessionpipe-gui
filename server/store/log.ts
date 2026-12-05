@@ -28,13 +28,21 @@ export interface LogFileInfo {
 export interface EventLog {
   /** Every kept event, one line at a time, at boot; then what each session holds. */
   scanEach(visit: (file: LogFileInfo, line: LogLine) => void): LogFileInfo[];
-  /** Append to a session; `size` is the session's size before, and the answer its size after. */
+  /** Append to a session; `size` is the session's size before, as the store last saw it, and
+   *  the answer its size after (the files read their real end instead: EventFiles.append). */
   append(harness: string, id: string, events: StoredEvent[], size: number): { lines: LogLine[]; size: number };
   /** Full events back by the places `append` and `scanEach` gave; undefined where one cannot be read. */
   readAt(harness: string, id: string, at: { offset: number; bytes: number }[]): (StoredEvent | undefined)[];
   /** Forget a session's events. */
   remove(harness: string, id: string): void;
 }
+
+/** A file-name-safe id (the same rule as sessionpipe-core's safeId). Here, with no Node in
+ *  it, so the store's core can name a session's file too (core.ts unreadKey). */
+export const safeName = (s: string): string =>
+  String(s)
+    .replace(/[^A-Za-z0-9_.-]/g, "_")
+    .slice(0, 160);
 
 /** UTF-8 length of a string: what Buffer.byteLength gives, without Buffer. */
 export function utf8Bytes(s: string): number {
