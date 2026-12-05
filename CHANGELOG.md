@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A skill containing a directory symlink loop is listed with a problem instead of failing the skills list.
+
 ## [0.8.19] - 2026-12-04
 
 ### Added
