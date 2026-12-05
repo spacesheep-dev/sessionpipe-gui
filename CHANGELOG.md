@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Skin contrast warnings use the text floors promised by the built-in tokens: 7:1 for secondary text and 5:1 for meta text.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
