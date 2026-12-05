@@ -13,6 +13,7 @@ import {
   INHERIT_LEVELS,
   type MachineMode,
   type MachinePool,
+  type MachineSkills,
   START_FILE_MAX_BYTES,
   START_FILES_MAX,
   START_FILES_TOTAL_BYTES,
@@ -29,6 +30,8 @@ export interface PrecheckFacts {
   mode?: MachineMode;
   /** Hello `pool` (DESIGN §2.3): the machine pools accounts, and these are they. */
   pool?: MachinePool;
+  /** Hello `skills` (CONTROL.md §2 `skills`): the machine supports skill commands. */
+  skills?: MachineSkills;
 }
 
 export interface Refusal {
@@ -78,6 +81,16 @@ const FIELDS: Record<string, readonly string[]> = {
   start: ["text", "cwd", "files", "permission", "model"],
   "key.add": ["key", "name"],
   pool: ["pool_action", "pool_account", "pool_order", "pool_code"],
+  skill: [
+    "skill_action",
+    "skill_slug",
+    "skill_harnesses",
+    "skill_hash",
+    "skill_from",
+    "skill_overwrite",
+    "skill_remove_canonical",
+    "files",
+  ],
 };
 
 /** A pool command against the machine's hello (DESIGN §2.3): a machine whose hello has no
@@ -116,6 +129,15 @@ export function precheck(cmd: Record<string, unknown>, facts: PrecheckFacts, fil
   const stray = own && Object.keys(cmd).find((k) => !COMMON_FIELDS.has(k) && !own.includes(k));
   if (stray) return { code: "bad_fields", why: `a ${cmd.kind} carries no ${stray}` };
   if (cmd.kind === "pool") return poolProblem(cmd, facts.pool);
+  if (cmd.kind === "skill") {
+    if (!facts.skills) return { code: "skills_unsupported", why: "this machine's sessionpipe daemon predates skills" };
+    if (cmd.skill_action === "install") {
+      const bad = filesProblem(cmd.files);
+      if (bad) return { code: "bad_fields", why: bad };
+      return heldProblem(cmd.files as { sha256: string; name: string }[], files);
+    }
+    return null;
+  }
   if (cmd.kind !== "start") {
     if (has("permission") || has("model"))
       return { code: "bad_fields", why: "only a start carries a model or a permission" };

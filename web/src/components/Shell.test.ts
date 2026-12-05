@@ -17,17 +17,18 @@ const keys = (o: Parameters<typeof navItems>[1]) => navItems(THEMES, o).map((n) 
 const groups = (o: Parameters<typeof navItems>[1]) => navItems(THEMES, o).map((n) => n.group ?? "foot");
 
 describe("navItems: the sidebar's rows and their groups", () => {
-  it("Simple: the lists, Workflows and Machines, the views the person chose, then Finish setup", () => {
+  it("Simple: the lists, Workflows, Skills and Machines, the views the person chose, then Finish setup", () => {
     expect(keys({ simple: true, setup: true })).toEqual([
       "board",
       "inbox",
       "search",
       "workflows",
+      "skills",
       "machines",
       "t:mine",
       "setup",
     ]);
-    expect(groups({ simple: true, setup: true })).toEqual([0, 0, 0, 2, 2, 3, "foot"]);
+    expect(groups({ simple: true, setup: true })).toEqual([0, 0, 0, 2, 2, 2, 3, "foot"]);
   });
 
   it("Advanced: Feed and Review are a group of their own, the experimental views one after the views", () => {
@@ -38,13 +39,14 @@ describe("navItems: the sidebar's rows and their groups", () => {
       "feed",
       "review",
       "workflows",
+      "skills",
       "machines",
       "t:mine",
       "t:canvas",
       "t:office",
       "setup",
     ]);
-    expect(groups({ setup: true })).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 4, 4, "foot"]);
+    expect(groups({ setup: true })).toEqual([0, 0, 0, 1, 1, 2, 2, 2, 3, 4, 4, "foot"]);
   });
 
   it("has no Connect row in either mode, and Setup reads as what to do next", () => {

@@ -10,14 +10,21 @@ import {
   type HarnessStartOptions,
   INHERIT_LEVELS,
   type KeyType,
+  MACHINE_SKILLS_MAX,
   type MachineMode,
   type MachinePool,
   type MachinePoolAccount,
+  type MachineSkillItem,
+  type MachineSkills,
   POOL_ACCOUNT_STATUSES,
   POOL_ACCOUNTS_MAX,
   POOL_ID_RE,
   type PoolAccountStatus,
   type RunLevel,
+  SKILL_HARNESSES_MAX,
+  SKILL_HASH_RE,
+  SKILL_SLUG_RE,
+  type SkillSource,
   START_PERMISSIONS,
   type StartPermission,
   validModel,
@@ -84,6 +91,7 @@ export function parseHello(body: unknown): Hello | null {
     start: parseStart(b.start, harnesses, mode),
     keyTypes: parseKeyTypes(b.key_types),
     pool: parsePool(b.pool),
+    skills: parseSkills(b.skills),
     // Agents asking agents (CONTROL.md §13): said as booleans, or not at all.
     ...(typeof b.ask === "boolean" ? { ask: b.ask } : {}),
     ...(b.handoff === true ? { handoff: true } : {}),
@@ -134,6 +142,41 @@ export function parsePool(v: unknown): MachinePool | null {
     accounts.push(acc);
   }
   return { on: p.on, harness: p.harness, accounts };
+}
+
+const SKILL_SOURCES = new Set<string>(["managed", "symlink", "discovered", "claude-synced"]);
+
+/** `skills` (CONTROL.md §2 `skills`): the machine's discovered skills and harnesses. */
+export function parseSkills(v: unknown): MachineSkills | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const s = v as Record<string, unknown>;
+  if (!Array.isArray(s.items) || !Array.isArray(s.harnesses)) return null;
+  const harnesses = [...new Set(strs(s.harnesses, HARNESS_RE, SKILL_HARNESSES_MAX))];
+  const items: MachineSkillItem[] = [];
+  const seen = new Set<string>();
+  for (const raw of s.items) {
+    if (items.length >= MACHINE_SKILLS_MAX) break;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const it = raw as Record<string, unknown>;
+    if (typeof it.slug !== "string" || !SKILL_SLUG_RE.test(it.slug) || seen.has(it.slug)) continue;
+    if (typeof it.name !== "string" || !it.name.trim()) continue;
+    if (typeof it.hash !== "string" || !SKILL_HASH_RE.test(it.hash)) continue;
+    if (typeof it.source !== "string" || !SKILL_SOURCES.has(it.source)) continue;
+    if (!Array.isArray(it.harnesses)) continue;
+    seen.add(it.slug);
+    const item: MachineSkillItem = {
+      slug: it.slug,
+      name: stripControl(it.name).trim().slice(0, 128),
+      hash: it.hash,
+      harnesses: [...new Set(strs(it.harnesses, HARNESS_RE, SKILL_HARNESSES_MAX))],
+      source: it.source as SkillSource,
+    };
+    if (it.has_scripts === true || it.hasScripts === true) item.hasScripts = true;
+    const cols = strs(it.collections, SKILL_SLUG_RE, 20);
+    if (cols.length) item.collections = [...new Set(cols)];
+    items.push(item);
+  }
+  return { items, harnesses };
 }
 
 const isLevel = (v: unknown): v is StartPermission =>

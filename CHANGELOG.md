@@ -15,6 +15,62 @@ All notable changes to `sessionpipe-gui`. The format follows
   copy is made beside the old one and swapped in only once it is whole; a failure says
   `sessionpipe-gui: cannot copy …; <id> is unchanged`.
 
+## [0.8.18] - 2026-12-04
+
+### Fixed
+
+- **Skills row text containment in WebKit / macOS WKWebView.** Switched `.skill-row` and
+  `.skill-row-grid` to explicit CSS Grid layout with `display: block; overflow: hidden`
+  on `<button class="skill-row-main">` and strictly phrasing `<span>` children (removing
+  `<button>` column-flex + `<p>`/`<div>` layout that caused long skill descriptions to
+  bleed over trailing harness icons and device counts in Safari/WKWebView). Also applied
+  grid containment to `.skill-kv-well` and added permanent Chromium + WebKit row
+  non-overlap regression checks.
+
+## [0.8.17] - 2026-12-04
+
+### Changed
+
+- **Redesigned Agent Skills workbench (`/skills`).** Rebuilt the Skills page to match
+  `sessionpipe-gui`'s native flat hairline-divided list grammar (`Inbox` / `Feed`) and
+  grouped inset inspector controls:
+  - Compact ~48px list rows with monochrome pixel-aligned 5-harness glyphs, tabular
+    device counts, subtle inline status flags (`adopt`, `scripts`, `conflict`,
+    `outdated`, `symlink`), and keyboard navigation (`↑`/`↓`, `j`/`k`, `/`, `Escape`).
+  - Organization tools for large skill libraries: persisted **Group** (`None`, `Source`,
+    `Collection`, `Status`) and **Sort** (`Name`, `Needs attention`, `Devices`, `Size`)
+    controls, collapsible group headers with per-group select, multi-select checkboxes
+    (including Shift-click range select), a docked **Bulk actions bar** (`Adopt (N)`,
+    `Add to collection…`, `Link harness…`, `Push to device…`), `Adopt all (N)` in the
+    `Needs adopt` view, and **Edit** support for existing collections.
+  - Container-query responsive inspector (`@container skills`) that opens as a clean
+    slide-over drawer on narrow desktop panes (e.g. with the sidebar open) and phones
+    instead of cramping, and docks side-by-side at ≥780px workspace width, with native
+    `<Segmented>` tabs (`Overview`, `SKILL.md` with YAML frontmatter stripped, `Files`),
+    a single-line path well with copy button, and grouped inset `<Switch>` rows.
+
+## [0.8.16] - 2026-12-02
+
+### Added
+
+- **Cross-harness, cross-device Agent Skills & Collections (`/skills`).** Adds a
+  first-class **Skills** page in the navigation rail backed by the canonical
+  `~/.agents/skills/<slug>/` library and `~/.config/sessionpipe/skills.json` collections
+  (loopback-only `/api/ui/skills/*`). Supports multi-harness symlink projections across
+  Claude Code, Codex, Gemini CLI, Antigravity, and Cursor; Git repository and collection
+  sync; adopting unmanaged or `~/.claude/skills/synced/*` skills; inspecting `SKILL.md`
+  and bundle files; and a **Devices × Harnesses** sync matrix for pushing signed `skill`
+  updates to paired machines (automatically requiring a fresh passkey confirm whenever a
+  bundle includes `scripts/`, executable files, or non-prompt files).
+
+### Fixed
+
+- **Sidebar project & folder grouping polish.** Prevents hover `+` button overlap with
+  session counts/indicators and tightens spacing and alignment across collapsed/expanded
+  project and custom folder rows.
+- **Orchestrate step claim safety.** Rejects stale step claims after a step has been
+  re-claimed by another worker.
+
 ## [0.8.15] - 2026-11-30
 
 ### Added
@@ -2474,7 +2530,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.16...HEAD
+[0.8.16]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...v0.8.16
 [0.8.15]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...v0.8.15
 [0.8.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...v0.8.14
 [0.8.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.12...v0.8.13

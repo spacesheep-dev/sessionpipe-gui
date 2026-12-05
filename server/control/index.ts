@@ -112,6 +112,8 @@ export interface Control {
   /** One device request as the phone reads it back; undefined when rejected or never made.
    *  `machine` is the name of the machine the `key.add` went to, once it did. */
   deviceRequest(id: string): { status: DeviceRequestRow["status"]; digits: string; machine?: string } | undefined;
+  /** Stage a file in the receiver's FileStore so a signed command can reference it by sha256. */
+  putFile(bytes: Buffer, type: string): { sha256: string; size: number };
   /** The kinds of key this receiver takes: passkeys, and device keys once its core verifies them. */
   keyTypes: KeyType[];
   /** Demo mode's machines (server/demo/machine.ts), in the rows a paired daemon fills. */
@@ -240,6 +242,7 @@ export function createControl(deps: ControlDeps): Control {
       listeners.add(l);
       return () => listeners.delete(l);
     },
+    putFile: (bytes, type) => state.files.put(bytes, type),
     demo: {
       machine: (id, hello) => state.demoMachine(id, hello),
       hello: (id, hello) => state.demoHello(id, hello),
