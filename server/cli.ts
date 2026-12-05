@@ -29,7 +29,7 @@ import { lanAddresses } from "./http/net.js";
 import { runKeyCommand } from "./keyCommand.js";
 import { DEFAULT_HOST, listenErrorMessage } from "./listen-error.js";
 import { addPlugin, formatPluginList, linkPlugin, listPlugins, removePlugin } from "./plugins/index.js";
-import { removeRunFile, writeRunFile } from "./runfile.js";
+import { readRunFile, releaseRunFile, writeRunFile } from "./runfile.js";
 import { processEnv, runService, type Verb } from "./service/index.js";
 import { sameMachine } from "./setup/index.js";
 import { addSkin, formatSkinList, linkSkin, listSkins, removeSkin } from "./skins/index.js";
@@ -891,7 +891,9 @@ async function main(): Promise<void> {
   }
   if (parsed.open) openBrowser(app.info().urls.local);
   // run.json: how the desktop app finds a receiver on a port other than the default.
-  // Removed on a clean stop; a crash leaves a dead pid, which readers ignore.
+  // Removed on a clean stop; a crash leaves a dead pid, which readers ignore. Another
+  // receiver already running on this state dir gets its entry back when this one stops.
+  const previous = readRunFile(app.stateDir);
   try {
     writeRunFile(app.stateDir, {
       port: app.port,
@@ -903,7 +905,7 @@ async function main(): Promise<void> {
   } catch (e) {
     process.stderr.write(`sessionpipe-gui: could not write run.json: ${(e as Error).message}\n`);
   }
-  process.on("exit", () => removeRunFile(app.stateDir));
+  process.on("exit", () => releaseRunFile(app.stateDir, previous));
 
   let closing = false;
   // The output may be gone by the time a signal comes (a closed terminal, or a `| tee`
@@ -919,7 +921,7 @@ async function main(): Promise<void> {
     if (closing) return;
     closing = true;
     if (!parsed.quiet) process.stdout.write(`\n${signal}: stopping\n`);
-    removeRunFile(app.stateDir);
+    releaseRunFile(app.stateDir, previous);
     const force = setTimeout(() => process.exit(0), 3000);
     force.unref();
     void app.close().then(() => process.exit(0));

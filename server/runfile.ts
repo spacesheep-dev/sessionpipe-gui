@@ -2,7 +2,9 @@
 // Owned by: packaging. `<state>/run.json`: where a running receiver can be found. Written
 // atomically when it listens, removed when it stops cleanly, so the desktop app (and
 // anything else on this machine) finds a receiver on a port other than 7373 without
-// scanning. A file left behind by a crash names a dead pid, and readers ignore it.
+// scanning. A second receiver on the same state dir takes the file over and, when it
+// stops, gives it back to the one it took it from if that one still runs. A file left
+// behind by a crash names a dead pid, and readers ignore it.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -20,13 +22,19 @@ export interface RunInfo {
 
 export const runFilePath = (stateDir: string): string => path.join(stateDir, RUN_FILE);
 
-/** Write `run.json`: a temporary file beside it, then a rename, so a reader never sees half of it. */
+/** Write `run.json`: a temporary file beside it, then a rename, so a reader never sees half of
+ *  it. A failed write or rename throws, and leaves no temporary file behind. */
 export function writeRunFile(stateDir: string, info: RunInfo): string {
   mkdirSync(stateDir, { recursive: true });
   const file = runFilePath(stateDir);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o644 });
-  renameSync(tmp, file);
+  try {
+    writeFileSync(tmp, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o644 });
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
   return file;
 }
 
@@ -79,5 +87,24 @@ export function removeRunFile(stateDir: string, pid = process.pid): boolean {
     return r !== null;
   } catch {
     return false;
+  }
+}
+
+/** On a clean stop: when the run file is ours and the receiver whose live file we replaced
+ *  at listen (`previous`) still runs, write its entry back; else remove ours as
+ *  removeRunFile does. Returns whether it changed the file. */
+export function releaseRunFile(
+  stateDir: string,
+  previous: RunInfo | null,
+  pid = process.pid,
+  alive: (pid: number) => boolean = pidAlive,
+): boolean {
+  if (!previous || previous.pid === pid || !alive(previous.pid)) return removeRunFile(stateDir, pid);
+  if (readRunFileRaw(stateDir)?.pid !== pid) return false;
+  try {
+    writeRunFile(stateDir, previous);
+    return true;
+  } catch {
+    return removeRunFile(stateDir, pid);
   }
 }
