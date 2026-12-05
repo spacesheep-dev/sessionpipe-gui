@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Kubernetes pod interfaces sort after physical LAN interfaces in receiver addresses.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
