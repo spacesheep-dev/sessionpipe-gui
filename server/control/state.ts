@@ -14,12 +14,12 @@
 // signature, only verify one. Tokens are stored hashed; a leaked state file hands
 // nobody a machine's queue.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ulid } from "sessionpipe-core";
 import type { ControlCommand, SignedCommand } from "sessionpipe-core/control";
 import type { Applied, ControlActivity, ControlOutcome, MachineControl, TrustedKey } from "../../shared/api.js";
-import { ConfigError, withoutBom } from "../config.js";
+import { ConfigError, readText } from "../config.js";
 import { DISPLAY_KEEP_MS, FileStore, PICTURE_TYPES } from "./files.js";
 import { type AckIn, type Hello, isFinal, MACHINE_RE } from "./parse.js";
 import { type RemoteJobWord, RemoteSlice } from "./remote.js";
@@ -123,7 +123,7 @@ function writeAtomic(file: string, data: unknown): void {
 
 function readJson<T>(file: string): T | null {
   try {
-    return existsSync(file) ? (JSON.parse(withoutBom(readFileSync(file, "utf8"))) as T) : null;
+    return existsSync(file) ? (JSON.parse(readText(file)) as T) : null;
   } catch {
     return null;
   }
@@ -142,7 +142,7 @@ const MACHINES_HOLD =
 function readMachinesFile(file: string): MachinesFile | null {
   let text: string;
   try {
-    text = withoutBom(readFileSync(file, "utf8"));
+    text = readText(file);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return null;

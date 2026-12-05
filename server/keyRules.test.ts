@@ -171,6 +171,16 @@ describe("a key or token this receiver replaced never comes back", () => {
     expect(a.config().uiKey).toBe("short");
   }, 60_000);
 
+  it("a key written by hand as UTF-16 (PowerShell 5.1's Out-File) is taken while running", async () => {
+    const a = await boot();
+    writeFileSync(
+      file(),
+      Buffer.from(`\uFEFF${JSON.stringify({ ...disk(), uiKey: "OwnerChoseThisKey" }, null, 2)}\r\n`, "utf16le"),
+    );
+    await until(() => a.config().uiKey === "OwnerChoseThisKey");
+    expect(await visitor(a, "OwnerChoseThisKey")).toBe(200);
+  }, 30_000);
+
   it("the retired list is in config.json, as hashes, and holds across a start", async () => {
     let a = await boot();
     const k1 = a.config().uiKey;

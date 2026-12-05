@@ -14,6 +14,12 @@ import { ConfigError, readGuiConfig, setTlsPreference } from "./config.js";
 
 const KEPT = { sinkToken: "spg_test_keepme", uiKey: "uik_keepme", createdAt: "2026-01-01T00:00:00.000Z" };
 const BOM = String.fromCharCode(0xfeff);
+/** `text` as UTF-16 with a byte-order mark: what Windows PowerShell 5.1's `Out-File` and
+ *  `>` write (little-endian), and `-Encoding BigEndianUnicode` (big-endian). */
+const utf16 = (text: string, be = false): Buffer => {
+  const b = Buffer.from(`${BOM}${text}`, "utf16le");
+  return be ? b.swap16() : b;
+};
 
 let tmp: { dir: string; cleanup: () => void };
 let file: string;
@@ -44,6 +50,38 @@ describe("readGuiConfig", () => {
     const text = readFileSync(file, "utf8");
     expect(text.startsWith(BOM)).toBe(false);
     expect(JSON.parse(text)).toMatchObject({ ...KEPT, tls: false });
+  });
+
+  it("reads a config.json saved as UTF-16 with a byte-order mark, and writes it back as UTF-8", () => {
+    const dir = fresh("utf16");
+    for (const be of [false, true]) {
+      // PowerShell 5.1 ends its lines with CRLF.
+      writeFileSync(file, utf16(`${JSON.stringify({ ...KEPT, tls: true, enabled: ["plugin:é"] }, null, 2)}\r\n`, be));
+      const before = readFileSync(file);
+      const cfg = readGuiConfig(dir);
+      expect(cfg).toMatchObject({ ...KEPT, tls: true, enabled: ["plugin:é"] });
+      // Nothing was missing, so nothing was written: the file is as the person saved it.
+      expect(readFileSync(file).equals(before)).toBe(true);
+      // The next write is in the GUI's own format, keeping what the file held.
+      setTlsPreference(dir, cfg, false);
+      const text = readFileSync(file, "utf8");
+      expect(text.startsWith("{")).toBe(true);
+      expect(JSON.parse(text)).toMatchObject({ ...KEPT, tls: false, enabled: ["plugin:é"] });
+    }
+  });
+
+  it("stops on a UTF-16 config.json cut short or without a byte-order mark, leaving it byte for byte", () => {
+    const dir = fresh("utf16-bad");
+    const whole = utf16(JSON.stringify(KEPT));
+    // An odd number of bytes (a write that died halfway), and UTF-16 with no mark to say
+    // so, which is not guessed at.
+    for (const bytes of [whole.subarray(0, whole.length - 1), whole.subarray(2)]) {
+      writeFileSync(file, bytes);
+      expect(() => readGuiConfig(dir)).toThrow(ConfigError);
+      expect(() => readGuiConfig(dir)).toThrow(/is not valid JSON/);
+      expect(() => readGuiConfig(dir)).not.toThrow(/keepme/);
+      expect(readFileSync(file).equals(bytes)).toBe(true);
+    }
   });
 
   it("stops on a config.json that does not parse, leaving it byte for byte, and never quotes it", () => {
