@@ -6,6 +6,8 @@ import {
   DONE_AFTER_MS,
   GAP_AFTER_MS,
   isEmptySession,
+  type ProtocolEvent,
+  type SessionSummary,
   SLOW_TOOL_MS,
   SNIPPET_CHARS,
   STALE_AFTER_MS,
@@ -350,6 +352,59 @@ describe("readings", () => {
     expect(back.counts.turns).toBe(7);
     store.ingest([b.ev("session.started", { source: "resume" })], "outbox");
     expect(store.session(sessionKey("claude-code", "old-one"))!.backfilled).toBe(false);
+  });
+
+  it("counts a backfill's exchanges as its turns and keeps it backfilled, after a restart too", async () => {
+    // `sessionpipe backfill` (core 0.19): a session.backfill with no `turns`, then each
+    // exchange as a turn.transcript stamped with its own time (conformance 35).
+    const b = new Session("old-one");
+    const exchange = (of: Session, turn: number, time?: string): ProtocolEvent => {
+      const e = of.ev(
+        "turn.transcript",
+        { turn, user: `ask ${turn}`, assistant: `answer ${turn}`, at: time },
+        { time },
+      );
+      return { ...e, harness: { ...e.harness, event: "backfill" } };
+    };
+    const history = (turn: number, time: string) => exchange(b, turn, time);
+    const key = sessionKey("claude-code", "old-one");
+    const span = { started_at: "2026-10-01T09:00:00.000Z", last_at: "2026-10-01T09:20:00.000Z" };
+    store.ingest(
+      [b.ev("session.backfill", span), history(0, "2026-10-01T09:00:00.000Z"), history(1, "2026-10-01T09:15:00.000Z")],
+      "outbox",
+    );
+    const read = (): SessionSummary => store.session(key)!;
+    const want = { state: "done", backfilled: true, startedAt: span.started_at, lastAt: span.last_at };
+    expect(read()).toMatchObject(want);
+    expect(read().counts.turns).toBe(2);
+    expect(read().lastAssistant).toBe("answer 1");
+    // The same exchange again, one with no time (or none that reads) of its own, and a later backfill that
+    // goes on from where this one stopped with no session.backfill of its own.
+    store.ingest([history(1, "2026-10-01T09:15:00.000Z"), exchange(b, 2), history(2, "not a time")], "outbox");
+    expect(read()).toMatchObject(want);
+    expect(read().counts.turns).toBe(3);
+    store.ingest([history(3, "2026-10-01T10:05:00.000Z")], "outbox");
+    want.lastAt = "2026-10-01T10:05:00.000Z";
+    expect(read()).toMatchObject(want);
+    expect(read().counts.turns).toBe(4);
+    await store.close();
+    store = new Store(tmp.dir, { tickMs: 1_000, statsMs: 1_000 });
+    expect(read()).toMatchObject(want);
+    expect(read().counts.turns).toBe(4);
+    // A backfill that says how many turns it read keeps that number.
+    const c = new Session("counted");
+    store.ingest([c.ev("session.backfill", { ...span, turns: 5 }), exchange(c, 0, span.started_at)], "outbox");
+    expect(store.session(sessionKey("claude-code", "counted"))!.counts.turns).toBe(5);
+    // The live session reads as before: a transcript is not a turn there, and one this
+    // receiver reads first is the first live event.
+    store.ingest([b.ev("session.started", { source: "resume" }), history(4, new Date().toISOString())], "outbox");
+    expect(read()).toMatchObject({ backfilled: false });
+    expect(read().counts.turns).toBe(4);
+    store.ingest([exchange(new Session("joined"), 4)], "http");
+    expect(store.session(sessionKey("claude-code", "joined"))!).toMatchObject({
+      backfilled: false,
+      counts: { turns: 0 },
+    });
   });
 
   it("goes stale and then done on the timers, emitting session messages", async () => {
