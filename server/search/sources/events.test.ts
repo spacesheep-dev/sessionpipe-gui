@@ -189,7 +189,11 @@ describe("events source", () => {
         p: { n: st.p.n, u: st.p.u, a: st.p.a, h: st.p.h },
       };
       // Hashes and lengths only: no word of the reply is kept in the cursor.
-      expect(Object.values(st.p).every((v) => typeof v === "number")).toBe(true);
+      expect(
+        Object.values(st.p)
+          .flat()
+          .every((v) => typeof v === "number"),
+      ).toBe(true);
       write([
         progress(19_000),
         progress(24_000),
@@ -236,6 +240,42 @@ describe("events source", () => {
         .filter((w) => /^w\d+$/.test(w));
       const c = counts(sink.docs);
       expect(kept.filter((w) => !c.has(w))).toEqual([]);
+    });
+
+    it("a kept end past a gap is indexed whole, though the last text's end is repeated in it", async () => {
+      // The last 1,024 characters of the first progress are printed again, once, more than
+      // 20,000 characters later: the place they recur is not where that progress ended.
+      const p1 = upTo(12_000);
+      const p2 = `${full} mustfindmarker ${p1.slice(-1024)} finalword`;
+      expect(p2.length - p1.length).toBeGreaterThan(MAX);
+      write([
+        ev("turn.progress", { turn: 1, user: "Go", assistant: p1 }),
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p2) }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      const last = sink.docs[sink.docs.length - 1]!;
+      expect(last.text).toContain("mustfindmarker");
+      expect(last.text.length).toBeGreaterThan(19_000);
+    });
+
+    it("a kept end past a gap after another kept end is indexed whole, though that end is repeated", async () => {
+      // As above, with a first progress that is itself past the cap, so its length is not known.
+      const p1 = upTo(24_000);
+      const p2 = `${full} ${full.slice(0, 12_000)} mustfindmarker ${p1.slice(-1024)} finalword`;
+      write([
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p1) }),
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p2) }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      const last = sink.docs[sink.docs.length - 1]!;
+      expect(last.text).toContain("mustfindmarker");
+      expect(last.text.length).toBeGreaterThan(19_000);
     });
 
     it("a new turn's kept end is indexed whole, and its transcript is not skipped", async () => {
