@@ -42,6 +42,7 @@ import {
   SPACESHEEP_UNAUTHORIZED,
 } from "./remote.js";
 import { requestOrigin } from "./routes.js";
+import { looksLikeSkill, verifySkillCommand } from "./skills.js";
 import {
   type ControlState,
   type DeviceRequestRow,
@@ -271,7 +272,11 @@ export async function verifySend(d: Pick<UiRouteDeps, "state" | "rpId">, raw: un
   const opts = { machine: m.id, rpId: d.rpId(), trusted: m.keys, now: Date.now(), maxAgeMs: RECEIVER_MAX_AGE_MS };
   // A `pool` command (CONTROL.md §6 `pool`) goes through pool.ts: the core's verdict, held
   // to the fresh confirm some of its actions take. Everything else is the core's word alone.
-  const verdict = looksLikePool(signed.cmd) ? await verifyPoolCommand(signed, opts) : await verifyCommand(signed, opts);
+  const verdict = looksLikePool(signed.cmd)
+    ? await verifyPoolCommand(signed, opts)
+    : looksLikeSkill(signed.cmd)
+      ? await verifySkillCommand(signed, opts)
+      : await verifyCommand(signed, opts);
   if (!verdict.ok) throw new HttpError(422, { reason: verdict.why, code: verdict.code });
   // The second look: what this machine's hello advertised (precheck.ts). The same
   // refusal shape, so the sheet shows the reason before anything is queued. A handoff's
