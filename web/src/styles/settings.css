@@ -843,8 +843,15 @@ a.settings-row:focus-visible {
   box-shadow: 0 0 0 var(--hairline) var(--line);
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
+.tile--icon .tile-pic {
+  padding: 3px;
+  border-radius: 13px;
+}
+.tile--icon .app-icon {
+  display: block;
+}
 @media (hover: hover) {
-  .tiles:not(:disabled) .tile:hover .tile-pic {
+  .tiles:not(:disabled) .tile:not(.tile--on):hover .tile-pic {
     box-shadow: 0 0 0 var(--hairline) var(--line-2);
   }
 }

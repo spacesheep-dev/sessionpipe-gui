@@ -34,8 +34,8 @@ sp-identity = { path = "../../crates/sp-identity", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSSet", "NSError", "NSNotification", "NSOperation", "NSDictionary", "NSObject", "NSValue", "NSUserDefaults", "NSDate", "NSBundle"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSWorkspace", "NSRunningApplication", "NSResponder", "NSDockTile", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSCell", "NSButtonCell"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSSet", "NSError", "NSNotification", "NSOperation", "NSDictionary", "NSObject", "NSValue", "NSUserDefaults", "NSDate", "NSBundle", "NSData"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSWorkspace", "NSRunningApplication", "NSResponder", "NSDockTile", "NSImage", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSCell", "NSButtonCell"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotification", "UNNotificationRequest", "UNNotificationContent", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "block2"] }
 objc2-service-management = { version = "0.3", features = ["SMAppService"] }
 
