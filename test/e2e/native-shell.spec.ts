@@ -46,7 +46,7 @@ interface FakeOptions {
   /** The shell's platform; "macos" unless a test plays another computer. */
   platform?: string;
   /** What the app's settings.json holds, over the defaults. */
-  settings?: Record<string, boolean>;
+  settings?: Record<string, boolean | string>;
   /** Where the app's update is (app_update_status): checked a moment ago and up to date
    *  unless said. */
   update?: UpdateOut;
@@ -104,7 +104,7 @@ function fakeShell() {
       v: 1,
       platform,
       appVersion: "0.3.0",
-      features: features ?? ["tray", "notifications", "hotkey", "autostart", "deeplink", "updater"],
+      features: features ?? ["tray", "notifications", "hotkey", "autostart", "deeplink", "updater", "appIcon"],
       receiver: receiver ? { id: "e2erx00001", name: "This Mac", origin: location.origin, local: true } : null,
       rxBase: receiver ? "" : null,
     };
@@ -122,6 +122,7 @@ function fakeShell() {
       dockBadge: true,
       keepRunning: true,
       menuBarOnly: false,
+      appIcon: "default",
       hotkey: null as string | null,
       notifications: { enabled: !!notify.enabled, kinds: {}, pausedUntil: notify.pausedUntil ?? null },
       firstRunDone,
@@ -1925,6 +1926,30 @@ test("in the phone app a board that can't reach its computer names it, with Retr
   await expect(page.getByRole("button", { name: /^(Retry|Try again)$/ })).toHaveCount(1);
   await expect(page.locator(".phone-conn-sub")).toHaveCount(0);
   expect(scripts.filter((s) => /StartHere/.test(s))).toEqual([]);
+});
+
+test("Settings › General › App icon switches between Dark and Machined Silver and updates About", async ({ page }) => {
+  await openInShell(page, "/?settings=general", { receiver: true, firstRunDone: true });
+  const dlg = page.getByRole("dialog", { name: "Settings" });
+  await expect(dlg).toBeVisible({ timeout: 15_000 });
+  const darkTile = dlg.locator("label[data-app-icon='default']");
+  const silverTile = dlg.locator("label[data-app-icon='silver']");
+  await expect(darkTile).toHaveClass(/tile--on/);
+  await expect(silverTile).toBeVisible();
+
+  await silverTile.click();
+  await expect(silverTile).toHaveClass(/tile--on/);
+  await expect.poll(async () => (await settingsSent(page))?.appIcon).toBe("silver");
+
+  // Settings › About reflects the Machined Silver icon too
+  await dlg.getByRole("tab", { name: "About" }).click();
+  await expect(dlg.locator(".about-icon svg linearGradient").first()).toBeAttached();
+
+  // Switch back to Dark
+  await dlg.getByRole("tab", { name: "General" }).click();
+  await darkTile.click();
+  await expect(darkTile).toHaveClass(/tile--on/);
+  await expect.poll(async () => (await settingsSent(page))?.appIcon).toBe("default");
 });
 
 test("in a browser nothing native loads", async ({ page }) => {

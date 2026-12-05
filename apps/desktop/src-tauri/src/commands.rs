@@ -290,6 +290,9 @@ pub fn apply_settings<R: Runtime>(
             tauri::ActivationPolicy::Regular
         });
     }
+    if next.app_icon != prev.app_icon || (!next.menu_bar_only && prev.menu_bar_only) {
+        crate::window::apply_icon(app, next.app_icon);
+    }
     {
         // The shell's own fields are read again under the lock that writes: the launch's
         // service check may have noted a version since `prev` was read.

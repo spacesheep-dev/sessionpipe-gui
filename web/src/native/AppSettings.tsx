@@ -7,11 +7,13 @@
 // Notifications instead (components/NotificationsSettings.tsx), above the sounds. The
 // app's own update (UpdatesGroup) is Settings › About's, under the version it replaces.
 import { type ComponentType, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AppIcon } from "../components/AppIcon";
 import { ActionButton, CommandWell, Toggle } from "../components/bits";
 import { Select } from "../components/Select";
-import { Group, Row } from "../components/SettingsWindow";
+import { Group, Row, Tile, TileGroup } from "../components/SettingsWindow";
 import { accountMode } from "../lib/net";
 import {
+  type AppIconChoice,
   loadNotify,
   loadReceivers,
   loadSettings,
@@ -154,6 +156,53 @@ export default function AppSettings() {
       )}
     </>
   );
+}
+
+const APP_ICONS: { value: AppIconChoice; label: string }[] = [
+  { value: "default", label: "Dark" },
+  { value: "silver", label: "Silver" },
+];
+
+/** Settings › General › Display: Dock / app-switcher icon finish (desktop shell only). */
+export function AppIconRow() {
+  const s = useCell(settings);
+  const f = features();
+  useEffect(() => {
+    if (!settings.get()) void loadSettings();
+  }, []);
+  if (!f.has("appIcon")) return null;
+  const active: AppIconChoice = s?.appIcon === "silver" ? "silver" : "default";
+  const pick = (appIcon: AppIconChoice) => {
+    if (appIcon === active) return;
+    void patchSettings({ appIcon }).catch(() => {});
+  };
+  return (
+    <Row label="App icon" hint={platform() === "macos" ? "Dock and app switcher." : "Window and taskbar icon."}>
+      <TileGroup label="App icon" disabled={!s}>
+        {APP_ICONS.map((opt) => (
+          <Tile
+            key={opt.value}
+            label={opt.label}
+            className="tile--icon"
+            data-app-icon={opt.value}
+            on={active === opt.value}
+            onPick={() => pick(opt.value)}
+          >
+            <AppIcon size={44} variant={opt.value} />
+          </Tile>
+        ))}
+      </TileGroup>
+    </Row>
+  );
+}
+
+/** Settings › About icon: follows the chosen desktop icon finish. */
+export function AboutAppIcon() {
+  const s = useCell(settings);
+  useEffect(() => {
+    if (!settings.get()) void loadSettings();
+  }, []);
+  return <AppIcon size={64} variant={s?.appIcon === "silver" ? "silver" : "default"} />;
 }
 
 /** The app's own notifications: the one switch, and on a computer (`full`) Pause and what
