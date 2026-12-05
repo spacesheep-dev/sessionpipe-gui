@@ -6,6 +6,15 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A view, skin or plugin add that fails keeps the copy you had.** `view add`, `skin add`
+  and `plugin add` (and `extras add` or Install on the Views page) took the installed copy
+  away before copying the new one, so a copy that failed halfway, on a file it could not
+  read, left the view broken or an empty plugin folder, and printed a Node stack. The new
+  copy is made beside the old one and swapped in only once it is whole; a failure says
+  `sessionpipe-gui: cannot copy …; <id> is unchanged`.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
