@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A message acknowledged as taken stays open past its expiry for the bounded delivery pause, allowing its final acknowledgement to be applied.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
