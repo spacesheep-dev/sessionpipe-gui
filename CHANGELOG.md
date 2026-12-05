@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An event appended after a truncated write starts on its own line, with correct offsets and storage accounting.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
