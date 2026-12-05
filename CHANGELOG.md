@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Same-device machine settings run an npm-installed `sessionpipe.cmd` on Windows.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../../shared/api.js";
 import { type Ctx, Router } from "../http/router.js";
@@ -11,6 +14,7 @@ import {
   parseTitlesOutput,
   readLocalMachine,
   registerLocalMachine,
+  runSessionpipe,
 } from "./localMachine.js";
 
 function fakeCtx(o: { thisComputer: boolean; body?: unknown }): Ctx {
@@ -199,5 +203,69 @@ describe("registerLocalMachine", () => {
 
   it("returns installed: false cleanly when sessionpipe is absent", async () => {
     expect(await readLocalMachine({ findBin: () => null })).toEqual({ installed: false });
+  });
+});
+
+describe("runSessionpipe", () => {
+  // What `npm install -g sessionpipe` leaves on Windows: a `.cmd` shim naming the CLI's
+  // script. Node refuses to spawn a `.cmd` without a shell (EINVAL, CVE-2024-27980), so the
+  // script has to run under our node. Spawning the shim itself fails everywhere these
+  // tests run: EINVAL on Windows, EACCES elsewhere (the file is not executable).
+  function npmShim(script: string): { shim: string; dir: string } {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "sp-local-machine-"));
+    const target = path.join(dir, "node_modules", "sessionpipe", "dist", "cli.js");
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, script);
+    const shim = path.join(dir, "sessionpipe.cmd");
+    writeFileSync(
+      shim,
+      '@ECHO off\r\nSETLOCAL\r\nSET dp0=%~dp0\r\n"%_prog%"  "%dp0%\\node_modules\\sessionpipe\\dist\\cli.js" %*\r\n',
+    );
+    return { shim, dir };
+  }
+
+  it("runs an npm-style sessionpipe.cmd's script under node on Windows", async () => {
+    const { shim, dir } = npmShim(
+      "process.stdout.write(JSON.stringify({ args: process.argv.slice(2), noColor: process.env.NO_COLOR }));\n",
+    );
+    try {
+      const r = await runSessionpipe(shim, ["control", "mode", "--folder", "C:\\sp user\\R&D(x)"], 10_000, "win32");
+      expect(JSON.parse(r.stdout)).toEqual({
+        args: ["control", "mode", "--folder", "C:\\sp user\\R&D(x)"],
+        noColor: "1",
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports the CLI's own error, without colour codes, through the shim", async () => {
+    const { shim, dir } = npmShim(
+      'process.stderr.write("\\u001b[31mno such folder\\u001b[0m\\n");\nprocess.exit(1);\n',
+    );
+    try {
+      await expect(runSessionpipe(shim, ["control", "folders"], 10_000, "win32")).rejects.toThrow(/^no such folder$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("runs a .cmd that names no script as one quoted command under a shell", async () => {
+    // cmd.exe is not here, so a POSIX shell stands in: the point is that execFile gets
+    // the shell and one command line in which a folder with a space stays one word.
+    if (process.platform === "win32") return;
+    const dir = mkdtempSync(path.join(os.tmpdir(), "sp-local-machine-"));
+    const shim = path.join(dir, "sessionpipe.cmd");
+    writeFileSync(
+      shim,
+      `#!/bin/sh\nexec "${process.execPath}" -e 'process.stdout.write(JSON.stringify(process.argv.slice(1)))' -- "$@"\n`,
+    );
+    chmodSync(shim, 0o755);
+    try {
+      const r = await runSessionpipe(shim, ["control", "folders", "add", "/tmp/sp user/R&D(x)"], 10_000, "win32");
+      expect(JSON.parse(r.stdout)).toEqual(["control", "folders", "add", "/tmp/sp user/R&D(x)"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
