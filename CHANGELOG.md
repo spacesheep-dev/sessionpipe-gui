@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Search avoids repeating overlapping capped progress text and the final transcript when a running reply exceeds 20,000 characters.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
