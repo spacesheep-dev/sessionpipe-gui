@@ -81,8 +81,8 @@ export interface Orchestrate {
 /** The longest input a run takes, like a prompt's text. */
 const INPUT_MAX = 20_000;
 /** How long a step's command stays queued: the queue's longest (a day), not its default
- *  hour. A step is an agent's whole task; expireQueue expires a `taken` row too, so under
- *  the default an implement step still running after an hour failed as `expired`. The
+ *  hour. A step is an agent's whole task; expireQueue closes a `taken` row too (35 minutes
+ *  on), so under the default an implement step still running after an hour failed. The
  *  body's own `expires_in_s` is not the signer's to shorten here: the run owns the step. */
 export const STEP_EXPIRES_MS = EXPIRES_MAX_MS;
 
