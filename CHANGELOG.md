@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Gemini CLI search indexes repeated records for the same recent message and tool calls once.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
