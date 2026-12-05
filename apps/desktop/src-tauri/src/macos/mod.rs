@@ -2,6 +2,7 @@
 //! login item (SMAppService), the Dock badge with no window, small system reads.
 
 pub mod badge;
+pub mod icon;
 pub mod login_item;
 pub mod notify;
 
