@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Cancelling setup pairing no longer reports the cancelled child's exit as an error or changes a newer attempt.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
