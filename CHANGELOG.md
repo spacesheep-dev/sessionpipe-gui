@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Link-only skill installs and harness operations preserve the library source folder when paths resolve to the same skill.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
