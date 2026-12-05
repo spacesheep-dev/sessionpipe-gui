@@ -44,6 +44,68 @@ function fp(s: string, upTo = s.length): number {
   return h >>> 0;
 }
 
+/** sessionpipe's cap on a reply (core's privacy/filter.ts MAX_SIDE): a running turn's
+ *  reply past it arrives in turn.progress as "…" and its last 19,999 characters. */
+const CAP = 20_000;
+/** The end a kept-end progress is joined at: found by its last 64 characters, checked
+ *  against its last END, so a short line that recurs is not taken for it. */
+const END = 1024;
+
+/** FNV-1a over `s[from, to)`. */
+function hashAt(s: string, from: number, to: number): number {
+  let h = 2166136261;
+  for (let i = from; i < to; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** The fingerprints of `s`'s end: [last 64, last END], or 0s when it is shorter than END. */
+function endFp(s: string): [number, number] {
+  const n = s.length;
+  return n < END ? [0, 0] : [hashAt(s, n - 64, n), hashAt(s, n - END, n)];
+}
+
+/** FNV-1a over `s` read backwards from `to`, noted after every END characters and stopping
+ *  before `stop`: rung k is a fingerprint of the (k + 1) * END characters that end at `to`. */
+function rungs(s: string, to: number, stop: number): number[] {
+  const out: number[] = [];
+  let h = 2166136261;
+  for (let i = to - 1, n = 1; i >= stop; i--, n++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    if (n % END === 0) out.push(h >>> 0);
+  }
+  return out;
+}
+
+/** The rungs of a whole reply text's end. A kept end's leading "…" is not the reply's. */
+function endRungs(s: string, kept: boolean): number[] {
+  return rungs(s, s.length, kept ? 1 : 0);
+}
+
+/** Where in the kept end `s` a text with end fingerprints `e`/`f` ended, or -1 when `s` does
+ *  not hold it exactly once. */
+function findEnd(s: string, e: number, f: number): number {
+  let at = -1;
+  for (let j = END; j <= s.length; j++) {
+    if (hashAt(s, j - 64, j) !== e || hashAt(s, j - END, j) !== f) continue;
+    if (at >= 0) return -1;
+    at = j;
+  }
+  return at;
+}
+
+/** Whether what the kept end `s` holds before `end` is the last text's own end, by that
+ *  text's rungs `l`: every whole END of it is compared, so a passage of the last text that
+ *  is only repeated later in the reply is not taken for the place it ended. Fewer than END
+ *  characters, at the start of `s`, are left unchecked. `whole` is the last text's length
+ *  when all of it was seen, or -1. */
+function continues(s: string, end: number, l: number[], whole: number): boolean {
+  const before = end - 1;
+  // More before the join than the last text held: that text ended somewhere earlier.
+  if (whole >= 0 && before > whole) return false;
+  const k = Math.floor(before / END);
+  return k > 0 && k <= l.length && rungs(s, end, end - k * END)[k - 1] === l[k - 1];
+}
+
 /** Start a continuation at a word boundary a little before `from`, so no word is split. */
 function tail(s: string, from: number): string {
   // Already on a word boundary: nothing to repeat.
@@ -109,11 +171,21 @@ export function eventsAdapter(): SourceAdapter {
     async read(file: SourceFile, from: ReadCursor, sink: DocSink, opts: ReadOptions = {}): Promise<ReadResult> {
       const st = (obj(from.state) ? { ...(from.state as Obj) } : {}) as { [k: string]: AdapterState };
       const seen: number[] = Array.isArray(st.s) ? (st.s as number[]).slice() : [];
+      // n: the turn; u: its prompt indexed; a: how much of the reply's start is indexed,
+      // h: the fingerprint of that start; e: the end fingerprint of the last reply text seen
+      // and f: of its last END characters, and g: set when that text's end is not at `a` (a kept
+      // end read with a gap before it), and l: fingerprints of that text's last END, 2 * END,
+      // ... characters. Hashes and lengths only, never the words; e, f, g and l are absent
+      // from older cursors.
       const pg = (obj(st.p) ? { ...(st.p as Obj) } : { n: -1, u: 0, a: 0, h: 0 }) as {
         n: number;
         u: number;
         a: number;
         h: number;
+        e?: number;
+        f?: number;
+        g?: number;
+        l?: number[];
       };
       const facts = new Map<string, SessionFacts>();
       let lastTitle: [string, string] = ["", ""];
@@ -216,23 +288,48 @@ export function eventsAdapter(): SourceAdapter {
           const asst = str(data.assistant);
           const same = turn === pg.n && !parent;
           if (user && !(same && pg.u)) prompt(user, t);
-          if (asst) {
-            // The same turn's text grown: only the new part (a word-aligned continuation).
-            const cont = same && pg.a > 0 && fp(asst, pg.a) === pg.h;
-            if (cont && asst.length > pg.a) reply(tail(asst, pg.a), t);
-            else if (!cont) reply(asst, t);
-          }
+          // The same turn's text grown: only the new part (a word-aligned continuation).
+          const cont = !!asst && same && pg.a > 0 && fp(asst, pg.a) === pg.h;
+          // A reply past sessionpipe's cap arrives in turn.progress as "…" and its end:
+          // joined where the last text seen ended, as its start moves with every progress.
+          const kept = type === "turn.progress" && asst.length >= CAP && asst.startsWith("…");
+          const at = kept && !cont && same && pg.e ? findEnd(asst, pg.e, pg.f ?? 0) : -1;
+          // All of the last text was seen when its start is the indexed start (no gap, and
+          // not itself a kept end, which is CAP long).
+          const whole = !pg.g && pg.a < CAP ? pg.a : -1;
+          const end = at >= 0 && continues(asst, at, Array.isArray(pg.l) ? pg.l : [], whole) ? at : -1;
+          if (cont) {
+            if (asst.length > pg.a) reply(tail(asst, pg.a), t);
+          } else if (end >= 0) {
+            if (asst.length > end) reply(tail(asst, end), t);
+          } else if (asst) reply(asst, t);
           if (!parent) {
             if (!same) {
               pg.n = turn;
               pg.u = 0;
               pg.a = 0;
               pg.h = 0;
+              pg.e = 0;
+              pg.f = 0;
+              pg.g = 0;
+              pg.l = [];
             }
             if (user) pg.u = 1;
-            if (asst && asst.length >= pg.a) {
-              pg.a = asst.length;
-              pg.h = fp(asst);
+            if (asst) {
+              if (end >= 0) {
+                // A kept end that continues the last text: the indexed start grows with it,
+                // unless that text was read after a gap.
+                if (!pg.g) pg.a += asst.length - end;
+              } else if (kept && !cont) {
+                // A kept end that cannot be joined: indexed whole, after a gap.
+                pg.g = 1;
+              } else if (asst.length >= pg.a) {
+                pg.a = asst.length;
+                pg.h = fp(asst);
+                pg.g = 0;
+              } else pg.g = 1;
+              [pg.e, pg.f] = endFp(asst);
+              pg.l = endRungs(asst, kept);
             }
           }
         } else if (type === "tool.ended" && tier >= 1) {

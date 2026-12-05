@@ -138,6 +138,165 @@ describe("events source", () => {
     ]);
   });
 
+  describe("a reply past sessionpipe's 20,000-character cap", () => {
+    // packages/core/src/privacy/filter.ts: turn.progress keeps the end (capTail),
+    // turn.transcript keeps the start (cap).
+    const MAX = 20_000;
+    const capTail = (v: string) => (v.length > MAX ? `…${v.slice(v.length - MAX + 1)}` : v);
+    const capHead = (v: string) => (v.length > MAX ? `${v.slice(0, MAX)}…` : v);
+    const full = Array.from({ length: 6000 }, (_, i) => `w${i}`).join(" ");
+    /** The reply so far at about `n` characters, cut before a space. */
+    const upTo = (n: number) => (n >= full.length ? full : full.slice(0, full.lastIndexOf(" ", n)));
+    const progress = (n: number, turn = 1) => ev("turn.progress", { turn, user: "Go", assistant: capTail(upTo(n)) });
+    const counts = (docs: { field: string; text: string }[]) => {
+      const c = new Map<string, number>();
+      for (const d of docs)
+        if (d.field === "reply")
+          for (const w of d.text.split(/\s+/)) if (/^w\d+$/.test(w)) c.set(w, (c.get(w) ?? 0) + 1);
+      return c;
+    };
+
+    it("progress with a kept end and the head-capped transcript never repeat a word", async () => {
+      expect(full.length).toBeGreaterThan(34_000);
+      write([
+        ...[12_000, 19_000, 24_000, 30_000, 36_000].map((n) => progress(n)),
+        ev("turn.transcript", {
+          turn: 1,
+          user: "Go",
+          assistant: capHead(full),
+        }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      const c = counts(sink.docs);
+      expect(c.size).toBe(6000);
+      expect([...c.values()].every((n) => n === 1)).toBe(true);
+      expect(sink.docs.filter((d) => d.field === "reply").length).toBe(5);
+    });
+
+    it("continues from a cursor saved before the end fingerprint existed", async () => {
+      write([progress(12_000)]);
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      const sink = new Collect();
+      const r1 = await a.read(f!, { offset: 0 }, sink);
+      // The cursor shape older releases saved: { n, u, a, h } only.
+      const st = r1.state as { s: number[]; p: { n: number; u: number; a: number; h: number } };
+      const old = {
+        s: st.s,
+        p: { n: st.p.n, u: st.p.u, a: st.p.a, h: st.p.h },
+      };
+      // Hashes and lengths only: no word of the reply is kept in the cursor.
+      expect(
+        Object.values(st.p)
+          .flat()
+          .every((v) => typeof v === "number"),
+      ).toBe(true);
+      write([
+        progress(19_000),
+        progress(24_000),
+        ev("turn.transcript", {
+          turn: 1,
+          user: "Go",
+          assistant: capHead(upTo(24_000)),
+        }),
+      ]);
+      const [g] = await a.discover(testEnv(dir, dir));
+      await a.read(g!, { offset: r1.offset, state: old }, sink);
+      const c = counts(sink.docs);
+      expect(c.size).toBe(upTo(24_000).split(" ").length);
+      expect([...c.values()].every((n) => n === 1)).toBe(true);
+    });
+
+    it("a kept end that does not continue the last text is still indexed whole", async () => {
+      const other = Array.from({ length: 5000 }, (_, i) => `x${i}`).join(" ");
+      write([progress(12_000), ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(other) })]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      const last = sink.docs[sink.docs.length - 1]!;
+      expect(last.text.endsWith("x4999")).toBe(true);
+      expect(last.text.length).toBeGreaterThan(19_000);
+    });
+
+    it("a kept end past a gap is indexed whole, though the last end's line recurs in it", async () => {
+      const sep = `\n${"=".repeat(80)}\n`;
+      const p1 = `${full.slice(0, 8000)}${sep}`;
+      const p2 = `${p1}${full.slice(8000, 30_000)}${sep}${full.slice(30_000)}${sep}`;
+      write([
+        ev("turn.progress", { turn: 1, user: "Go", assistant: p1 }),
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p2) }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      // Not joined at the separator in its middle: everything it holds is indexed.
+      const kept = capTail(p2)
+        .split(/\s+/)
+        .filter((w) => /^w\d+$/.test(w));
+      const c = counts(sink.docs);
+      expect(kept.filter((w) => !c.has(w))).toEqual([]);
+    });
+
+    it("a kept end past a gap is indexed whole, though the last text's end is repeated in it", async () => {
+      // The last 1,024 characters of the first progress are printed again, once, more than
+      // 20,000 characters later: the place they recur is not where that progress ended.
+      const p1 = upTo(12_000);
+      const p2 = `${full} mustfindmarker ${p1.slice(-1024)} finalword`;
+      expect(p2.length - p1.length).toBeGreaterThan(MAX);
+      write([
+        ev("turn.progress", { turn: 1, user: "Go", assistant: p1 }),
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p2) }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      const last = sink.docs[sink.docs.length - 1]!;
+      expect(last.text).toContain("mustfindmarker");
+      expect(last.text.length).toBeGreaterThan(19_000);
+    });
+
+    it("a kept end past a gap after another kept end is indexed whole, though that end is repeated", async () => {
+      // As above, with a first progress that is itself past the cap, so its length is not known.
+      const p1 = upTo(24_000);
+      const p2 = `${full} ${full.slice(0, 12_000)} mustfindmarker ${p1.slice(-1024)} finalword`;
+      write([
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p1) }),
+        ev("turn.progress", { turn: 1, user: "Go", assistant: capTail(p2) }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      const last = sink.docs[sink.docs.length - 1]!;
+      expect(last.text).toContain("mustfindmarker");
+      expect(last.text.length).toBeGreaterThan(19_000);
+    });
+
+    it("a new turn's kept end is indexed whole, and its transcript is not skipped", async () => {
+      write([
+        progress(24_000, 2),
+        ev("turn.transcript", {
+          turn: 2,
+          user: "Go",
+          assistant: capHead(upTo(24_000)),
+        }),
+      ]);
+      const sink = new Collect();
+      const a = eventsAdapter();
+      const [f] = await a.discover(testEnv(dir, dir));
+      await a.read(f!, { offset: 0 }, sink);
+      // Nothing of the start was seen before the transcript: it is indexed, whole.
+      expect(counts(sink.docs).get("w0")).toBe(1);
+      expect(counts(sink.docs).get(upTo(24_000).split(" ").pop()!)).toBe(1);
+    });
+  });
+
   it("a tier upgrade of the same seq adds only what the lower copy lacked", async () => {
     const p = write([ev("turn.transcript", { turn: 1, user: "hidden", assistant: "hidden" }, { tier: 0, seq: 7 })]);
     write([ev("turn.transcript", { turn: 1, user: "Now visible", assistant: "Yes" }, { tier: 2, seq: 7 })]);
