@@ -72,6 +72,7 @@ import { LabelStore } from "./ui/labels.js";
 import { LimitsStore } from "./ui/limits.js";
 import { registerLocalMachine } from "./ui/localMachine.js";
 import { MarkStore } from "./ui/marks.js";
+import { registerSkills } from "./ui/skills.js";
 import { registerSpacesheepUi } from "./ui/spacesheep.js";
 import { Broadcast } from "./ui/stream.js";
 import { ViewerRegistry } from "./ui/viewers.js";
@@ -726,6 +727,10 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
       const t = setTimeout(() => void spacesheep?.pollMachines(), 1500);
       t.unref();
     },
+  });
+  registerSkills(router, uiGuard(uiKey), {
+    demo: () => !!demo,
+    putFile: (bytes, type) => control.putFile(bytes, type),
   });
   const themes = new ThemeRegistry(opts.themesDir ?? path.join(stateDir, "themes"), {
     bundledDir: bundled.view,

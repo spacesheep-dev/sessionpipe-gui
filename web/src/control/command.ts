@@ -9,6 +9,8 @@ import {
   POOL_SESSION,
   type PoolAction,
   type SessionKey,
+  SKILLS_SESSION,
+  type SkillCommandAction,
   type StartFile,
   type StartPermission,
 } from "@shared/api";
@@ -50,7 +52,19 @@ export type CommandFields =
   /** The machine's account pool (DESIGN §2.3), on `POOL_SESSION`: `account` for enable,
    *  disable, remove, refresh and login.complete (there: the pending login id), `order`
    *  for order (every account id), `code` for login.complete (the pasted `code#state`). */
-  | { kind: "pool"; action: PoolAction; account?: string; order?: string[]; code?: string };
+  | { kind: "pool"; action: PoolAction; account?: string; order?: string[]; code?: string }
+  /** Agent Skills management (CONTROL.md §6 `skill`), on `SKILLS_SESSION`. */
+  | {
+      kind: "skill";
+      action: SkillCommandAction;
+      slug: string;
+      harnesses?: string[];
+      hash?: string;
+      from?: string;
+      overwrite?: boolean;
+      removeCanonical?: boolean;
+      files?: StartFile[];
+    };
 
 /** A command's `files` as CONTROL.md §3.1 writes each: its four fields and nothing else an
  *  upload's answer may hold beside them (a picture's pixels, or anything a receiver adds). */
@@ -59,7 +73,14 @@ const signedFiles = (files: readonly StartFile[]): StartFile[] =>
 
 /** The command string, fields in the spec's order, no field a kind does not own. */
 export function commandString(machine: string, f: CommandFields): string {
-  const session = f.kind === "key.add" ? KEY_STORE_SESSION : f.kind === "pool" ? POOL_SESSION : f.session;
+  const session =
+    f.kind === "key.add"
+      ? KEY_STORE_SESSION
+      : f.kind === "pool"
+        ? POOL_SESSION
+        : f.kind === "skill"
+          ? SKILLS_SESSION
+          : f.session;
   const o: Record<string, unknown> = { v: 1, t: COMMAND_TYPE, machine, kind: f.kind, session };
   switch (f.kind) {
     case "prompt":
@@ -98,6 +119,16 @@ export function commandString(machine: string, f: CommandFields): string {
       if (f.account) o.pool_account = f.account;
       if (f.order) o.pool_order = [...f.order];
       if (f.code) o.pool_code = f.code;
+      break;
+    case "skill":
+      o.skill_action = f.action;
+      o.skill_slug = f.slug;
+      if (f.harnesses?.length) o.skill_harnesses = [...f.harnesses];
+      if (f.hash) o.skill_hash = f.hash;
+      if (f.from) o.skill_from = f.from;
+      if (f.overwrite !== undefined) o.skill_overwrite = f.overwrite;
+      if (f.removeCanonical !== undefined) o.skill_remove_canonical = f.removeCanonical;
+      if (f.files?.length) o.files = signedFiles(f.files);
       break;
   }
   o.nonce = nonce();
