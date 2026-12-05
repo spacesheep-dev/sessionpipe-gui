@@ -6,6 +6,10 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Setup discovers Codex hooks and notify configuration under `CODEX_HOME` when it is set.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
