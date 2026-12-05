@@ -523,7 +523,7 @@ describe("contrast", () => {
     const { contrastWarning } = requireRegistry();
     for (const b of BUILTIN_SKINS) expect(contrastWarning(b), b.id).toBeUndefined();
     const low = contrastWarning({ scheme: "light", tokens: { light: { "--fg-3": "oklch(0.7 0.01 60)" } } });
-    expect(low).toMatch(/^low contrast: --fg-3 on --bg \d\.\d:1, needs 4\.5 · --fg-3 on --bg-2/);
+    expect(low).toMatch(/^low contrast: --fg-3 on --bg \d\.\d:1, needs 5 · --fg-3 on --bg-2/);
     const both = contrastWarning({
       scheme: "both",
       tokens: { dark: { "--fg-4": "oklch(0.3 0 0)" }, light: { "--fg": "#000", "--bg": "#fff" } },
