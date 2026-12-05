@@ -63,7 +63,7 @@ pub fn rx_base(id: &str) -> String {
 }
 
 pub fn features() -> Vec<&'static str> {
-    let mut f = vec!["tray", "hotkey", "deeplink", "updater"];
+    let mut f = vec!["tray", "hotkey", "deeplink", "updater", "appIcon"];
     if cfg!(target_os = "macos") {
         f.push("autostart");
         // Only macOS has a notifier (macos/notify.rs). Elsewhere app_notify_* answer
@@ -77,6 +77,30 @@ pub fn features() -> Vec<&'static str> {
         f.push("vibrancy");
     }
     f
+}
+
+/// Applies the chosen app icon to the Dock / app switcher (macOS) or open windows (Windows/Linux).
+pub fn apply_icon<R: Runtime>(app: &AppHandle<R>, icon: crate::settings::AppIcon) {
+    #[cfg(target_os = "macos")]
+    {
+        if objc2::MainThreadMarker::new().is_some() {
+            crate::macos::icon::set(icon);
+        } else {
+            let _ = app.run_on_main_thread(move || crate::macos::icon::set(icon));
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let bytes: &[u8] = match icon {
+            crate::settings::AppIcon::Default => include_bytes!("../icons/icon.png"),
+            crate::settings::AppIcon::Silver => include_bytes!("../icons/icon-silver.png"),
+        };
+        if let Ok(img) = tauri::image::Image::from_bytes(bytes) {
+            for w in app.webview_windows().values() {
+                let _ = w.set_icon(img.clone());
+            }
+        }
+    }
 }
 
 /// Sidebar vibrancy ships only if measured cheap (§3.1); until then it is opt-in for the
@@ -259,6 +283,13 @@ fn build_main<R: Runtime>(app: &AppHandle<R>, initial_path: Option<&str>) -> tau
             builder
         };
     let w = builder.build()?;
+    #[cfg(not(target_os = "macos"))]
+    if handle.state::<Shell>().settings().app_icon == crate::settings::AppIcon::Silver {
+        if let Ok(img) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-silver.png"))
+        {
+            let _ = w.set_icon(img);
+        }
+    }
     // Size and place come back through the window-state plugin's own hook (calling
     // restore_state here as well deadlocked against that hook on a reopen).
     let shell = handle.state::<Shell>();
@@ -362,6 +393,7 @@ mod tests {
             cfg!(target_os = "macos")
         );
         assert!(features().contains(&"tray"));
+        assert!(features().contains(&"appIcon"));
     }
 
     #[test]

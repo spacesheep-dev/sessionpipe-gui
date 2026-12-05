@@ -21,6 +21,7 @@ export type Feature =
   | "autostart"
   | "deeplink"
   | "updater"
+  | "appIcon"
   | "signer"
   | "vibrancy"
   | "haptics"
@@ -61,6 +62,7 @@ const FEATURES: readonly string[] = [
   "autostart",
   "deeplink",
   "updater",
+  "appIcon",
   "signer",
   "vibrancy",
   "haptics",
