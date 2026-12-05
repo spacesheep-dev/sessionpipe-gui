@@ -33,6 +33,14 @@ pub struct NotifySettings {
     pub paused_until: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppIcon {
+    #[default]
+    Default,
+    Silver,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
@@ -41,6 +49,8 @@ pub struct AppSettings {
     pub dock_badge: bool,
     pub keep_running: bool,
     pub menu_bar_only: bool,
+    /// Dock / taskbar app icon finish ("default" dark tile or "silver" machined chassis).
+    pub app_icon: AppIcon,
     /// An accelerator such as "Control+Alt+N", or None (off, the default).
     pub hotkey: Option<String>,
     pub notifications: NotifySettings,
@@ -63,6 +73,7 @@ impl Default for AppSettings {
             dock_badge: true,
             keep_running: true,
             menu_bar_only: false,
+            app_icon: AppIcon::Default,
             hotkey: None,
             notifications: NotifySettings::default(),
             first_run_done: false,
@@ -126,6 +137,7 @@ mod tests {
         let mut s = AppSettings {
             hotkey: Some("Control+Alt+N".into()),
             keep_running: false,
+            app_icon: AppIcon::Silver,
             ..Default::default()
         };
         s.notifications.enabled = true;
@@ -142,6 +154,7 @@ mod tests {
             "dockBadge",
             "keepRunning",
             "menuBarOnly",
+            "appIcon",
             "hotkey",
             "notifications",
             "autoUpdate",
@@ -149,6 +162,7 @@ mod tests {
         ] {
             assert!(v.get(k).is_some(), "{k}");
         }
+        assert_eq!(v["appIcon"], "silver");
         assert_eq!(
             v["notifications"]["pausedUntil"],
             "2026-10-25T10:00:00.000Z"

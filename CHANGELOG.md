@@ -14,6 +14,17 @@ All notable changes to `sessionpipe-gui`. The format follows
   off the default port) lost it; the stopping receiver now writes the first one's entry
   back.
 
+## [0.8.19] - 2026-12-04
+
+### Added
+
+- **Selectable Machined Silver metallic app icon.** Adds an **App icon** picker
+  (`Dark` | `Silver`) in **Settings › General › Display** for the desktop app, featuring
+  a two-piece CNC brushed silver chassis finish with dark titanium mark and glossy
+  `#FF5A1F` enamel dot. Updates the macOS Dock & ⌘⇥ app switcher immediately (and window
+  / taskbar icons on Windows & Linux), reflects in **Settings › About**, and persists
+  across launches in `settings.json`.
+
 ## [0.8.18] - 2026-12-04
 
 ### Fixed
