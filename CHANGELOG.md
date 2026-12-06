@@ -6,6 +6,26 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
+### Added
+
+- **Triggers workbench (`/triggers`) and local RFC 0004 notice receiver.** Adds a
+  dedicated Triggers page to browse, create, edit, enable/disable, test-fire, and
+  delete scheduled and event-driven triggers across connected machines, plus a local
+  RFC 0004 trigger-notice receiver in the control plane with live delivery history and
+  run inspection.
+
+### Changed
+
+- **Machined Silver Chassis is now the default app icon.** Promoted the Machined Silver
+  metallic icon to the default across the desktop app (macOS `.icns`, Windows `.ico` and
+  Store tiles, Linux PNGs), mobile apps (opaque iOS `AppIcon-1024.png` and Android
+  adaptive/legacy mipmaps), and web/PWA brand icons (`favicon*`, `icon-192`, `icon-512`,
+  `icon-maskable-512`, `apple-touch-icon`). The Dark ink tile stays available as an
+  alternate finish in **Settings › General › Display**, and existing `settings.json`
+  files storing `"appIcon": "silver"` map cleanly to the new default.
+
 ## [0.8.19] - 2026-12-04
 
 ### Added
@@ -2532,7 +2552,11 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.16...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.19...v0.9.0
+[0.8.19]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.18...v0.8.19
+[0.8.18]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.17...v0.8.18
+[0.8.17]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.16...v0.8.17
 [0.8.16]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.15...v0.8.16
 [0.8.15]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.14...v0.8.15
 [0.8.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.13...v0.8.14
