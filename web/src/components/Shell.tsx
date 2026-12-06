@@ -189,6 +189,7 @@ const BUILTIN: NavItem[] = [
   { to: "/feed", key: "feed", label: "Feed", glyph: ICON.feed, group: 1 },
   { to: "/review", key: "review", label: "Review", glyph: ICON.review, group: 1 },
   { to: "/workflows", key: "workflows", label: "Workflows", glyph: ICON.workflows, group: 2 },
+  { to: "/triggers", key: "triggers", label: "Triggers", glyph: ICON.triggers, group: 2 },
   { to: "/skills", key: "skills", label: "Skills", glyph: ICON.skills, group: 2 },
   { to: "/machines", key: "machines", label: "Machines", glyph: ICON.machines, group: 2 },
 ];
@@ -223,7 +224,7 @@ const withUsage = (pages: NavItem[]): NavItem[] => {
 const ADVANCED_ONLY = new Set(["feed", "review"]);
 /** The pages that are a receiver's own doing (its workflows): not offered where the
  *  window shows a spacesheep account, which has no receiver. */
-const RECEIVER_ONLY = new Set(["workflows", "skills"]);
+const RECEIVER_ONLY = new Set(["workflows", "triggers", "skills"]);
 
 /** The page is the demo: the mock transport runs (mock/index.ts sets the mark), which is
  *  exactly when the yellow bar shows (mock/banner.ts). */

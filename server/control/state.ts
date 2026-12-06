@@ -18,10 +18,19 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import path from "node:path";
 import { ulid } from "sessionpipe-core";
 import type { ControlCommand, SignedCommand } from "sessionpipe-core/control";
-import type { Applied, ControlActivity, ControlOutcome, MachineControl, TrustedKey } from "../../shared/api.js";
+import type {
+  Applied,
+  ControlActivity,
+  ControlOutcome,
+  MachineControl,
+  OfferNoticeDelivery,
+  OfferNoticeInput,
+  ReceiverNoticeEntry,
+  TrustedKey,
+} from "../../shared/api.js";
 import { ConfigError, withoutBom } from "../config.js";
 import { DISPLAY_KEEP_MS, FileStore, PICTURE_TYPES } from "./files.js";
-import { type AckIn, type Hello, isFinal, MACHINE_RE } from "./parse.js";
+import { type AckIn, type Hello, isFinal, MACHINE_RE, type NoticeAckIn } from "./parse.js";
 import { type RemoteJobWord, RemoteSlice } from "./remote.js";
 import {
   activity,
@@ -166,12 +175,40 @@ function readMachinesFile(file: string): MachinesFile | null {
   return parsed as MachinesFile;
 }
 
-type Waiter = { resolve: (messages: MessageRow[]) => void; timer: NodeJS.Timeout };
+/** Wire shape of a trigger notice (schemas/v1/control-notice.json). */
+export interface WireNotice {
+  id: string;
+  topic: string;
+  event: string;
+  subject: string;
+  state?: string;
+  for?: string;
+  by?: string;
+  at: string;
+  expires_at: string;
+}
+
+interface HeldNoticeRow {
+  notice: WireNotice;
+  taken?: boolean;
+}
+
+const NOTICES_HELD_MAX = 200;
+const NOTICES_PER_POLL = 50;
+const NOTICE_TTL_MS = 24 * 3600_000;
+const NOTICE_LOG_MAX = 200;
+
+type Waiter = {
+  resolve: (batch: { messages: MessageRow[]; notices: WireNotice[] }) => void;
+  timer: NodeJS.Timeout;
+};
 
 export class ControlState {
   // The slice below holds these two maps themselves: they are filled and emptied, never replaced.
   private readonly machinesById = new Map<string, MachineRow>();
   private readonly queues = new Map<string, MessageRow[]>();
+  private readonly noticesByMachine = new Map<string, HeldNoticeRow[]>();
+  private readonly noticeLog: ReceiverNoticeEntry[] = [];
   private waiters = new Map<string, Set<Waiter>>();
   /** Device requests in flight, in memory only. */
   private devices = new Map<string, DeviceRequestRow>();
@@ -313,7 +350,7 @@ export class ControlState {
     for (const [id, set] of this.waiters) {
       for (const w of set) {
         clearTimeout(w.timer);
-        w.resolve([]);
+        w.resolve({ messages: [], notices: [] });
       }
       this.waiters.delete(id);
     }
@@ -393,6 +430,14 @@ export class ControlState {
     this.applyFacts(m, h);
     m.waiting = h.waiting;
     m.lastHelloAt = nowIso();
+    // Drop held notices no longer allowed by the machine's latest hello.triggers (RFC 0004 §14.3).
+    const held = this.noticesByMachine.get(m.id);
+    if (held?.length) {
+      const allowed = m.triggers?.on === true ? new Set(m.triggers.topics) : null;
+      const kept = allowed ? held.filter((r) => r.taken || allowed.has(r.notice.topic)) : held.filter((r) => r.taken);
+      if (kept.length) this.noticesByMachine.set(m.id, kept);
+      else this.noticesByMachine.delete(m.id);
+    }
     this.saveMachines();
   }
 
@@ -400,6 +445,7 @@ export class ControlState {
   removeMachine(id: string): boolean {
     if (!this.machinesById.delete(id)) return false;
     this.queues.delete(id);
+    this.noticesByMachine.delete(id);
     this.saveMachines();
     this.saveQueue(id);
     this.wake(id);
@@ -719,28 +765,171 @@ export class ControlState {
     this.onMachines();
   }
 
+  // --- trigger notices (RFC 0004 / CONTROL.md §14.2–§14.4) ------------------------
+
+  private pruneNotices(machineId: string, now = Date.now()): HeldNoticeRow[] {
+    const list = this.noticesByMachine.get(machineId);
+    if (!list?.length) return [];
+    const live = list.filter((r) => Date.parse(r.notice.expires_at) > now);
+    if (live.length !== list.length) {
+      if (live.length) this.noticesByMachine.set(machineId, live);
+      else this.noticesByMachine.delete(machineId);
+      for (const entry of this.noticeLog) {
+        if (entry.machineId === machineId && (entry.status === "queued" || entry.status === "taken")) {
+          if (Date.parse(entry.expiresAt) <= now) entry.status = "expired";
+        }
+      }
+    }
+    return live;
+  }
+
+  deliverableNotices(machineId: string): WireNotice[] {
+    const m = this.machinesById.get(machineId);
+    if (m?.triggers?.on !== true) return [];
+    const topics = new Set(m.triggers.topics);
+    return this.pruneNotices(machineId)
+      .filter((r) => !r.taken && topics.has(r.notice.topic))
+      .slice(0, NOTICES_PER_POLL)
+      .map((r) => r.notice);
+  }
+
+  /** Offer an unsigned notice to matching paired machines (or a specific `machineId`).
+   *  Replaces any existing held notice for the same (topic, subject) so latest wins. */
+  offerNotice(input: OfferNoticeInput, now = Date.now()): OfferNoticeDelivery[] {
+    const targets = input.machineId
+      ? [this.machinesById.get(input.machineId)].filter((m): m is MachineRow => !!m && !m.remote)
+      : [...this.machinesById.values()].filter((m) => !!m.tokenHash && !m.remote);
+    const deliveries: OfferNoticeDelivery[] = [];
+    for (const m of targets) {
+      const id = ulid(now);
+      if (!m.triggers?.on) {
+        deliveries.push({ machineId: m.id, machineName: m.name, id, result: "off" });
+        continue;
+      }
+      if (!m.triggers.topics.includes(input.topic)) {
+        deliveries.push({ machineId: m.id, machineName: m.name, id, result: "not_listed" });
+        continue;
+      }
+      const list = this.pruneNotices(m.id, now);
+      const notice: WireNotice = {
+        id,
+        topic: input.topic,
+        event: input.event ?? "notice.fired",
+        subject: input.subject,
+        ...(input.state ? { state: input.state } : {}),
+        ...(input.for ? { for: input.for } : {}),
+        ...(input.by ? { by: input.by } : {}),
+        at: new Date(now).toISOString(),
+        expires_at: new Date(now + NOTICE_TTL_MS).toISOString(),
+      };
+      const existingIdx = list.findIndex(
+        (r) => !r.taken && r.notice.topic === notice.topic && r.notice.subject === notice.subject,
+      );
+      let result: OfferNoticeDelivery["result"] = "queued";
+      if (existingIdx >= 0) {
+        list.splice(existingIdx, 1);
+        list.push({ notice });
+        result = "replaced";
+      } else if (list.length >= NOTICES_HELD_MAX) {
+        const dropIdx = list.findIndex((r) => !r.taken);
+        if (dropIdx < 0) {
+          deliveries.push({ machineId: m.id, machineName: m.name, id, result: "full" });
+          continue;
+        }
+        list.splice(dropIdx, 1);
+        list.push({ notice });
+      } else {
+        list.push({ notice });
+      }
+      this.noticesByMachine.set(m.id, list);
+      this.noticeLog.unshift({
+        id,
+        machineId: m.id,
+        machineName: m.name,
+        topic: notice.topic,
+        subject: notice.subject,
+        event: notice.event,
+        ...(notice.state ? { state: notice.state } : {}),
+        ...(notice.for ? { for: notice.for } : {}),
+        ...(notice.by ? { by: notice.by } : {}),
+        at: notice.at,
+        expiresAt: notice.expires_at,
+        status: "queued",
+      });
+      if (this.noticeLog.length > NOTICE_LOG_MAX) this.noticeLog.length = NOTICE_LOG_MAX;
+      deliveries.push({ machineId: m.id, machineName: m.name, id, result });
+      this.wake(m.id);
+    }
+    return deliveries;
+  }
+
+  ackNotices(m: MachineRow, acks: NoticeAckIn[]): { applied: number; unknown: number } {
+    const list = this.pruneNotices(m.id);
+    let applied = 0;
+    let unknown = 0;
+    for (const a of acks) {
+      const idx = list.findIndex((r) => r.notice.id === a.id);
+      const log = this.noticeLog.find((e) => e.id === a.id && e.machineId === m.id);
+      if (idx < 0 && !log) {
+        unknown++;
+        continue;
+      }
+      applied++;
+      if (a.outcome === "taken") {
+        if (idx >= 0) list[idx]!.taken = true;
+        if (log && log.status === "queued") log.status = "taken";
+      } else {
+        if (idx >= 0) list.splice(idx, 1);
+        if (log) {
+          log.status = a.outcome;
+          if (a.session) log.session = a.session;
+          if (a.code) log.code = a.code;
+        }
+      }
+    }
+    if (list.length) this.noticesByMachine.set(m.id, list);
+    else this.noticesByMachine.delete(m.id);
+    return { applied, unknown };
+  }
+
+  recentNotices(limit = 50): ReceiverNoticeEntry[] {
+    for (const id of this.noticesByMachine.keys()) this.pruneNotices(id);
+    return this.noticeLog.slice(0, limit).map((e) => ({ ...e }));
+  }
+
   /** The long-poll: what is deliverable now, or what arrives within `waitMs`, or []. */
-  poll(m: MachineRow, waitMs: number, signal?: AbortSignal): Promise<MessageRow[]> {
+  async poll(m: MachineRow, waitMs: number, signal?: AbortSignal): Promise<MessageRow[]> {
+    const batch = await this.pollWithNotices(m, waitMs, signal);
+    return batch.messages;
+  }
+
+  /** The long-poll including unsigned trigger notices (RFC 0004 §3). */
+  pollWithNotices(
+    m: MachineRow,
+    waitMs: number,
+    signal?: AbortSignal,
+  ): Promise<{ messages: MessageRow[]; notices: WireNotice[] }> {
     m.lastPollAt = nowIso();
     this.saveMachines();
-    const now = this.deliverable(m.id);
-    if (now.length || waitMs <= 0) return Promise.resolve(now);
-    return new Promise<MessageRow[]>((resolve) => {
+    const messages = this.deliverable(m.id);
+    const notices = this.deliverableNotices(m.id);
+    if (messages.length || notices.length || waitMs <= 0) return Promise.resolve({ messages, notices });
+    return new Promise<{ messages: MessageRow[]; notices: WireNotice[] }>((resolve) => {
       let set = this.waiters.get(m.id);
       if (!set) {
         set = new Set();
         this.waiters.set(m.id, set);
       }
       const w: Waiter = {
-        resolve: (msgs) => {
+        resolve: (batch) => {
           set?.delete(w);
           clearTimeout(w.timer);
           signal?.removeEventListener("abort", onAbort);
-          resolve(msgs);
+          resolve(batch);
         },
-        timer: setTimeout(() => w.resolve([]), waitMs),
+        timer: setTimeout(() => w.resolve({ messages: [], notices: [] }), waitMs),
       };
-      const onAbort = () => w.resolve([]);
+      const onAbort = () => w.resolve({ messages: [], notices: [] });
       signal?.addEventListener("abort", onAbort, { once: true });
       set.add(w);
     });
@@ -751,8 +940,9 @@ export class ControlState {
     const set = this.waiters.get(id);
     if (!set) return;
     const m = this.machinesById.get(id);
-    const msgs = m ? this.deliverable(id) : [];
-    for (const w of [...set]) w.resolve(msgs);
+    const messages = m ? this.deliverable(id) : [];
+    const notices = m ? this.deliverableNotices(id) : [];
+    for (const w of [...set]) w.resolve({ messages, notices });
   }
 
   // --- demo mode (server/demo/machine.ts) ------------------------------------------

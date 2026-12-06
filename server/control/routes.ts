@@ -4,9 +4,10 @@
 // else. A sink token on a machine call is 401, a machine token anywhere else is 401.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
+import { ROUTES } from "../../shared/api.js";
 import type { Ctx, Reply, Router } from "../http/router.js";
 import { HttpError, proxyEntry } from "../http/router.js";
-import { CODE_RE, MACHINE_RE, POLL_KEY_RE, parseAcks, parseHello } from "./parse.js";
+import { CODE_RE, MACHINE_RE, POLL_KEY_RE, parseAcks, parseHello, parseNoticeAcks, parseNoticeInput } from "./parse.js";
 import { type ControlState, keyOf, type MachineRow, type MessageRow, WAIT_MAX_S } from "./state.js";
 
 export interface MachineRouteDeps {
@@ -185,11 +186,18 @@ export function registerMachineRoutes(to: Router, d: MachineRouteDeps): void {
     const gone = new AbortController();
     const onClose = () => gone.abort();
     ctx.res.on("close", onClose);
-    const messages = await state.poll(m, wait * 1000, gone.signal);
+    const { messages, notices } = await state.pollWithNotices(m, wait * 1000, gone.signal);
     ctx.res.off("close", onClose);
     if (gone.signal.aborted) return undefined;
-    if (!messages.length) return { status: 204, headers: { "cache-control": "no-store" } };
-    return { status: 200, json: { messages: messages.map(wireMessage) }, headers: { "cache-control": "no-store" } };
+    if (!messages.length && !notices.length) return { status: 204, headers: { "cache-control": "no-store" } };
+    return {
+      status: 200,
+      json: {
+        messages: messages.map(wireMessage),
+        ...(notices.length ? { notices } : {}),
+      },
+      headers: { "cache-control": "no-store" },
+    };
   });
 
   router.post(`${base}/ack`, async (ctx): Promise<Reply> => {
@@ -197,6 +205,29 @@ export function registerMachineRoutes(to: Router, d: MachineRouteDeps): void {
     const acks = parseAcks(await ctx.json(4 * 1024 * 1024), () => new Date().toISOString());
     if (!acks) throw new HttpError(400, { reason: "bad_request", error: "Send control-ack.json." });
     return { status: 202, json: state.ack(m, acks) };
+  });
+
+  // CONTROL.md §14.4: the daemon's notice outcomes (`ran`, `refused`, `taken`, `no_match`, etc.).
+  router.post(`${base}/notices/ack`, async (ctx): Promise<Reply> => {
+    const m = machineGate(state, ctx);
+    const acks = parseNoticeAcks(await ctx.json(256 * 1024), () => new Date().toISOString());
+    if (!acks) throw new HttpError(400, { reason: "bad_request", error: "Send control-notice-ack.json." });
+    return { status: 202, json: state.ackNotices(m, acks) };
+  });
+
+  // RFC 0004 local notice webhook: scripts, git hooks, or local build tools authenticated with
+  // the receiver's sink token can offer an unsigned notice to machines that listed its topic.
+  router.post(ROUTES.notices, async (ctx): Promise<Reply> => {
+    if (!secretEquals(ctx.bearer(), d.sinkToken()))
+      throw unauthorized("Present the receiver's sink token as a Bearer token.");
+    const input = parseNoticeInput(await ctx.json(16 * 1024));
+    if (!input) {
+      throw new HttpError(400, {
+        reason: "bad_request",
+        error: "Send a valid notice: topic, subject, optional event, state, for, by, machineId (no extra fields).",
+      });
+    }
+    return { status: 202, json: { deliveries: state.offerNotice(input) } };
   });
 
   // HTTP.md §3: a file a start names, by its hash, to a machine paired here (one account

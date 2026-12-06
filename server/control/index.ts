@@ -14,6 +14,9 @@ import {
   type ControlActivity,
   type KeyType,
   type MachineControl,
+  type OfferNoticeDelivery,
+  type OfferNoticeInput,
+  type ReceiverNoticeEntry,
   ROUTES,
   type StreamMessage,
 } from "../../shared/api.js";
@@ -114,6 +117,10 @@ export interface Control {
   deviceRequest(id: string): { status: DeviceRequestRow["status"]; digits: string; machine?: string } | undefined;
   /** Stage a file in the receiver's FileStore so a signed command can reference it by sha256. */
   putFile(bytes: Buffer, type: string): { sha256: string; size: number };
+  /** Offer an unsigned trigger notice to paired machines listening on its topic (RFC 0004 §3). */
+  offerNotice(input: OfferNoticeInput): OfferNoticeDelivery[];
+  /** Recent notices offered through this receiver and their latest outcomes. */
+  recentNotices(limit?: number): ReceiverNoticeEntry[];
   /** The kinds of key this receiver takes: passkeys, and device keys once its core verifies them. */
   keyTypes: KeyType[];
   /** Demo mode's machines (server/demo/machine.ts), in the rows a paired daemon fills. */
@@ -243,6 +250,8 @@ export function createControl(deps: ControlDeps): Control {
       return () => listeners.delete(l);
     },
     putFile: (bytes, type) => state.files.put(bytes, type),
+    offerNotice: (input) => state.offerNotice(input),
+    recentNotices: (limit) => state.recentNotices(limit),
     demo: {
       machine: (id, hello) => state.demoMachine(id, hello),
       hello: (id, hello) => state.demoHello(id, hello),
@@ -256,6 +265,7 @@ export function createControl(deps: ControlDeps): Control {
       session_tools: [],
       signing: { rp_id: rpId(), algs: [-7, -257], ...(device ? { key_types: keyTypes } : {}) },
       files: true,
+      notices: true,
       ...INHERIT_SIGNAL,
     }),
     close: () => {

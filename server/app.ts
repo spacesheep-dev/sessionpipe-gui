@@ -75,6 +75,7 @@ import { MarkStore } from "./ui/marks.js";
 import { registerSkills } from "./ui/skills.js";
 import { registerSpacesheepUi } from "./ui/spacesheep.js";
 import { Broadcast } from "./ui/stream.js";
+import { registerTriggers } from "./ui/triggers.js";
 import { ViewerRegistry } from "./ui/viewers.js";
 
 export interface AppOptions {
@@ -731,6 +732,18 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
   registerSkills(router, uiGuard(uiKey), {
     demo: () => !!demo,
     putFile: (bytes, type) => control.putFile(bytes, type),
+  });
+  registerTriggers(router, uiGuard(uiKey), {
+    demo: () => !!demo,
+    receiverHost: () => {
+      try {
+        return new URL(home()).host;
+      } catch {
+        return `localhost:${port}`;
+      }
+    },
+    offerNotice: (input) => control.offerNotice(input),
+    recentNotices: (limit) => control.recentNotices(limit),
   });
   const themes = new ThemeRegistry(opts.themesDir ?? path.join(stateDir, "themes"), {
     bundledDir: bundled.view,

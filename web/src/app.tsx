@@ -40,6 +40,7 @@ import { Setup } from "./pages/Setup";
 import { Shortcuts } from "./pages/Shortcuts";
 import { Skills } from "./pages/Skills";
 import { Themes } from "./pages/Themes";
+import { Triggers } from "./pages/Triggers";
 import { Usage } from "./pages/Usage";
 import { PhonePage } from "./phone/PhonePage";
 import { markSetupSeen, refreshSetup, setupSeen, useSetupStatus } from "./setup/api";
@@ -190,6 +191,7 @@ export function App() {
       {route.name === "feed" && <Feed />}
       {route.name === "review" && <Review />}
       {route.name === "workflows" && <Workflows view="list" />}
+      {route.name === "triggers" && <Triggers />}
       {route.name === "skills" && <Skills />}
       {route.name === "workflow" && <Workflows key={route.id} view="workflow" id={route.id} />}
       {route.name === "workflowRun" && <Workflows key={route.id} view="run" id={route.id} />}
@@ -235,7 +237,7 @@ const FIRST_RUN_WAIT_MS = 3000;
 
 /** Where each list page was scrolled to, by path, for Back. */
 const scrolled = new Map<string, number>();
-const LIST_PAGES = new Set(["board", "inbox", "feed", "machines", "search", "workflows", "skills"]);
+const LIST_PAGES = new Set(["board", "inbox", "feed", "machines", "search", "workflows", "triggers", "skills"]);
 /** Each history entry this page made is stamped with its place in the walk, so a path
  *  change can tell Back (an entry stamped earlier) from a new page (no stamp yet). The
  *  popstate event cannot: the router reads the URL on any render, and a live stream

@@ -29,6 +29,7 @@ export type Route =
   | { name: "themes" }
   | { name: "review" }
   | { name: "workflows" }
+  | { name: "triggers" }
   | { name: "skills" }
   /** The editor on one workflow (`new` opens a fresh one; `?template=` a template's copy). */
   | { name: "workflow"; id: string }
@@ -137,6 +138,7 @@ export function parseRoute(pathWithSearch: string): Route {
   if (path === "/themes") return { name: "themes" };
   if (path === "/review") return { name: "review" };
   if (path === "/workflows") return { name: "workflows" };
+  if (path === "/triggers") return { name: "triggers" };
   if (path === "/skills") return { name: "skills" };
   const wr = /^\/workflows\/runs\/([^/]+)\/?$/.exec(path);
   if (wr?.[1]) return { name: "workflowRun", id: decodeURIComponent(wr[1]) };

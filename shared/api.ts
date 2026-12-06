@@ -436,6 +436,16 @@ export interface MachineControl {
   /** Hello `skills` (CONTROL.md §2 `skills`): the machine's discovered Agent Skills and
    *  skill-capable harnesses. Absent on daemons that predate skills. */
   skills?: MachineSkills;
+  /** Hello `triggers` (CONTROL.md §14): whether triggers are on and which topics this
+   *  computer listens for from this receiver. Never carries rules, folders, or words. */
+  triggers?: MachineTriggers;
+}
+
+/** What a machine's hello says of its triggers (RFC 0004 / CONTROL.md §14): on/off and
+ *  the list of topics this receiver may send notices for. */
+export interface MachineTriggers {
+  on: boolean;
+  topics: string[];
 }
 
 /** How a machine hands a message to a session, the first that fits (sessionpipe CONTROL.md
@@ -620,6 +630,130 @@ export interface LocalSkillsSnapshot {
   detectedHarnesses: SkillHarnessId[];
   skills: LocalSkill[];
   collections: SkillCollection[];
+}
+
+// ---------- Triggers (RFC 0004 / CONTROL.md §14) ----------------------------------------
+
+export type TriggerSource =
+  | { kind: "notice"; receiver: string; topic: string; event?: string }
+  | { kind: "clock"; every: string };
+
+export interface TriggerWhen {
+  state?: string[];
+  for?: string[];
+  by?: string[];
+}
+
+export type TriggerTarget = { kind: "start"; harness: string } | { kind: "continue"; session: string };
+
+export type TriggerOutcome = "ran" | "refused" | "failed" | "taken" | "missed";
+
+export interface TriggerHistoryEntry {
+  at: string;
+  rule: string;
+  subject?: string;
+  state?: string;
+  outcome: TriggerOutcome;
+  session?: string;
+  code?: string;
+  detail?: string;
+  durationMs?: number;
+}
+
+export interface TriggerRuleSummary {
+  name: string;
+  paused: boolean;
+  source: TriggerSource;
+  when?: TriggerWhen;
+  subject?: string;
+  target: TriggerTarget;
+  folder: string;
+  level: StartPermission;
+  effectiveLevel: StartPermission;
+  effectiveWhy?: string;
+  tools: string[];
+  capPerDay: number;
+  runsToday: number;
+  words: string;
+  /** Shell-safe `sessionpipe trigger add ...` line that recreates this rule. */
+  line: string;
+  /** Terminal command to resume this rule when paused. */
+  resumeLine: string;
+  lastRun?: TriggerHistoryEntry;
+}
+
+export type NoticeAckOutcome = "taken" | "ran" | "refused" | "no_match" | "duplicate" | "expired" | "failed";
+
+export interface ReceiverNoticeEntry {
+  id: string;
+  machineId: string;
+  machineName: string;
+  topic: string;
+  subject: string;
+  event?: string;
+  state?: string;
+  for?: string;
+  by?: string;
+  at: string;
+  expiresAt: string;
+  status: "queued" | NoticeAckOutcome;
+  session?: string;
+  code?: string;
+}
+
+export interface LocalTriggersSnapshot {
+  available: boolean;
+  demo?: boolean;
+  on: boolean;
+  machineMode?: MachineMode;
+  machineFolders: string[];
+  receiverHost: string;
+  rulesFile: string;
+  rules: TriggerRuleSummary[];
+  history: TriggerHistoryEntry[];
+  receiverNotices: ReceiverNoticeEntry[];
+  problems: string[];
+}
+
+export interface TriggerTestInput {
+  name: string;
+  subject?: string;
+  state?: string;
+  for?: string;
+  by?: string;
+}
+
+export interface TriggerTestResult {
+  rule: string;
+  wouldRun: boolean;
+  effectiveLevel?: StartPermission;
+  effectiveWhy?: string;
+  folder?: string;
+  target?: string;
+  renderedWords?: string;
+  reason?: string;
+  code?: string;
+}
+
+export interface OfferNoticeInput {
+  topic: string;
+  subject: string;
+  event?: string;
+  state?: string;
+  for?: string;
+  by?: string;
+  machineId?: string;
+}
+
+export interface OfferNoticeDelivery {
+  machineId: string;
+  machineName: string;
+  id: string;
+  result: "queued" | "replaced" | "not_listed" | "off" | "full";
+}
+
+export interface OfferNoticeResult {
+  deliveries: OfferNoticeDelivery[];
 }
 
 /** What a `pool` command asks for (CONTROL.md, the pool). `on` / `off` switch the pool and
@@ -2024,6 +2158,9 @@ export const ROUTES = {
   wellKnown: "/.well-known/sessionpipe",
   events: "/api/sessionpipe/v1/events",
   control: "/api/sessionpipe/v1/control",
+  /** POST, sink-token authenticated: offer an unsigned trigger notice (RFC 0004 §3) to
+   *  paired machines whose hello listed its topic. */
+  notices: "/api/notices",
   native: "/api/sessionpipe/v1/native",
   /** GET, plain http, UI key: the steps that get a phone to trust the local CA (TLS mode). */
   trust: "/trust",
@@ -2059,6 +2196,9 @@ export const ROUTES = {
     /** Local Agent Skills library, collections, and bundle packing under `/api/ui/skills/*`.
      *  Loopback-only for real filesystem access; demo fixtures when demo mode is active. */
     skills: "/api/ui/skills",
+    /** Local Triggers inspector, dry-run tester, narrowing actions (off/pause/remove),
+     *  and local receiver notice sender under `/api/ui/triggers/*`. */
+    triggers: "/api/ui/triggers",
     /** GET → image/svg+xml: the LAN URL with the UI key, for a phone camera. */
     qr: "/api/ui/qr.svg",
     /** Everything under it is the control channel's UI side (server/control/README.md),
