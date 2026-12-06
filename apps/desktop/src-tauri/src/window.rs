@@ -285,8 +285,7 @@ fn build_main<R: Runtime>(app: &AppHandle<R>, initial_path: Option<&str>) -> tau
     let w = builder.build()?;
     #[cfg(not(target_os = "macos"))]
     if handle.state::<Shell>().settings().app_icon == crate::settings::AppIcon::Dark {
-        if let Ok(img) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-dark.png"))
-        {
+        if let Ok(img) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-dark.png")) {
             let _ = w.set_icon(img);
         }
     }
