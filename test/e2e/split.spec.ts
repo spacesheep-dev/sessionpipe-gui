@@ -697,9 +697,33 @@ test.describe("split panel", () => {
       expect(state.mainOverflowY).toBe("hidden");
       expect(state.windowScrollY).toBe(0);
 
+      // Under the covering panel the pointer is off the list, so the board is not held: the
+      // demo's sessions add and move cards, and the page scrolls on by their height to keep
+      // what is on screen in place. So window.scrollY need not come back to the number it
+      // had. What must hold is that the page did not move under the reader: a card that is
+      // on the board before and after the close is where it was in the window.
+      const tops = () =>
+        page.evaluate(() =>
+          Object.fromEntries(
+            [...document.querySelectorAll<HTMLAnchorElement>("article.card a.card-link")].map((a) => [
+              a.getAttribute("href"),
+              a.getBoundingClientRect().top,
+            ]),
+          ),
+        );
+      const before = await tops();
       await page.keyboard.press("Escape");
       await expect(panel(page)).not.toHaveClass(/panel--open/);
-      await expect.poll(() => page.evaluate((want) => Math.abs(window.scrollY - want), beforeY)).toBeLessThanOrEqual(2);
+      await expect
+        .poll(async () => {
+          const after = await tops();
+          const moved = Object.keys(before)
+            .filter((k) => k in after)
+            .map((k) => Math.abs(after[k]! - before[k]!));
+          return Math.min(...moved);
+        })
+        .toBeLessThanOrEqual(2);
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     });
   });
 

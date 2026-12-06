@@ -1065,7 +1065,9 @@ test.describe("phone: new session", () => {
       const look = await tinted(discard);
       expect(look.color).toBe(look.tint);
       expect(look.weight).toBeLessThan(600);
-      expect((await discard.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // 44 CSS px, less the float rounding of a box measured at 3 device px to the px
+      // (43.99997 on the CI runner).
+      expect((await discard.boundingBox())!.height).toBeGreaterThanOrEqual(44 - 0.01);
       // Cancel is no discard: the sheet closes, and opens again with the words.
       await page.locator("[data-ns-cancel]").click();
       await expect(sheet).toHaveCount(0);
