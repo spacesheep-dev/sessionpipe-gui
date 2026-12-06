@@ -1928,27 +1928,32 @@ test("in the phone app a board that can't reach its computer names it, with Retr
   expect(scripts.filter((s) => /StartHere/.test(s))).toEqual([]);
 });
 
-test("Settings › General › App icon switches between Dark and Machined Silver and updates About", async ({ page }) => {
+test("Settings › General › App icon defaults to Silver, switches to Dark, and updates About", async ({ page }) => {
   await openInShell(page, "/?settings=general", { receiver: true, firstRunDone: true });
   const dlg = page.getByRole("dialog", { name: "Settings" });
   await expect(dlg).toBeVisible({ timeout: 15_000 });
-  const darkTile = dlg.locator("label[data-app-icon='default']");
-  const silverTile = dlg.locator("label[data-app-icon='silver']");
-  await expect(darkTile).toHaveClass(/tile--on/);
-  await expect(silverTile).toBeVisible();
-
-  await silverTile.click();
+  const silverTile = dlg.locator("label[data-app-icon='default']");
+  const darkTile = dlg.locator("label[data-app-icon='dark']");
   await expect(silverTile).toHaveClass(/tile--on/);
-  await expect.poll(async () => (await settingsSent(page))?.appIcon).toBe("silver");
+  await expect(darkTile).toBeVisible();
 
-  // Settings › About reflects the Machined Silver icon too
+  // Settings › About reflects the Machined Silver default icon
   await dlg.getByRole("tab", { name: "About" }).click();
   await expect(dlg.locator(".about-icon svg linearGradient").first()).toBeAttached();
 
-  // Switch back to Dark
+  // Switch to Dark
   await dlg.getByRole("tab", { name: "General" }).click();
   await darkTile.click();
   await expect(darkTile).toHaveClass(/tile--on/);
+  await expect.poll(async () => (await settingsSent(page))?.appIcon).toBe("dark");
+
+  await dlg.getByRole("tab", { name: "About" }).click();
+  await expect(dlg.locator(".about-icon svg linearGradient")).toHaveCount(0);
+
+  // Switch back to Silver
+  await dlg.getByRole("tab", { name: "General" }).click();
+  await silverTile.click();
+  await expect(silverTile).toHaveClass(/tile--on/);
   await expect.poll(async () => (await settingsSent(page))?.appIcon).toBe("default");
 });
 

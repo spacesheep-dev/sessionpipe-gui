@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "./bridge";
 
-export type AppIconChoice = "default" | "silver";
+export type AppIconChoice = "default" | "dark";
 
 export interface AppSettings {
   launchAtLogin: boolean;
@@ -13,7 +13,7 @@ export interface AppSettings {
   dockBadge: boolean;
   keepRunning: boolean;
   menuBarOnly: boolean;
-  /** Dock / taskbar icon finish ("default" dark tile or "silver" machined chassis). */
+  /** Dock / taskbar icon finish ("default" machined silver chassis or "dark" ink tile). */
   appIcon?: AppIconChoice;
   /** The New session shortcut, an accelerator ("Control+Alt+N"), or null (off). It
    *  changes through app_shortcut_set, which can fail (taken by another app). */

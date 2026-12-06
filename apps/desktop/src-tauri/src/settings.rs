@@ -37,8 +37,9 @@ pub struct NotifySettings {
 #[serde(rename_all = "kebab-case")]
 pub enum AppIcon {
     #[default]
+    #[serde(alias = "silver")]
     Default,
-    Silver,
+    Dark,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,7 +50,7 @@ pub struct AppSettings {
     pub dock_badge: bool,
     pub keep_running: bool,
     pub menu_bar_only: bool,
-    /// Dock / taskbar app icon finish ("default" dark tile or "silver" machined chassis).
+    /// Dock / taskbar app icon finish ("default" machined silver chassis or "dark" ink tile).
     pub app_icon: AppIcon,
     /// An accelerator such as "Control+Alt+N", or None (off, the default).
     pub hotkey: Option<String>,
@@ -137,7 +138,7 @@ mod tests {
         let mut s = AppSettings {
             hotkey: Some("Control+Alt+N".into()),
             keep_running: false,
-            app_icon: AppIcon::Silver,
+            app_icon: AppIcon::Dark,
             ..Default::default()
         };
         s.notifications.enabled = true;
@@ -162,11 +163,14 @@ mod tests {
         ] {
             assert!(v.get(k).is_some(), "{k}");
         }
-        assert_eq!(v["appIcon"], "silver");
+        assert_eq!(v["appIcon"], "dark");
         assert_eq!(
             v["notifications"]["pausedUntil"],
             "2026-10-25T10:00:00.000Z"
         );
+        // Legacy "silver" value from v0.8.19 maps to Default now that silver is the default.
+        std::fs::write(path(&dir), br#"{"appIcon":"silver"}"#).unwrap();
+        assert_eq!(load(&dir).app_icon, AppIcon::Default);
         // Unknown and missing fields are tolerated.
         std::fs::write(path(&dir), br#"{"menuBar":false,"future":1}"#).unwrap();
         let l = load(&dir);

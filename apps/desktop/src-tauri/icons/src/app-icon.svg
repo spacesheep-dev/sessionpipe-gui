@@ -1,1 +1,81 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><title>sessionpipe</title><defs><path id="sp-mac1024-b" d="M627.555 100c103.765 0 155.648 0 195.281 20.194a185.278 185.278 0 0 1 80.97 80.97c20.194 39.633 20.194 91.516 20.194 195.281L924 627.555c0 103.765 0 155.648 -20.194 195.281a185.278 185.278 0 0 1 -80.97 80.97c-39.633 20.194 -91.516 20.194 -195.281 20.194L396.445 924c-103.765 0 -155.648 0 -195.281 -20.194a185.278 185.278 0 0 1 -80.97 -80.97c-20.194 -39.633 -20.194 -91.516 -20.194 -195.281L100 396.445c0 -103.765 0 -155.648 20.194 -195.281a185.278 185.278 0 0 1 80.97 -80.97c39.633 -20.194 91.516 -20.194 195.281 -20.194Z"/><linearGradient id="sp-mac1024-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#222222"/><stop offset="1" stop-color="#111111"/></linearGradient><filter id="sp-mac1024-s" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="34.13" stdDeviation="34.13" flood-color="#000" flood-opacity="0.22"/><feDropShadow dx="0" dy="4.876" stdDeviation="4.876" flood-color="#000" flood-opacity="0.12"/></filter><clipPath id="sp-mac1024-c"><use href="#sp-mac1024-b"/></clipPath><mask id="sp-mac1024-m"><rect width="1024" height="1024" fill="#fff"/><use href="#sp-mac1024-b" transform="translate(0 3.657)" fill="#000"/></mask></defs><use href="#sp-mac1024-b" fill="#000" filter="url(#sp-mac1024-s)"/><use href="#sp-mac1024-b" fill="url(#sp-mac1024-g)"/><g clip-path="url(#sp-mac1024-c)"><use href="#sp-mac1024-b" fill="#fff" fill-opacity="0.1" mask="url(#sp-mac1024-m)"/></g><g clip-path="url(#sp-mac1024-c)"><use href="#sp-mac1024-b" fill="none" stroke="#fff" stroke-opacity="0.04" stroke-width="4.876"/></g><g transform="translate(241.396 241.396) scale(8.456)"><g fill="none" stroke-linecap="round" stroke-width="5.5"><path d="M9 47C20 47 19 32 29 32" stroke="#454545"/><path d="M9 32H29" stroke="#454545"/><path d="M9 17C20 17 19 32 29 32" stroke="#454545"/><path d="M29 32H38" stroke="#DADADA"/></g><circle cx="51" cy="32" r="7" fill="#FF5A1F"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>sessionpipe — Machined Silver Chassis</title>
+  <defs>
+    <path id="v3-sq" d="M627.555 100c103.765 0 155.648 0 195.281 20.194a185.278 185.278 0 0 1 80.97 80.97c20.194 39.633 20.194 91.516 20.194 195.281L924 627.555c0 103.765 0 155.648 -20.194 195.281a185.278 185.278 0 0 1 -80.97 80.97c-39.633 20.194 -91.516 20.194 -195.281 20.194L396.445 924c-103.765 0 -155.648 0 -195.281 -20.194a185.278 185.278 0 0 1 -80.97 -80.97c-20.194 -39.633 -20.194 -91.516 -20.194 -195.281L100 396.445c0 -103.765 0 -155.648 20.194 -195.281a185.278 185.278 0 0 1 80.97 -80.97c39.633 -20.194 91.516 -20.194 195.281 -20.194Z"/>
+    <clipPath id="v3-clip"><use href="#v3-sq"/></clipPath>
+    <filter id="v3-shadow" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="34.13" stdDeviation="34.13" flood-color="#000" flood-opacity="0.28"/>
+      <feDropShadow dx="0" dy="4.876" stdDeviation="4.876" flood-color="#000" flood-opacity="0.14"/>
+    </filter>
+    <!-- Polished metallic silver outer bezel -->
+    <linearGradient id="v3-outer" x1="0" y1="0" x2="0.92" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="28%" stop-color="#DDE4EE"/>
+      <stop offset="54%" stop-color="#96A1B3"/>
+      <stop offset="80%" stop-color="#C8D1DF"/>
+      <stop offset="100%" stop-color="#F1F5FA"/>
+    </linearGradient>
+    <!-- Inset CNC brushed platinum-silver face -->
+    <linearGradient id="v3-inner" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#ECF0F6"/>
+      <stop offset="38%" stop-color="#CCD4E1"/>
+      <stop offset="72%" stop-color="#ADB8C8"/>
+      <stop offset="100%" stop-color="#C6CFD9"/>
+    </linearGradient>
+    <radialGradient id="v3-radial" cx="32%" cy="20%" r="74%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.76"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#3A4354" stop-opacity="0.26"/>
+    </radialGradient>
+    <linearGradient id="v3-groove" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#586375" stop-opacity="0.6"/>
+      <stop offset="48%" stop-color="#8994A6" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+    </linearGradient>
+    <filter id="v3-grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.75 0.018" numOctaves="2" seed="11" result="noise"/>
+      <feColorMatrix type="saturate" values="0" in="noise" result="gray"/>
+      <feComponentTransfer in="gray">
+        <feFuncA type="linear" slope="0.045"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="v3-raised" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#1E2534" flood-opacity="0.28"/>
+      <feDropShadow dx="0" dy="-1.2" stdDeviation="0.8" flood-color="#FFFFFF" flood-opacity="0.55"/>
+    </filter>
+    <radialGradient id="v3-dotshadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6B1E02" stop-opacity="0.4"/>
+      <stop offset="65%" stop-color="#6B1E02" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#6B1E02" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="v3-dot" cx="36%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FF925A"/>
+      <stop offset="44%" stop-color="#FF5A1F"/>
+      <stop offset="100%" stop-color="#CC3604"/>
+    </radialGradient>
+  </defs>
+
+  <use href="#v3-sq" fill="#000" filter="url(#v3-shadow)"/>
+  <g clip-path="url(#v3-clip)">
+    <use href="#v3-sq" fill="url(#v3-outer)"/>
+    <g transform="translate(512 512) scale(0.915) translate(-512 -512)">
+      <use href="#v3-sq" fill="url(#v3-inner)"/>
+      <use href="#v3-sq" fill="url(#v3-radial)"/>
+      <rect x="100" y="100" width="824" height="824" filter="url(#v3-grain)" opacity="0.88"/>
+      <use href="#v3-sq" fill="none" stroke="url(#v3-groove)" stroke-width="8"/>
+    </g>
+    <use href="#v3-sq" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="6"/>
+  </g>
+
+  <g transform="translate(241.396 241.396) scale(8.456)">
+    <g fill="none" stroke-linecap="round" stroke-width="5.5" filter="url(#v3-raised)">
+      <path d="M9 47C20 47 19 32 29 32" stroke="#505A6B"/>
+      <path d="M9 32H29" stroke="#505A6B"/>
+      <path d="M9 17C20 17 19 32 29 32" stroke="#505A6B"/>
+      <path d="M29 32H38" stroke="#131720"/>
+    </g>
+    <circle cx="51" cy="33.5" r="9.5" fill="url(#v3-dotshadow)"/>
+    <circle cx="51" cy="32" r="7" fill="url(#v3-dot)"/>
+    <ellipse cx="48.8" cy="29.3" rx="2.6" ry="1.5" transform="rotate(-24 48.8 29.3)" fill="#FFFFFF" fill-opacity="0.52"/>
+  </g>
+</svg>
