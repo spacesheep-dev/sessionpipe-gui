@@ -93,7 +93,7 @@ pub fn apply_icon<R: Runtime>(app: &AppHandle<R>, icon: crate::settings::AppIcon
     {
         let bytes: &[u8] = match icon {
             crate::settings::AppIcon::Default => include_bytes!("../icons/icon.png"),
-            crate::settings::AppIcon::Silver => include_bytes!("../icons/icon-silver.png"),
+            crate::settings::AppIcon::Dark => include_bytes!("../icons/icon-dark.png"),
         };
         if let Ok(img) = tauri::image::Image::from_bytes(bytes) {
             for w in app.webview_windows().values() {
@@ -284,8 +284,8 @@ fn build_main<R: Runtime>(app: &AppHandle<R>, initial_path: Option<&str>) -> tau
         };
     let w = builder.build()?;
     #[cfg(not(target_os = "macos"))]
-    if handle.state::<Shell>().settings().app_icon == crate::settings::AppIcon::Silver {
-        if let Ok(img) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-silver.png"))
+    if handle.state::<Shell>().settings().app_icon == crate::settings::AppIcon::Dark {
+        if let Ok(img) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon-dark.png"))
         {
             let _ = w.set_icon(img);
         }

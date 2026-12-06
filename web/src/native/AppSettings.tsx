@@ -159,8 +159,8 @@ export default function AppSettings() {
 }
 
 const APP_ICONS: { value: AppIconChoice; label: string }[] = [
-  { value: "default", label: "Dark" },
-  { value: "silver", label: "Silver" },
+  { value: "default", label: "Silver" },
+  { value: "dark", label: "Dark" },
 ];
 
 /** Settings › General › Display: Dock / app-switcher icon finish (desktop shell only). */
@@ -171,7 +171,7 @@ export function AppIconRow() {
     if (!settings.get()) void loadSettings();
   }, []);
   if (!f.has("appIcon")) return null;
-  const active: AppIconChoice = s?.appIcon === "silver" ? "silver" : "default";
+  const active: AppIconChoice = s?.appIcon === "dark" ? "dark" : "default";
   const pick = (appIcon: AppIconChoice) => {
     if (appIcon === active) return;
     void patchSettings({ appIcon }).catch(() => {});
@@ -202,7 +202,7 @@ export function AboutAppIcon() {
   useEffect(() => {
     if (!settings.get()) void loadSettings();
   }, []);
-  return <AppIcon size={64} variant={s?.appIcon === "silver" ? "silver" : "default"} />;
+  return <AppIcon size={64} variant={s?.appIcon === "dark" ? "dark" : "default"} />;
 }
 
 /** The app's own notifications: the one switch, and on a computer (`full`) Pause and what
