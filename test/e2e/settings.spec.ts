@@ -240,7 +240,7 @@ test.describe("settings dialog", () => {
             .filter((k) => !k?.startsWith("t:")),
         );
     await openBoard(page);
-    expect((await order()).slice(0, 11)).toEqual([
+    expect((await order()).slice(0, 12)).toEqual([
       "board",
       "inbox",
       "search",
@@ -249,6 +249,7 @@ test.describe("settings dialog", () => {
       "review",
       "hr",
       "workflows",
+      "triggers",
       "skills",
       "machines",
       "hr",
@@ -257,12 +258,13 @@ test.describe("settings dialog", () => {
     // Simple is Advanced less its middle group: no row stands alone between two lines.
     await page.evaluate(() => localStorage.setItem("sessionpipe-gui.settings", JSON.stringify({ mode: "simple" })));
     await openBoard(page);
-    expect((await order()).slice(0, 8)).toEqual([
+    expect((await order()).slice(0, 9)).toEqual([
       "board",
       "inbox",
       "search",
       "hr",
       "workflows",
+      "triggers",
       "skills",
       "machines",
       "hr",
