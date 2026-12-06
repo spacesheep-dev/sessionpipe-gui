@@ -16,6 +16,9 @@ import {
   type MachinePoolAccount,
   type MachineSkillItem,
   type MachineSkills,
+  type MachineTriggers,
+  type NoticeAckOutcome,
+  type OfferNoticeInput,
   POOL_ACCOUNT_STATUSES,
   POOL_ACCOUNTS_MAX,
   POOL_ID_RE,
@@ -92,6 +95,7 @@ export function parseHello(body: unknown): Hello | null {
     keyTypes: parseKeyTypes(b.key_types),
     pool: parsePool(b.pool),
     skills: parseSkills(b.skills),
+    triggers: parseHelloTriggers(b.triggers),
     // Agents asking agents (CONTROL.md §13): said as booleans, or not at all.
     ...(typeof b.ask === "boolean" ? { ask: b.ask } : {}),
     ...(b.handoff === true ? { handoff: true } : {}),
@@ -294,4 +298,94 @@ export function parseApplied(v: unknown): Applied | undefined {
   if (isRunLevel(a.permission)) out.permission = a.permission;
   if (validModel(a.model)) out.model = a.model;
   return out.permission || out.model ? out : undefined;
+}
+
+/** RFC 0004 §3 strict closed charsets matching schemas/v1/control-notice.json. */
+export const NOTICE_TOPIC_RE = /^[a-z0-9][a-z0-9._/-]{0,79}$/;
+export const NOTICE_SUBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+export const NOTICE_STATE_RE = /^[a-z0-9_-]{1,32}$/;
+export const NOTICE_ACTOR_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+export const NOTICE_EVENT_RE = /^[a-z][a-z0-9_.]{0,39}$/;
+const NOTICE_ACK_OUTCOMES: ReadonlySet<string> = new Set([
+  "taken",
+  "ran",
+  "refused",
+  "no_match",
+  "duplicate",
+  "expired",
+  "failed",
+]);
+
+/** `hello.triggers` (RFC 0004 §14): `{ on: boolean, topics: string[] }`, strictly validated. */
+export function parseHelloTriggers(v: unknown): MachineTriggers | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const t = v as Record<string, unknown>;
+  if (typeof t.on !== "boolean" || !Array.isArray(t.topics)) return null;
+  const seen = new Set<string>();
+  const topics: string[] = [];
+  for (const raw of t.topics) {
+    if (typeof raw !== "string" || !NOTICE_TOPIC_RE.test(raw) || seen.has(raw)) continue;
+    seen.add(raw);
+    topics.push(raw);
+    if (topics.length >= 64) break;
+  }
+  return { on: t.on, topics };
+}
+
+/** Validate an incoming unsigned notice offer (`POST /api/notices` or `/api/ui/triggers/notice`).
+ *  Refuses any unknown field so no caller can smuggle prompt text, folder, or level (RFC 0004 §1). */
+const ALLOWED_NOTICE_KEYS = new Set(["topic", "subject", "event", "state", "for", "by", "machineId"]);
+export function parseNoticeInput(raw: unknown): OfferNoticeInput | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (!ALLOWED_NOTICE_KEYS.has(k)) return null;
+  if (typeof o.topic !== "string" || !NOTICE_TOPIC_RE.test(o.topic)) return null;
+  if (typeof o.subject !== "string" || !NOTICE_SUBJECT_RE.test(o.subject)) return null;
+  const out: OfferNoticeInput = { topic: o.topic, subject: o.subject };
+  if (o.event !== undefined && o.event !== "") {
+    if (typeof o.event !== "string" || !NOTICE_EVENT_RE.test(o.event)) return null;
+    out.event = o.event;
+  }
+  if (o.state !== undefined && o.state !== "") {
+    if (typeof o.state !== "string" || !NOTICE_STATE_RE.test(o.state)) return null;
+    out.state = o.state;
+  }
+  if (o.for !== undefined && o.for !== "") {
+    if (typeof o.for !== "string" || !NOTICE_ACTOR_RE.test(o.for)) return null;
+    out.for = o.for;
+  }
+  if (o.by !== undefined && o.by !== "") {
+    if (typeof o.by !== "string" || !NOTICE_ACTOR_RE.test(o.by)) return null;
+    out.by = o.by;
+  }
+  if (o.machineId !== undefined && o.machineId !== "") {
+    if (typeof o.machineId !== "string" || !MACHINE_RE.test(o.machineId)) return null;
+    out.machineId = o.machineId;
+  }
+  return out;
+}
+
+export interface NoticeAckIn {
+  id: string;
+  outcome: NoticeAckOutcome;
+  at: string;
+  session?: string;
+  code?: string;
+}
+
+export function parseNoticeAcks(body: unknown, now: () => string): NoticeAckIn[] | null {
+  const list = (body as { acks?: unknown })?.acks;
+  if (!Array.isArray(list) || !list.length || list.length > 100) return null;
+  const out: NoticeAckIn[] = [];
+  for (const raw of list as Record<string, unknown>[]) {
+    if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !ULID_RE.test(raw.id)) continue;
+    if (typeof raw.outcome !== "string" || !NOTICE_ACK_OUTCOMES.has(raw.outcome)) continue;
+    const at =
+      typeof raw.at === "string" && Number.isFinite(Date.parse(raw.at)) ? new Date(raw.at).toISOString() : now();
+    const ack: NoticeAckIn = { id: raw.id, outcome: raw.outcome as NoticeAckOutcome, at };
+    if (typeof raw.session === "string" && SESSION_REF.test(raw.session)) ack.session = raw.session;
+    if (typeof raw.code === "string" && /^[a-z0-9_]{1,40}$/.test(raw.code)) ack.code = raw.code;
+    out.push(ack);
+  }
+  return out;
 }

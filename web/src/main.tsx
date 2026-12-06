@@ -28,6 +28,7 @@ import "./styles/session.css";
 import "./styles/feed.css";
 import "./styles/machines.css";
 import "./styles/skills.css";
+import "./styles/triggers.css";
 import "./styles/connect.css";
 import "./styles/quick-settings.css";
 import "./styles/more.css";

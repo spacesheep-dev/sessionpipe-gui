@@ -95,6 +95,8 @@ export const NAV_ICON_PATHS = {
       <path d="M3 13.75 10 17.25 17 13.75" />
     </>
   ),
+  /** Lightning bolt for automated triggers (clock and notice rules). */
+  triggers: <path d="M11 2.75 5.25 11h4.5l-1 6.25L14.75 9h-4.5l.75-6.25Z" />,
   /** Studio monitor with vertical stem and wide base. */
   machines: (
     <>

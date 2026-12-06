@@ -215,6 +215,7 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
       handoff: true,
       pool: labPool,
       skills: labSkills,
+      triggers: { on: true, topics: ["acme/tasks", "local/ci"] },
     },
     {
       ...base,
@@ -226,6 +227,7 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
       start: { "claude-code": { permissions: ["read", "safe"], permission: "safe" } },
       pool: miniPool,
       skills: miniSkills,
+      triggers: { on: true, topics: ["acme/tasks"] },
     },
     {
       ...base,
@@ -237,6 +239,7 @@ export function demoHellos(newer: string, account: (machine: string) => string, 
       start: { "claude-code": { permissions: ["read", "safe"], permission: "safe" } },
       pool: deskPool,
       skills: deskSkills,
+      triggers: { on: false, topics: [] },
     },
   ];
 }

@@ -19,6 +19,7 @@ import type {
   MachinePool,
   MachineSkills,
   MachineSummary,
+  MachineTriggers,
   POOL_SESSION,
   PoolAction,
   SKILLS_SESSION,
@@ -61,6 +62,8 @@ export interface Hello {
   handoff?: boolean;
   /** `skills` (CONTROL.md §2 `skills`): the machine's skills inventory; null/absent on older daemons. */
   skills?: MachineSkills | null;
+  /** `triggers` (CONTROL.md §14): whether triggers are on and which topics this computer listens for. */
+  triggers?: MachineTriggers | null;
 }
 
 export const FINAL_OUTCOMES = new Set<ControlOutcome>([
@@ -202,6 +205,8 @@ export interface MachineRow {
   handoff?: boolean;
   /** The last hello's `skills` inventory (CONTROL.md §2 `skills`). */
   skills?: MachineSkills;
+  /** The last hello's `triggers` summary (CONTROL.md §14). */
+  triggers?: MachineTriggers;
   waiting?: string[];
   lastHelloAt?: string;
   lastPollAt?: string;
@@ -472,6 +477,8 @@ export function applyFacts(m: MachineRow, h: Hello): void {
   else delete m.handoff;
   if (h.skills) m.skills = h.skills;
   else delete m.skills;
+  if (h.triggers) m.triggers = h.triggers;
+  else delete m.triggers;
 }
 
 /** A machine as the UI reads it. `queued`: how many of its messages are not finally acked;
@@ -508,6 +515,7 @@ export function machineControl(m: MachineRow, o: { queued: number; tilde: boolea
   if (m.ask !== undefined) c.ask = m.ask;
   if (m.handoff) c.handoff = true;
   if (m.skills) c.skills = m.skills;
+  if (m.triggers) c.triggers = m.triggers;
   return c;
 }
 
