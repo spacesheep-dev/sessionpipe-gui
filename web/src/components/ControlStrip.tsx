@@ -71,7 +71,7 @@ import {
   toolLabel,
 } from "../lib/format";
 import { accountMode } from "../lib/net";
-
+import { classifyPermission, type PermissionRisk } from "../lib/permissionRisk";
 import { Link } from "../lib/router";
 import { useLens } from "../lib/settings";
 import { askedCommand, shellLines } from "../lib/shellCommand";
@@ -273,24 +273,55 @@ export function shownCommand(
 /** A command block shows this many steps until "Show more". */
 const CMD_LINES = 4;
 
+function HazardIcon() {
+  return (
+    <svg
+      className="ctl-hazard-icon"
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M8 2.2 14.2 13.2H1.8Z" />
+      <path d="M8 6.4v3.1M8 11.4h.01" />
+    </svg>
+  );
+}
+
 /** "Allow Bash to run:" with the command on its own lines under it, or "Allow Write?" with
  *  its message after it. A long chained command reads one step per line, four steps until
- *  "Show more"; the whole command comes from the call's own input when the session sent it
- *  (lib/askedInput.ts), else from the message, cut at 200 characters. A plan review asks
- *  about the plan, from the same input: on a phone it shows the plan under the question,
- *  on a computer the conversation does (SessionBody's PlanPanel, at a lens of 3) and the
- *  card is the question alone. A question from
- *  the agent is its own words, with the labels of its options under it to read (they are
- *  answered on its computer), or one sentence where its input was not sent. Its glyph is
- *  the orange one while it asks; with an answer out, the working ring, or a still hollow
- *  one while the computer is offline (`out`). */
-function Question({ a, session, out }: { a: Attention; session: SessionSummary; out?: "going" | "held" }) {
+ *  "Show more" (destructive commands always render whole so the target is never hidden). */
+function Question({
+  a,
+  session,
+  out,
+  risk,
+}: {
+  a: Attention;
+  session: SessionSummary;
+  out?: "going" | "held";
+  risk: PermissionRisk;
+}) {
   const { input } = useAskedInput(session, a);
   const phone = usePhoneLayout();
   const lens = useLens() ?? 3;
   // The prompt whose steps are all shown: another prompt starts folded.
   const [unfolded, setUnfolded] = useState<string | null>(null);
   const blockId = useId();
+  const riskBadge =
+    risk.kind === "destructive" ? (
+      <span className="ctl-risk-hazard">
+        <HazardIcon />
+        {risk.consequence}
+      </span>
+    ) : risk.kind === "unclassified" ? (
+      <span className="ctl-risk-tag">Risk unclassified</span>
+    ) : null;
   const line = (words: ReactNode) => (
     <p className="ctl-q">
       {out === "held" ? (
@@ -298,7 +329,10 @@ function Question({ a, session, out }: { a: Attention; session: SessionSummary; 
       ) : (
         <StateDot state={out === "going" ? "working" : "needs_you"} size={8} decorative />
       )}
-      <span className="ctl-q-text">{words}</span>
+      <span className="ctl-q-text">
+        {words}
+        {riskBadge}
+      </span>
     </p>
   );
   if (isPlanReview(a)) {
@@ -348,36 +382,64 @@ function Question({ a, session, out }: { a: Attention; session: SessionSummary; 
   const tool = <span className="ctl-tool">{toolLabel(a.tool)}</span>;
   const msg = attentionMessage(a);
   const shown = isShellTool(a.tool) ? shownCommand(a, session.harness, input) : undefined;
+  const effectiveRisk = shown ? classifyPermission(a, shown.cmd) : risk;
+  const effectiveBadge =
+    effectiveRisk.kind === "destructive" ? (
+      <span className="ctl-risk-hazard">
+        <HazardIcon />
+        {effectiveRisk.consequence}
+      </span>
+    ) : effectiveRisk.kind === "unclassified" ? (
+      <span className="ctl-risk-tag">Risk unclassified</span>
+    ) : null;
+  const lineWith = (words: ReactNode) => (
+    <p className="ctl-q">
+      {out === "held" ? (
+        <span className="dot dot--held" style={{ width: 8, height: 8 }} aria-hidden="true" />
+      ) : (
+        <StateDot state={out === "going" ? "working" : "needs_you"} size={8} decorative />
+      )}
+      <span className="ctl-q-text">{words}</span>
+    </p>
+  );
   if (!shown)
-    return line(
+    return (
       <>
-        Allow {tool}?{msg ? <span className="ctl-answer-msg"> {msg}</span> : null}
-      </>,
+        {line(
+          <>
+            Allow {tool}?{msg ? <span className="ctl-answer-msg"> {msg}</span> : null}
+          </>,
+        )}
+        {effectiveBadge}
+      </>
     );
   // One shape for every command, at every size: the question, then the command under it.
   const steps = shellLines(shown.cmd) ?? [shown.cmd];
   const cut = shown.cut;
   const more = steps.length - CMD_LINES;
-  const all = more <= 0 || unfolded === a.attentionId;
+  // Destructive commands always render whole so a risky target is never hidden behind a fold.
+  const all = effectiveRisk.kind === "destructive" || more <= 0 || unfolded === a.attentionId;
   // A command of one step on one line is shown whole, however it wraps: nothing caps it.
   const one = steps.length === 1 && !steps[0]!.includes("\n");
+  const cmdClass = [
+    "ctl-cmd-block",
+    one ? "ctl-cmd-block--one" : "",
+    effectiveRisk.kind === "destructive" ? "ctl-cmd-block--destructive" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <>
-      {line(<>Allow {tool} to run:</>)}
+      {lineWith(<>Allow {tool} to run:</>)}
+      {effectiveBadge}
       {/* biome-ignore lint/a11y/useSemanticElements: lines of text, not form controls a fieldset would hold */}
-      <div
-        id={blockId}
-        className={one ? "ctl-cmd-block ctl-cmd-block--one" : "ctl-cmd-block"}
-        role="group"
-        aria-label="Command"
-        title={cut ?? undefined}
-      >
+      <div id={blockId} className={cmdClass} role="group" aria-label="Command" title={cut ?? undefined}>
         {(all ? steps : steps.slice(0, CMD_LINES)).map((step, i) => (
           <div key={i}>{step}</div>
         ))}
         {cut && <span className="sr-only">{cut}</span>}
       </div>
-      {more > 0 && (
+      {effectiveRisk.kind !== "destructive" && more > 0 && (
         <button
           type="button"
           className="ctl-more"
@@ -922,11 +984,15 @@ export function ControlStrip({
         const allowWhy = plan && noted && !off ? NOTED : null;
         const describedBy = (own: string | null, side: string) =>
           [why ? noteId : null, own ? `${noteId}-${side}` : null].filter(Boolean).join(" ") || undefined;
+        const risk = classifyPermission(a);
+        const denyClass = !plan && risk.kind === "destructive" ? "btn btn--deny btn--primary-safe" : "btn btn--deny";
+        const allowClass = !plan && risk.kind !== "routine" ? "btn btn--allow btn--allow-muted" : "btn btn--allow";
         return (
           <div
             className={plan ? "ctl-answer ctl-answer--plan" : "ctl-answer"}
             key={a.attentionId}
             data-attention={a.attentionId}
+            data-risk={plan ? "routine" : risk.kind}
             data-answer={
               question
                 ? "question"
@@ -937,7 +1003,12 @@ export function ControlStrip({
                     : (status ?? (approve ? "unapproved" : "open"))
             }
           >
-            <Question a={a} session={session} out={sent ? (offline ? "held" : "going") : undefined} />
+            <Question
+              a={a}
+              session={session}
+              out={sent ? (offline ? "held" : "going") : undefined}
+              risk={plan ? { kind: "routine" } : risk}
+            />
             {receipt ? (
               <p
                 className="ctl-answer-receipt"
@@ -994,7 +1065,7 @@ export function ControlStrip({
             ) : !shut && !noPair ? (
               <span className="ctl-answer-btns">
                 <ActionButton
-                  className="btn btn--deny"
+                  className={denyClass}
                   disabled={(off || (plan && tooLong)) && busy !== `deny:${a.attentionId}`}
                   pending={busy === `deny:${a.attentionId}`}
                   pendingLabel={plan ? "Sending…" : "Denying…"}
@@ -1013,7 +1084,7 @@ export function ControlStrip({
                   {plan ? "Keep planning" : "Deny"}
                 </ActionButton>
                 <ActionButton
-                  className="btn btn--allow"
+                  className={allowClass}
                   disabled={(off || (plan && noted)) && busy !== `allow:${a.attentionId}`}
                   pending={busy === `allow:${a.attentionId}`}
                   pendingLabel={plan ? "Approving…" : "Allowing…"}

@@ -548,13 +548,13 @@
   border-radius: 28px;
   box-shadow: 0 0 0 200vmax oklch(0 0 0 / 0.72);
 }
-/* Each corner is an L whose inner edge is the cut-out's own radius (28), so the orange
-   sits on the opening, 4 px thick, with a 12 px leg each way. */
+/* Each corner is an L whose inner edge is the cut-out's own radius (28), in the slate
+   control tint rather than signal orange. */
 .onb-corner {
   position: absolute;
   width: 44px;
   height: 44px;
-  border: 4px solid var(--needs);
+  border: 4px solid var(--tint);
   border-radius: 32px 0 0 0;
   border-right: 0;
   border-bottom: 0;

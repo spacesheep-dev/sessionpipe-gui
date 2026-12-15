@@ -29,6 +29,8 @@ export const COLOR_TOKEN_NAMES = [
   "--state-working-bg",
   "--state-stale",
   "--state-stale-bg",
+  "--state-idle",
+  "--state-done",
   "--work",
   "--work-fg",
   "--work-bg",

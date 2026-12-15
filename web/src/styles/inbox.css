@@ -351,7 +351,10 @@
 }
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   .inbox-note-way {
-    color: var(--tint-fg);
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: var(--line-2);
+    text-underline-offset: 2px;
     font-weight: 600;
   }
 }

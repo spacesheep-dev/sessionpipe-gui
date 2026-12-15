@@ -14,7 +14,7 @@ describe("the focus ring's floor", () => {
 
   it("a page the stock ring cannot be seen on warns too; one it can does not", () => {
     expect(textTierWarnings({ "--bg": "#d8d8d4", "--bg-2": "#d8d8d4" }, "dark")).toContain(
-      "--focus on --bg 1.3:1, needs 3",
+      "--focus on --bg 1.2:1, needs 3",
     );
     expect(textTierWarnings({ "--focus": "#5c5c5a" }, "light")).toEqual([]);
     expect(textTierWarnings({ "--focus": "#f5f5f3" }, "dark")).toEqual([]);

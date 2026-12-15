@@ -279,10 +279,12 @@
   font-weight: 500;
   line-height: 1.35;
 }
+/* Active account stays calm neutral ink; broken account ("Sign in again…") uses crimson;
+   exhausted account ("Used up") uses the amber caution tier, never orange. */
 .pool-status--fg .pool-word:not(.btn) {
   color: var(--fg);
-  background: color-mix(in oklch, var(--ok) 12%, var(--bg-3));
-  box-shadow: inset 0 0 0 var(--hairline) color-mix(in oklch, var(--ok) 28%, var(--line));
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line-2);
 }
 .pool-status--fg .pool-word:not(.btn)::before {
   content: "";
@@ -290,21 +292,24 @@
   height: 6px;
   flex: none;
   border-radius: 50%;
-  background: var(--ok);
+  background: var(--fg);
 }
 .pool-status--fg-2 .pool-word:not(.btn) {
   color: var(--fg-2);
   background: var(--bg-3);
   box-shadow: inset 0 0 0 var(--hairline) var(--line);
 }
+.pool-status--fg-2 .pool-word.btn {
+  color: var(--err);
+}
 .pool-status--fg-3 .pool-word:not(.btn) {
   color: var(--fg-3);
   background: var(--bg-3);
 }
 .pool-status--needs .pool-word:not(.btn) {
-  color: var(--needs-fg);
-  background: var(--needs-bg);
-  box-shadow: inset 0 0 0 var(--hairline) var(--needs-line);
+  color: var(--fg);
+  background: var(--stale-bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--stale);
 }
 /* What follows the pill, in the meta tier: "resets in 43 m", "numbers as of 1 h ago". */
 .pool-status-sub {

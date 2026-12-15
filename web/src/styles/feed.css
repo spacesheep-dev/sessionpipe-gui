@@ -11,8 +11,8 @@
 .pill-new {
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--needs);
-  color: var(--needs-ink);
+  background: var(--fg);
+  color: var(--bg);
   font-size: var(--text-xs);
   font-weight: 600;
   line-height: 18px;

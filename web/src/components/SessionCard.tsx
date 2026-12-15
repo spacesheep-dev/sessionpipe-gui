@@ -386,10 +386,17 @@ export const SessionCard = memo(function SessionCard({
           }
           aria-expanded={agents.length > 0 ? showAgents : undefined}
         >
-          {/* The person's label follows the title (as Finder's tags do), outside the
-              heading, so the lead holds only the state and every title starts at one x. */}
+          {/* The person's label and unread tab follow the title, outside the heading, so
+              the lead column keeps only the state and orange is the only filled disc there. */}
           <span className="card-head">
-            <h3 className="card-title ellipsis">{title}</h3>
+            <h3
+              className={`card-title ellipsis${unread && (s.state === "idle" || s.state === "done") ? " card-title--unread" : ""}`}
+            >
+              {title}
+            </h3>
+            {unread && (s.state === "idle" || s.state === "done") && (
+              <span className="dot--unread card-unread-tab" aria-hidden="true" />
+            )}
             <LabelDot session={s.key} />
           </span>
           {/* The state, the request and the time: one element for e2e, laid out across the
@@ -401,7 +408,7 @@ export const SessionCard = memo(function SessionCard({
               {out === "held" ? (
                 <span className="dot dot--held" style={{ width: 10, height: 10 }} aria-hidden="true" />
               ) : (
-                <StateDot state={out ? "working" : s.state} decorative unread={unread} />
+                <StateDot state={out ? "working" : s.state} decorative />
               )}
               <span className="sr-only">{STATE_LABEL[s.state]}</span>
               {unread && <span className="sr-only">Unread</span>}

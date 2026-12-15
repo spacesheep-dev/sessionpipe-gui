@@ -135,7 +135,7 @@ test.describe("the phone's first run", () => {
     await expect(finder.getByRole("button", { name: "Cancel" })).toBeVisible();
     for (const el of ["html", "body", ".onb"])
       expect(await page.locator(el).evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
-    // The cut-out is a square, centred, with four orange corners.
+    // The cut-out is a square, centred, with four tinted viewfinder corners (never the orange alert hue).
     const cut = await finder.locator(".onb-cutout").boundingBox();
     expect(Math.abs(cut!.width - cut!.height)).toBeLessThan(1);
     expect(Math.abs(cut!.x + cut!.width / 2 - 195)).toBeLessThan(2);
@@ -145,7 +145,7 @@ test.describe("the phone's first run", () => {
         .locator(".onb-corner")
         .first()
         .evaluate((e) => getComputedStyle(e).borderTopColor),
-    ).toBe("rgb(255, 90, 31)");
+    ).toBe("rgb(64, 106, 162)");
     // The code: connecting to the computer, named from the address.
     await settleScan(page, "{origin}/?k=uik_e2e_test");
     await expect(page.locator("html")).not.toHaveAttribute("data-scanning");

@@ -85,7 +85,7 @@ html[data-pull="settling"] .pull {
   stroke: var(--line-2);
 }
 .pull-arc {
-  stroke: var(--tint, var(--needs));
+  stroke: var(--tint, var(--fg));
   stroke-linecap: round;
   stroke-dasharray: 1;
   stroke-dashoffset: calc(1 - var(--pull, 0));
@@ -97,7 +97,7 @@ html[data-pull="settling"] .pull {
   width: 28px;
   height: 28px;
   border-width: 1.5px;
-  border-top-color: var(--tint, var(--needs));
+  border-top-color: var(--tint, var(--fg));
   vertical-align: 0;
 }
 

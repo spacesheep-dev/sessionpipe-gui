@@ -84,12 +84,12 @@ export const STOCK_TEXT_TOKENS: Record<
   },
   dark: {
     "--bg": "#141414",
-    "--bg-2": "#1c1c1b",
-    "--fg": "#f5f5f3",
+    "--bg-2": "#191c22",
+    "--fg": "#ece9e4",
     "--fg-2": "#c4c4c0",
     "--fg-3": "#9a9a96",
-    "--fg-4": "#6e6e6a",
-    "--focus": "#f5f5f3",
+    "--fg-4": "#777672",
+    "--focus": "#ece9e4",
   },
 };
 

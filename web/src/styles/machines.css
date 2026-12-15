@@ -202,7 +202,8 @@
 }
 /* Not approved: the sentence, then its way on, which never breaks across lines. */
 .machines-phone-ask {
-  color: var(--tint-fg);
+  color: var(--fg);
+  font-weight: 500;
   white-space: nowrap;
 }
 .machine-line .machine-caution {

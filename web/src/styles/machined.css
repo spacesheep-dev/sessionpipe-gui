@@ -1,0 +1,255 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Machined skin (data-skin="machined"): silky bead-blasted CNC platinum-silver (light)
+   and anodized space-black titanium (dark), derived from the Machined Silver Chassis icon.
+   Psychological architecture:
+   1. Zero stripes or periodic grating noise (avoids Wilkins 1995 visual stress). Metallic
+      presence comes from broad overhead studio specular falloff + milled double-chamfer
+      seams matching app-icon-silver.svg (v3-outer / v3-inner / v3-groove).
+   2. Recessed zero-grain matte instrument glass (--bg) preserves effortless reading.
+   3. Warm anodized champagne / smoked-bronze input wells (--bg-3) preserve the
+      cold=machine, warm=human temperature contract inside a metal housing.
+   4. Domed enameled signal-orange jewel LED (--needs) acts as a hardware-grade singleton:
+      fires exclusively when an agent waits on a human. */
+
+/* ---------- Machined Light: Satin Bead-Blasted Platinum Aluminum ---------- */
+:root[data-skin="machined"][data-skin-scheme="light"] .rail,
+:root[data-skin="machined"][data-skin-scheme="light"] .tree-col,
+:root[data-skin="machined"][data-skin-scheme="light"] .settings-side {
+  background-color: var(--chrome);
+  background-image:
+    radial-gradient(125% 55% at 12% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(168deg, #edf1f7 0%, #dee5ef 42%, #d0d8e5 82%, #d8e0eb 100%);
+  border-right-color: #aeb8c8;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.88),
+    inset -1px 0 0 rgba(255, 255, 255, 0.55);
+}
+
+/* Milled recessed detent for selected navigation items on the aluminum chassis. */
+:root[data-skin="machined"][data-skin-scheme="light"] .rail .nav[aria-current="page"],
+:root[data-skin="machined"][data-skin-scheme="light"] .rail .nav--on {
+  background-color: rgba(80, 90, 107, 0.11);
+  box-shadow:
+    inset 0 1px 2px rgba(42, 50, 64, 0.16),
+    0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+:root[data-skin="machined"][data-skin-scheme="light"] .bar,
+:root[data-skin="machined"][data-skin-scheme="light"] .sess-head {
+  background-color: var(--bg-2);
+  background-image: linear-gradient(180deg, #f3f6fa 0%, #e4eaf3 100%);
+  border-bottom-color: #bcc5d4;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+/* Flush-mounted zero-grain ceramic-white matte display glass inside the milled bezel. */
+:root[data-skin="machined"][data-skin-scheme="light"] .main {
+  box-shadow: inset 1px 1px 0 rgba(88, 99, 117, 0.22);
+}
+
+/* Warm anodized champagne-brass inlay for human prompts. */
+:root[data-skin="machined"][data-skin-scheme="light"] .turn-user,
+:root[data-skin="machined"][data-skin-scheme="light"] .msg--user {
+  border: 1px solid rgba(138, 112, 72, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 248, 0.88),
+    0 1px 2px rgba(70, 53, 13, 0.05);
+}
+
+/* Precision etched linear tick marks on usage gauges. */
+:root[data-skin="machined"][data-skin-scheme="light"] .usage-bar,
+:root[data-skin="machined"][data-skin-scheme="light"] .glance-bar {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent calc(25% - 1px),
+    rgba(19, 23, 32, 0.14) calc(25% - 1px),
+    rgba(19, 23, 32, 0.14) 25%
+  );
+}
+
+/* Milled satin aluminum keycaps for controls and action buttons. */
+:root[data-skin="machined"][data-skin-scheme="light"] .btn {
+  background-image: linear-gradient(180deg, #f7f9fc 0%, #e1e7f0 100%);
+  border-color: #aeb9c9;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 1px 1.5px rgba(19, 23, 32, 0.11);
+}
+
+:root[data-skin="machined"][data-skin-scheme="light"] .btn:active:not(:disabled) {
+  background-image: linear-gradient(180deg, #d7dfe9 0%, #e7edf5 100%);
+  box-shadow: inset 0 1px 2px rgba(19, 23, 32, 0.18);
+}
+
+:root[data-skin="machined"][data-skin-scheme="light"] .btn--primary,
+:root[data-skin="machined"][data-skin-scheme="light"] .btn--allow:not(.btn--allow-muted),
+:root[data-skin="machined"][data-skin-scheme="light"] .btn--primary-safe {
+  background-color: var(--fg);
+  background-image: linear-gradient(180deg, #272f3f 0%, #131720 100%);
+  border-color: #0e1118;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 1px 2px rgba(19, 23, 32, 0.24);
+}
+
+/* Domed enameled signal-orange jewel LED in a precision recessed collar. */
+:root[data-skin="machined"][data-skin-scheme="light"] .dot--needs_you {
+  background: radial-gradient(circle at 35% 28%, #ff965e 0%, #ff5a1f 48%, #c83303 100%);
+  box-shadow:
+    0 0 0 1.5px var(--bg),
+    0 0 0 2.5px rgba(88, 99, 117, 0.22),
+    0 1.5px 3px rgba(107, 30, 2, 0.36),
+    inset 0 1px 1px rgba(255, 255, 255, 0.52);
+}
+
+:root[data-skin="machined"][data-skin-scheme="light"] .nav-badge {
+  background-color: var(--needs);
+  background-image: linear-gradient(180deg, #ff7c40 0%, #eb490f 58%, #c83303 100%);
+  box-shadow:
+    0 0 0 2px var(--bg-2),
+    0 1px 2px rgba(107, 30, 2, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.44);
+}
+
+:root[data-skin="machined"][data-skin-scheme="light"] .ctl-answer[data-risk="destructive"] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 0 0 1px rgba(168, 28, 90, 0.16);
+}
+
+@media (max-width: 719px), (max-width: 839px) and (pointer: coarse), (max-width: 839px) and (pointer: none) {
+  :root[data-skin="machined"][data-skin-scheme="light"] .rail {
+    background-image:
+      radial-gradient(100% 140% at 15% 0%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 65%),
+      linear-gradient(180deg, #ecf1f7 0%, #d5dde9 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+}
+
+/* ---------- Machined Dark: Bead-Blasted Space-Black Titanium ---------- */
+:root[data-skin="machined"][data-skin-scheme="dark"] .rail,
+:root[data-skin="machined"][data-skin-scheme="dark"] .tree-col,
+:root[data-skin="machined"][data-skin-scheme="dark"] .settings-side {
+  background-color: var(--chrome);
+  background-image:
+    radial-gradient(125% 50% at 12% 0%, rgba(196, 214, 242, 0.09) 0%, rgba(196, 214, 242, 0) 60%),
+    linear-gradient(168deg, #202736 0%, #161c27 46%, #10151e 100%);
+  border-right-color: #293344;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset -1px 0 0 rgba(0, 0, 0, 0.58);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .rail .nav[aria-current="page"],
+:root[data-skin="machined"][data-skin-scheme="dark"] .rail .nav--on {
+  background-color: rgba(238, 242, 247, 0.07);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.45),
+    0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .bar,
+:root[data-skin="machined"][data-skin-scheme="dark"] .sess-head {
+  background-color: var(--bg-2);
+  background-image: linear-gradient(180deg, #1d2431 0%, #141923 100%);
+  border-bottom-color: #263040;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .main {
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* Warm smoked-bronze inlay for human prompts. */
+:root[data-skin="machined"][data-skin-scheme="dark"] .turn-user,
+:root[data-skin="machined"][data-skin-scheme="dark"] .msg--user {
+  border: 1px solid rgba(235, 198, 140, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 195, 0.07),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .usage-bar,
+:root[data-skin="machined"][data-skin-scheme="dark"] .glance-bar {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent calc(25% - 1px),
+    rgba(238, 242, 247, 0.12) calc(25% - 1px),
+    rgba(238, 242, 247, 0.12) 25%
+  );
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .btn {
+  background-image: linear-gradient(180deg, #273041 0%, #19202c 100%);
+  border-color: #3a465b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .btn:active:not(:disabled) {
+  background-image: linear-gradient(180deg, #131822 0%, #1c2330 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .btn--primary,
+:root[data-skin="machined"][data-skin-scheme="dark"] .btn--allow:not(.btn--allow-muted),
+:root[data-skin="machined"][data-skin-scheme="dark"] .btn--primary-safe {
+  background-color: var(--fg);
+  background-image: linear-gradient(180deg, #f5f8fc 0%, #d4dce8 100%);
+  border-color: #eef2f7;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .dot--needs_you {
+  background: radial-gradient(circle at 35% 28%, #ff9b66 0%, #ff5a1f 52%, #c43202 100%);
+  box-shadow:
+    0 0 0 1.5px var(--bg),
+    0 0 9px rgba(255, 90, 31, 0.46),
+    inset 0 1px 1px rgba(255, 255, 255, 0.42);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .nav-badge {
+  background-color: var(--needs);
+  background-image: linear-gradient(180deg, #ff7e42 0%, #ff5a1f 58%, #cc3604 100%);
+  box-shadow:
+    0 0 0 2px var(--bg-2),
+    0 0 7px rgba(255, 90, 31, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+:root[data-skin="machined"][data-skin-scheme="dark"] .ctl-answer[data-risk="destructive"] {
+  box-shadow:
+    inset 0 1px 0 rgba(240, 123, 163, 0.14),
+    inset 0 0 0 1px rgba(240, 123, 163, 0.22);
+}
+
+@media (max-width: 719px), (max-width: 839px) and (pointer: coarse), (max-width: 839px) and (pointer: none) {
+  :root[data-skin="machined"][data-skin-scheme="dark"] .rail {
+    background-image:
+      radial-gradient(100% 140% at 15% 0%, rgba(196, 214, 242, 0.08) 0%, rgba(196, 214, 242, 0) 65%),
+      linear-gradient(180deg, #1c2331 0%, #111620 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-skin="machined"] .rail,
+  :root[data-skin="machined"] .tree-col,
+  :root[data-skin="machined"] .settings-side,
+  :root[data-skin="machined"] .bar,
+  :root[data-skin="machined"] .sess-head,
+  :root[data-skin="machined"] .btn,
+  :root[data-skin="machined"] .usage-bar,
+  :root[data-skin="machined"] .glance-bar {
+    background-image: none;
+  }
+}

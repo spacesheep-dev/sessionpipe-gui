@@ -288,13 +288,10 @@
 .ctl-suggestion-text {
   color: var(--fg-2);
 }
-.ctl-suggestion[data-suggestion="allow"] .ctl-suggestion-confirm {
-  border-color: var(--ok-soft, var(--line-2));
-  color: var(--ok, var(--fg));
-}
-.ctl-suggestion[data-suggestion="deny"] .ctl-suggestion-confirm {
-  border-color: var(--err-soft);
-  color: var(--err);
+/* Confirm keeps the neutral ghost face regardless of suggestion: the permission bar
+   never colours Allow green or Deny red. */
+.ctl-suggestion-confirm {
+  color: var(--fg);
 }
 .pair-routes {
   margin: 6px 0 0;
