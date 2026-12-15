@@ -6,6 +6,42 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-15
+
+### Added
+
+- **Machined built-in skin (`Machined`).** Adds a CNC satin silver (light) and
+  bead-blasted space-black titanium (dark) built-in skin derived from the Machined
+  Silver Chassis app icon, selectable in Quick Settings, View › Skin, Settings ›
+  Display, and the Command Palette. Preserves zero-grain matte reading glass, warm
+  anodized champagne / smoked-bronze human prompt wells, etched linear usage gauges,
+  and a domed enameled `#FF5A1F` jewel indicator.
+- **3-grade permission safety framing.** Classifies shell permissions into `routine`,
+  `unclassified`, and `destructive` (`web/src/lib/permissionRisk.ts`). Destructive
+  commands unfold whole inside a crimson hazard plane with consequence text and primary
+  ink focus shifted to `Deny`.
+- **Optical & CVD test gates.** Added Machado (2009) deuteranopia and tritanopia
+  separation checks and contrast gates across all built-in skins (`sessionpipe`,
+  `Paper`, `Machined`) in `shared/skins-builtin.test.ts` and `test/e2e/contrast.spec.ts`.
+
+### Changed
+
+- **Color psychology brand system across desktop and mobile.** Introduced the
+  cold-machine vs warm-human surface architecture in both schemes (cool slate chrome
+  `#EFF3F8` / `#0F1723`, pure neutral reading canvas `#FFFFFF` / `#141414`, warm human
+  prompt wells `#F6F3EF` / `#29221B` calibrated for the Hunt Effect in dark mode).
+- **100% signal purity for `#FF5A1F`.** Reserved brand orange strictly for blocked
+  agents (`needs_you` 12 px disc with 1.5 px halo, Inbox badge with 2 px opaque ring,
+  subtle row wash). Moved phone control tint (`--tint` / `--tint-fg`) to half-chroma
+  slate blue (`#406AA2` / `#5D88C2` / `#96BAEB`), mobile selected tabs to ink, board
+  unread markers to trailing ink tabs, errors to hollow h 358° crimson rings, and
+  stale / low-quota / skills / triggers caution states to a bronze/amber caution tier.
+
+### Fixed
+
+- Removed green/red valence styling from plugin Confirm buttons (`control/pairing.css`)
+  and replaced undefined `--warn` token reads in `triggers.css`.
+
 ## [0.9.0] - 2026-12-06
 
 ### Added
@@ -2552,7 +2588,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.19...v0.9.0
 [0.8.19]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.18...v0.8.19
 [0.8.18]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.17...v0.8.18
