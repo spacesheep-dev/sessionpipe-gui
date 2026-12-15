@@ -572,7 +572,7 @@
 }
 
 .skill-flag--scripts {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
 }
 
 .skill-flag--err {
@@ -608,7 +608,7 @@
 }
 
 .skill-glyph.is-conflict {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
   opacity: 1;
 }
 
@@ -622,7 +622,7 @@
 }
 
 .skill-dev-count.is-drifted {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
   font-weight: 500;
 }
 
@@ -803,15 +803,15 @@
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--radius);
-  border: var(--hairline) solid var(--needs-line);
-  background: var(--needs-bg);
+  border: var(--hairline) solid color-mix(in oklab, var(--stale) 45%, var(--line));
+  background: color-mix(in oklab, var(--stale-bg) 26%, var(--bg));
   color: var(--fg-2);
   font-size: var(--text-xs);
   line-height: 1.45;
 }
 
 .skill-scripts-callout svg {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
   flex: none;
   margin-top: 1px;
 }
@@ -908,7 +908,7 @@
 }
 
 .skill-inset-state.is-conflict {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
 }
 
 .skill-native-note {
@@ -980,7 +980,7 @@
 }
 
 .skill-state-text.is-drifted {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
   font-weight: 500;
 }
 

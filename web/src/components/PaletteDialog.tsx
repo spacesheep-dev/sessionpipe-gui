@@ -978,7 +978,7 @@ export function PaletteDialog({ closing = false }: { closing?: boolean }) {
             id: "skin",
             verb: "Skin…",
             now: display.skin.name,
-            words: "theme colours colors paper sessionpipe spacesheep",
+            words: "theme colours colors paper machined metal silver sessionpipe spacesheep",
           },
           { id: "text", verb: "Text size…", now: SIZE_NAME[display.textSize], words: "font zoom bigger smaller" },
         ];

@@ -258,18 +258,18 @@
   border-color: var(--fg-2);
 }
 .files-glyph.is-err {
-  background: var(--err);
+  background: transparent;
   border-color: var(--err);
 }
 .files-glyph.is-viewed {
   background: var(--fg-3);
   border-color: var(--fg-3);
 }
-/* Changed since the review: the tint, the one accent, where there is news to look at. */
+/* Changed since the review: the slate tint where there is news to look at. */
 .files-glyph.is-fresh {
   box-shadow:
     0 0 0 2px var(--bg),
-    0 0 0 3.5px var(--tint, var(--needs-fg));
+    0 0 0 3.5px var(--tint, var(--fg));
 }
 .files-row-name {
   grid-area: name;
@@ -370,17 +370,36 @@
   grid-template-columns: 52px minmax(0, 1fr);
   min-width: 100%;
 }
-.fv-line.is-changed,
-.fv-line.is-add {
+.fv-line.is-changed {
   background: color-mix(in oklch, var(--fg) 5%, transparent);
 }
+/* Light & Paper diff lines keep body code in reading ink over a 10% ok / 8% err wash with
+   the 2 px gutter bar carrying the semantic hue; Dark lifts added text to mineral --ok
+   (11.1:1 on --bg-3, 0.142 deutan distance from --err). */
+.fv-line.is-add {
+  background: color-mix(in oklch, var(--ok) 10%, transparent);
+}
 .fv-line.is-add .fv-text {
-  color: var(--ok);
+  color: var(--fg);
 }
 .fv-line.is-del {
-  background: color-mix(in oklch, var(--err) 6%, transparent);
+  background: color-mix(in oklch, var(--err) 8%, transparent);
 }
 .fv-line.is-del .fv-text {
+  color: var(--fg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fv-line.is-add .fv-text {
+    color: var(--ok);
+  }
+  :root:not([data-theme="light"]) .fv-line.is-del .fv-text {
+    color: var(--err);
+  }
+}
+:root[data-theme="dark"] .fv-line.is-add .fv-text {
+  color: var(--ok);
+}
+:root[data-theme="dark"] .fv-line.is-del .fv-text {
   color: var(--err);
 }
 .fv-line.is-changed::before,
@@ -601,17 +620,33 @@ span.fv-gutter {
   color: var(--fg-4);
 }
 .fv-diff .is-add {
-  color: var(--ok);
+  color: var(--fg);
+  background: color-mix(in oklch, var(--ok) 10%, transparent);
 }
 .fv-diff .is-add::before {
   content: "+";
   color: var(--ok);
 }
 .fv-diff .is-del {
-  color: var(--err);
+  color: var(--fg);
+  background: color-mix(in oklch, var(--err) 8%, transparent);
 }
 .fv-diff .is-del::before {
   content: "−";
+  color: var(--err);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fv-diff .is-add {
+    color: var(--ok);
+  }
+  :root:not([data-theme="light"]) .fv-diff .is-del {
+    color: var(--err);
+  }
+}
+:root[data-theme="dark"] .fv-diff .is-add {
+  color: var(--ok);
+}
+:root[data-theme="dark"] .fv-diff .is-del {
   color: var(--err);
 }
 .fv-diff--del + .fv-diff--add {

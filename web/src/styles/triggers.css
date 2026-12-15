@@ -341,13 +341,15 @@
 }
 
 .triggers-dot--ok {
-  background: var(--ok, #22c55e);
+  background: var(--ok);
 }
 .triggers-dot--warn {
-  background: var(--warn, #f59e0b);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.75px var(--stale);
 }
 .triggers-dot--err {
-  background: var(--err, #ef4444);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.75px var(--err);
 }
 .triggers-dot--muted {
   background: var(--fg-4);
@@ -388,16 +390,17 @@
 }
 
 .triggers-outcome--ok {
-  background: color-mix(in srgb, var(--ok, #22c55e) 16%, transparent);
-  color: var(--ok, #16a34a);
+  background: color-mix(in oklab, var(--ok) 14%, var(--bg));
+  color: var(--fg);
 }
 .triggers-outcome--warn {
-  background: color-mix(in srgb, var(--warn, #f59e0b) 16%, transparent);
-  color: var(--warn, #d97706);
+  background: var(--stale-bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--stale);
+  color: var(--fg);
 }
 .triggers-outcome--err {
-  background: color-mix(in srgb, var(--err, #ef4444) 16%, transparent);
-  color: var(--err, #dc2626);
+  background: var(--err-bg);
+  color: var(--err);
 }
 .triggers-outcome--muted {
   background: color-mix(in srgb, var(--fg) 8%, transparent);

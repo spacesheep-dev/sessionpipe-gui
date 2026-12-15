@@ -46,7 +46,7 @@ interface Case {
   /** The appearance chosen on the device; none is System. */
   theme?: "dark";
   /** The skin stored on the device; none is sessionpipe, the default. */
-  skin?: "paper";
+  skin?: "paper" | "machined";
   /** Plain: the stock tokens, measured on the first frame. */
   stock?: true;
 }
@@ -55,6 +55,8 @@ const CASES: Case[] = [
   { name: "sessionpipe, light", os: "light", shows: "light" },
   { name: "sessionpipe, dark", os: "dark", shows: "dark" },
   { name: "Paper, which is light on a dark system too", os: "dark", shows: "light", skin: "paper" },
+  { name: "Machined, light", os: "light", shows: "light", skin: "machined" },
+  { name: "Machined, dark", os: "dark", shows: "dark", skin: "machined" },
   { name: "Plain, light", os: "light", shows: "light", stock: true },
   { name: "Plain, dark", os: "dark", shows: "dark", stock: true },
   { name: "Plain, Dark chosen on a light system", os: "light", shows: "dark", theme: "dark", stock: true },
@@ -149,7 +151,7 @@ interface SwitchCase {
   name: string;
   os: "dark" | "light";
   theme?: "dark";
-  skin?: "paper";
+  skin?: "paper" | "machined";
   contrast?: "more";
 }
 
@@ -158,6 +160,8 @@ const SWITCH_CASES: SwitchCase[] = [
   { name: "sessionpipe, Dark chosen", os: "light", theme: "dark" },
   { name: "sessionpipe, dark", os: "dark" },
   { name: "Paper", os: "light", skin: "paper" },
+  { name: "Machined, light", os: "light", skin: "machined" },
+  { name: "Machined, dark", os: "dark", skin: "machined" },
   { name: "sessionpipe, dark, with Increase contrast", os: "dark", contrast: "more" },
   { name: "sessionpipe, light, with Increase contrast", os: "light", contrast: "more" },
 ];

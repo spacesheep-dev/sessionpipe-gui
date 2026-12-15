@@ -123,8 +123,8 @@
   line-height: var(--lh-tight);
   text-align: right;
 }
-/* Calm quota tiers: healthy stays quiet meta; low steps up to secondary ink (never orange);
-   exhausted takes a soft --needs-bg/--needs-line/--needs-fg pill. */
+/* Calm quota tiers: healthy stays quiet meta; low steps up to secondary ink;
+   exhausted takes the amber caution tier (never signal orange). */
 .ns-quota--neutral {
   color: var(--fg-3);
 }
@@ -138,9 +138,9 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--needs-bg);
-  box-shadow: inset 0 0 0 var(--hairline) var(--needs-line);
-  color: var(--needs-fg);
+  background: var(--stale-bg);
+  box-shadow: inset 0 0 0 var(--hairline) var(--stale);
+  color: var(--fg);
   font-weight: 500;
   white-space: nowrap;
 }

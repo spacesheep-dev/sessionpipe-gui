@@ -204,7 +204,8 @@
   background-color: var(--sel);
 }
 .usage-line[data-here] .glance-out {
-  color: color-mix(in oklch, var(--needs-fg) 84%, var(--fg));
+  color: var(--fg);
+  font-weight: 600;
 }
 .usage-line .glance-top {
   display: grid;
@@ -243,7 +244,8 @@
   color: var(--fg-3);
 }
 .usage-line .glance-out {
-  color: var(--needs-fg);
+  color: var(--fg);
+  font-weight: 600;
 }
 .stree--touch ~ .usage-line .glance-line,
 .stree--touch .usage-line .glance-line {

@@ -41,6 +41,54 @@
 .ctl-tool {
   font-weight: 600;
 }
+/* Risk grade indicators beside the question: destructive carries an outlined 14 px crimson
+   triangle + explicit consequence phrase; unclassified carries a quiet neutral label. */
+.ctl-risk-hazard {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: var(--err);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  vertical-align: middle;
+}
+.ctl-hazard-icon {
+  flex: none;
+}
+.ctl-risk-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-inner);
+  border: var(--hairline) solid var(--line-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  vertical-align: middle;
+}
+/* Destructive command plane: subtle crimson tint with a 4-sided crimson border. */
+.ctl-cmd-block--destructive {
+  margin-left: 16px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--err-bg);
+  border: var(--hairline) solid var(--err-soft);
+}
+/* On destructive prompts Deny takes the primary ink fill while Allow steps down to the
+   secondary face (positions stay fixed; Allow is never green, Deny never red). On
+   unclassified prompts both buttons share the neutral secondary face. */
+.ctl-answer .btn--primary-safe {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+.ctl-answer .btn--allow-muted {
+  border-color: var(--line-2);
+  background: var(--bg-2);
+  color: var(--fg);
+}
 /* The command, under the question's words (not the dot): plain mono text, nothing behind
    it, a chain one step per line. The steps after the first stand in by two characters, and
    a step that wraps hangs two more, so a token breaks only when it alone is too wide.
@@ -443,6 +491,7 @@
   .ctl-link,
   .ctl-open-https {
     color: var(--tint-fg);
+    text-decoration: none;
     font-weight: 600;
   }
   .ctl-foot > :is(.ctl-link, .ctl-open-https):last-child {

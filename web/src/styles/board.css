@@ -195,6 +195,32 @@
   font-weight: 500;
   line-height: var(--lh-tight);
 }
+.card--needs_you > .card-row {
+  background: var(--needs-bg);
+}
+@media (hover: hover) {
+  .card--needs_you > .card-row:hover {
+    background: color-mix(in oklch, var(--needs-bg) 95%, var(--fg));
+  }
+}
+.card--needs_you .card-muted,
+.card--needs_you .card-meta .glyph-wrap {
+  color: var(--fg-3);
+}
+.card--stale .card-time {
+  color: var(--fg-2);
+}
+.card-title--unread {
+  font-weight: 600;
+}
+.card-unread-tab {
+  display: inline-block;
+  flex: none;
+  width: 3px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: var(--fg);
+}
 .card--done .card-title {
   color: var(--fg-2);
 }

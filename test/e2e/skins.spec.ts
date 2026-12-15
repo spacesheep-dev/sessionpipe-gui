@@ -33,7 +33,12 @@ test.describe("skins", () => {
       ["sessionpipe", "builtin"],
       ["plain", "builtin"],
     ]);
-    expect(skins.filter((s) => s.source === "builtin").map((s) => s.name)).toEqual(["sessionpipe", "Plain", "Paper"]);
+    expect(skins.filter((s) => s.source === "builtin").map((s) => s.name)).toEqual([
+      "sessionpipe",
+      "Plain",
+      "Paper",
+      "Machined",
+    ]);
     const fx = skins.find((s) => s.id === "e2e-skin")!;
     expect(fx).toMatchObject({ source: "skin", scheme: "both", url: "/skins/e2e-skin/" });
     expect(fx.error).toBeUndefined();

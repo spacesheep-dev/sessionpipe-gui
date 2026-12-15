@@ -47,6 +47,7 @@ import "./styles/transitions.css";
 import "./styles/narrow.css";
 import "./styles/density.css";
 import "./styles/regular.css";
+import "./styles/machined.css";
 
 applySettings();
 // Before any part listens to the window: the sidebar or the tab bar, for all at once.

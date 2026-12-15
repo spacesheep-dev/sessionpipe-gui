@@ -104,6 +104,10 @@ html[data-shell="macos"] body {
   html[data-shell="macos"][data-vibrancy] .rail {
     background: transparent;
   }
+  /* Opaque card knockout keeps the needs badge above 3:1 over arbitrary macOS vibrancy. */
+  html[data-shell="macos"][data-vibrancy] .rail .nav-badge {
+    box-shadow: 0 0 0 2px var(--bg-2);
+  }
   @media (prefers-reduced-transparency: reduce) {
     html[data-shell="macos"][data-vibrancy],
     html[data-shell="macos"][data-vibrancy] body {

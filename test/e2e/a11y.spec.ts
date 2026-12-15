@@ -395,7 +395,7 @@ test.describe("focus is ink", () => {
 
   for (const [scheme, ink] of [
     ["light", "rgb(20, 20, 20)"],
-    ["dark", "rgb(245, 245, 243)"],
+    ["dark", "rgb(236, 233, 228)"],
   ] as const) {
     test(`${scheme}: the ring, the board's search and the j/k cursor`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });

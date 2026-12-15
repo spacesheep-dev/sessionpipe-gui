@@ -40,8 +40,8 @@
   color: var(--fg);
 }
 .acct-state--warn::before {
-  border-color: var(--needs-fg);
-  background: var(--needs-fg);
+  border-color: var(--stale);
+  background: var(--stale-bg);
 }
 
 /* Forced colours draw no background: the warn dot is filled by its own border there, so it

@@ -185,7 +185,8 @@ button.sel:focus-visible {
   white-space: nowrap;
 }
 .sel-opt-hint--attention {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
+  font-weight: 500;
 }
 .sel-opt-check {
   display: inline-flex;

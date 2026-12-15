@@ -59,48 +59,59 @@ All in `web/public/brand/`, served by the GUI under `/brand/`, generated from th
 
 ## Colour
 
-Mostly graphite, one accent. These are the `sessionpipe` skin (`shared/skins-builtin.ts`),
-word for word the stock values of `web/src/styles/tokens.css` (a unit test holds them
-equal), so the first frame is already on brand.
+Warm is human, cool is machine, and one orange dot carries what matters. These are the
+`sessionpipe` skin (`shared/skins-builtin.ts`), word for word the stock values of
+`web/src/styles/tokens.css` (a unit test holds them equal), so the first frame is already on
+brand.
 
 | Token | Light | Dark | |
 |---|---|---|---|
-| `--bg` / `--bg-2` | #FFFFFF / #FFFFFF | #141414 / #1C1C1B | the page, a card or a sheet |
-| `--bg-3` / `--bg-4` | #F5F5F3 / #EBEBE7 | #222222 / #2A2A2A | wells, fields; raised in dark |
+| `--bg` / `--bg-2` | #FFFFFF / #FFFFFF | #141414 / #191C22 | zero-chroma reading canvas, cool-slate machine sheet |
+| `--bg-3` / `--bg-4` | #F6F3EF / #EDE9E4 | #29221B / #332B22 | warm human prompt wells, raised human surfaces |
+| `--chrome` | #EFF3F8 (OKLab mix) | #0F1723 (OKLab mix) | Hunt-compensated cool recessed sidebar, rail and phone grouped ground |
 | `--line` / `--line-2` | #E4E4E1 / #DCDCD8 | #2A2A2A / #3A3A39 | hairlines |
-| `--fg` | #141414 (18.4:1) | #F5F5F3 (16.9:1) | text |
+| `--fg` | #141414 (18.4:1) | #ECE9E4 (15.2:1) | text |
 | `--fg-2` | #454545 (9.6:1) | #C4C4C0 (10.5:1) | secondary text |
-| `--fg-3` | #5C5C5A (6.7:1) | #9A9A96 (6.5:1) | meta |
-| `--fg-4` | #858581 (3.7:1) | #6E6E6A (3.6:1) | marks only |
-| `--needs` | #FF5A1F (3.1:1) | #FF5A1F (5.9:1) | needs you: dots, glyphs, the badge |
-| `--needs-fg` | #C13B01 (5.4:1) | #FF5A1F | needs you as text |
+| `--fg-3` | #5C5C5A (6.7:1) | #9A9A96 (6.5:1) | meta, working and idle rings |
+| `--fg-4` | #858581 (3.7:1) | #777672 (4.0:1) | marks only, done check |
+| `--needs` | #FF5A1F (3.1:1) | #FF5A1F (5.9:1) | needs you only: 12 px disc, Inbox badge |
+| `--needs-fg` | #C13B01 (5.4:1) | #FF5A1F (5.9:1) | needs you as text |
+| `--needs-bg` | #FFF4EC | #251B15 | whisper wash behind needs-you rows |
 | `--needs-ink` | #141414 (5.9:1 on the orange) | #141414 | text on an orange fill |
-| `--tint` | #FF5A1F (3.1:1) | #FF5A1F (5.9:1) | the phone's tint: the selected tab's glyph, the back chevron, a switch on |
-| `--tint-fg` | #C13B01 (5.4:1) | #FF5A1F | the tint as text: the selected tab's label, a bar's buttons, a link |
-| `--err` | #CB234D (5.4:1) | #EF4C73 (5.2:1) | errors only |
-| `--focus` | #141414 | #F5F5F3 | the keyboard ring: ink |
-| `--mark` / `--mark-fg` | #FFE1D7 / #141414 | #512617 / #F5F5F3 | a search hit |
+| `--tint` | #406AA2 (5.5:1) | #5D88C2 (5.1:1) | phone control tint: back chevron, switches, sliders, caret |
+| `--tint-fg` | #406AA2 (5.5:1) | #96BAEB (9.2:1) | phone tint as text: nav bar text buttons, sheet Cancel and Start |
+| `--stale` / `--stale-bg` | #46350D / #EFC971 | #EFCC83 / #513C01 | caution tier: stale sessions and low quota headroom |
+| `--ok` | oklch(0.6 0.12 155) | #81EADD (12.9:1) | diff additions (gutter bar in light; text in dark) |
+| `--err` / `--err-bg` | #AD215F (6.6:1) / #FFE8EE | #EE79A1 (6.9:1) / #301820 | errors and destructive permission hazards only |
+| `--focus` | #141414 | #ECE9E4 | keyboard focus ring: ink |
+| `--mark` / `--mark-fg` | #B7B7B3 / #141414 | #4A4B4D / #ECE9E4 | redacted span placeholder |
 
-The orange is never small text on a light ground (#FF5A1F is 3.1:1 on white): there it is a
-dot, a glyph or a fill under ink, and `--needs-fg` when it must be words. Red is for errors
-only: a crimson at OKLCH hue 10–14° against the orange's 38°, at least 0.10 apart in OKLab
-in every shipped skin and scheme (`shared/skins-builtin.test.ts`). Working, stale, idle and
-done are neutral tiers. The colour labels stay muted dots at half the accent's chroma, the
-orange one leaning to ochre so it never reads as needs you.
+The orange is reserved strictly for a session blocked waiting on a person and never small
+text on a light ground (#FF5A1F is 3.1:1 on white): there it is a 12 px disc with a 1.5 px
+canvas halo, a badge fill under ink, or `--needs-fg` when it must be words. Errors use a
+raspberry crimson at OKLCH hue 358–0° against the orange's 38°, clearing at least 0.10 in
+OKLab under normal, deuteranopic and small-field tritanopic viewing (`shared/skins-builtin.test.ts`).
+Working, idle and done stay neutral tiers; stale and low quota headroom use the bronze/amber
+caution tier. The colour labels stay muted dots at half the accent's chroma, the orange one
+leaning to ochre so it never reads as needs you.
 
-**The phone's tint.** The phone app spends the same orange a second way, as every iOS app
-has one tint colour: the selected tab (its glyph in `--tint`, its label in `--tint-fg`, the
-line a half point heavier), the back chevron, a bar's text buttons (Done, Pause, Add a
-phone…; its icon buttons stay ink), a sheet's Cancel and Start, a switch that is on, a
-slider's filled track, the caret, and a link in running text. That is the whole list:
-titles, body text, filled buttons and the rest of the chrome stay ink and graphite, and a
-view never reads `--tint`. The two tokens are the same two cuts as needs you, so the rule
-above still holds: never small text in #FF5A1F on a light ground. The tint says "this is
-a control"; the needs-you dot still says "this needs you", and nothing else is orange.
+**The phone's tint.** The phone app spends half-chroma slate blue (`--tint` / `--tint-fg`,
+141.6° from signal orange) on navigation controls (the back chevron, bar text buttons like
+Done and Add a phone, a sheet's Cancel and Start, an on switch, a slider's filled track,
+the caret and text selection). Surfaces that can render a needs-you mark — the tab bar,
+reply links, inbox rows and the composer strip — stay ink and graphite so the needs-you
+signal stays a true colour singleton.
 
-**Paper**, the other shipped skin, is the brand's warm paper (#F5F4EF ground, #FAF9F5 cards,
-#1F1E1D ink), light only. Its needs-you dot, and its tint with it, is the orange's 3:1 cut
-(#F24D06), since #FF5A1F on warm paper is 2.8:1.
+**Paper** is the brand's warm paper (#F5F4EF ground, #FAF9F5 cards,
+#1F1E1D ink), light only. Its needs-you dot uses the orange's 3:1 cut (#F24D06), since
+#FF5A1F on warm paper is 2.8:1, while keeping the slate control tint and bronze/honey caution tier.
+
+**Machined** derives its material system from the CNC Machined Silver app icon in both
+schemes (Brushed Silver light, Anodized Gunmetal dark). Brushed metallic gradients and
+chamfered bevels sit strictly on structural chrome and tactile controls; reading prose stays
+on zero-grain matte instrument glass (`#F3F6FA` / `#0F1218`), human input stays in a warm
+anodized brass-parchment well (`#EFE9DF` / `#282118`), and the needs-you mark renders as a
+domed enameled orange jewel LED.
 
 A device that had chosen **Spacesheep** (the default before the brand) moves to sessionpipe
 once, silently (lib/theme.ts, and the boot script in index.html for the first frame).

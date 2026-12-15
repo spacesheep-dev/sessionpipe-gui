@@ -54,7 +54,10 @@ export function StateDot({
   useLayoutEffect(() => {
     if (state === "working") syncSpins();
   }, [state, changes]);
-  const style = { width: size, height: size };
+  // Needs-you discs step up to 12 px visually on standard 10 px rows (negative 1 px margin
+  // preserves the 10 px layout slot so adjacent words never shift on state transitions).
+  const grown = state === "needs_you" && size === 10;
+  const style = grown ? { width: 12, height: 12, margin: -1 } : { width: size, height: size };
   const filled = unread && (state === "idle" || state === "done");
   const cls = `dot dot--${state}${filled ? " dot--unread" : ""}${changes ? " dot--arrive" : ""}`;
   if (decorative) return <span key={changes} className={cls} style={style} aria-hidden="true" />;

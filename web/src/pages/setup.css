@@ -337,7 +337,7 @@
   white-space: nowrap;
 }
 .step-harness--off .step-harness-status {
-  color: var(--needs-fg);
+  color: var(--stale-fg);
 }
 .step-harness--pending .step-harness-status {
   color: var(--fg-4);

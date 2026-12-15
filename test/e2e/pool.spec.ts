@@ -355,8 +355,8 @@ test.describe("signed pool commands", () => {
       await page.keyboard.press("Space");
       await expect(s.locator("[data-pool-live]")).toHaveText("Picked up Spacesheep");
       await expect(row(page, name, "Spacesheep")).toHaveAttribute("data-grabbed", "");
-      // Lifted: on the raised ground (visible in dark, where a shadow is not), with corners.
-      await expect.poll(bg).toBe("rgb(42, 42, 42)");
+      // Lifted: on the raised ground (--bg-4 #332b22 in dark, where a shadow is not), with corners.
+      await expect.poll(bg).toBe("rgb(51, 43, 34)");
       expect(await row(page, name, "Spacesheep").evaluate((el) => getComputedStyle(el).borderRadius)).toBe("6px");
       await page.keyboard.press("ArrowUp");
       await expect(s.locator("[data-pool-live]")).toHaveText("Moved to position 2 of 3");

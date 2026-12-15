@@ -117,11 +117,11 @@
   --z-skip: 80;
   --focus-width: 2px;
 
-  /* light: white ground, paper wells, ink text */
+  /* light: white ground, warm human wells, ink text */
   --bg: #ffffff;
   --bg-2: #ffffff;
-  --bg-3: #f5f5f3;
-  --bg-4: #ebebe7;
+  --bg-3: #f6f3ef;
+  --bg-4: #ede9e4;
   --line: #e4e4e1;
   --line-2: #dcdcd8;
   --fg: #141414;
@@ -130,43 +130,42 @@
   --fg-4: #858581;
 
   /* The accent: the logo's dot. As a fill or a glyph it is #ff5a1f (3.1:1 on white);
-     as text it takes the deeper cut, 5.4:1. */
+     as text it takes the deeper cut, 5.4:1. Reserved strictly for blocked agents. */
   --needs: #ff5a1f;
   --needs-fg: #c13b01;
-  /* A whisper of orange: a well at most, never a slab behind text. */
-  --needs-bg: #fff5f2;
+  /* Whisper wash behind needs-you rows; never behind ordinary content. */
+  --needs-bg: #fff4ec;
   --needs-line: #ffc5b1;
-  /* Text on a --needs fill (the unread badge, the "new" pill): ink, 5.9:1. */
+  /* Text on a --needs fill (the Inbox badge): ink, 5.9:1. */
   --needs-ink: #141414;
-  /* The phone's tint: the one colour an app's controls share, as every iOS app has one.
-     The same orange, so the eye learns one colour, and it is spent where UIKit spends the
-     tint (the selected tab, the back chevron, a bar's text buttons, a switch on, the caret,
-     a link) and nowhere a view draws. As a glyph or a fill it is the brand cut; as text it
-     is the text cut, since the orange is never small text on a light ground. Needs you
-     keeps --needs: the two are the same colour, not the same meaning. */
-  --tint: #ff5a1f;
-  --tint-fg: #c13b01;
-  /* The states views colour-code (the canvas) are neutral tiers: the orange stays the one
-     accent. The names are kept for views and installed skins. */
-  --state-working: var(--fg-2);
+  /* The phone's control tint: half-chroma slate blue (h 256, 141.6 deg from signal orange),
+     spent on navigation bars, sheets, Settings, switches, sliders and the caret. Never on
+     surfaces that can show a needs-you mark, so orange stays a true singleton. */
+  --tint: #406aa2;
+  --tint-fg: #406aa2;
+  /* State tokens read by StateDot and views: working and idle sit on --fg-3 (motion and
+     open/closed arc distinguish them), done on --fg-4, stale on the caution tier. */
+  --state-working: var(--fg-3);
   --state-working-bg: var(--bg-3);
-  --state-stale: var(--fg-3);
-  --state-stale-bg: var(--bg-3);
-  --state-idle: var(--fg-4);
+  --state-stale: var(--stale);
+  --state-stale-bg: var(--stale-bg);
+  --state-idle: var(--fg-3);
   --state-done: var(--fg-4);
 
   --work: var(--fg);
-  --work-fg: var(--fg-2);
+  --work-fg: var(--fg-3);
   --work-bg: var(--bg-3);
   --work-line: var(--line-2);
 
-  --stale: var(--fg-4);
-  --stale-fg: var(--fg-3);
-  --stale-bg: var(--bg);
+  /* Caution tier (stale sessions, low quota headroom): bronze ring on honey track in light,
+     amber on warm dark well in dark. */
+  --stale: #46350d;
+  --stale-fg: var(--stale);
+  --stale-bg: #efc971;
 
-  --idle: var(--fg-4);
+  --idle: var(--fg-3);
   --idle-fg: var(--fg-3);
-  --done: var(--line-2);
+  --done: var(--fg-4);
   --done-fg: var(--fg-4);
 
   /* Colour labels (the person's own, ORGANIZE-SPEC.md §3): seven muted dots, never a fill.
@@ -181,13 +180,15 @@
   --label-grey: oklch(0.66 0.006 106);
 
   --ok: oklch(0.6 0.12 155);
-  --err: #cb234d;
-  --err-soft: #e07a93;
-  --err-bg: #fbf0f3;
+  /* Fault and destructive hazard: raspberry crimson at h 358-0 deg, separating cleanly from
+     signal orange under normal, deuteranopic and small-field tritanopic viewing. */
+  --err: #ad215f;
+  --err-soft: #de7a9e;
+  --err-bg: #ffe8ee;
   /* The keyboard ring: the ink. Never the orange, which says needs you. */
   --focus: #141414;
-  /* A search hit: a tint of the accent under ink. */
-  --mark: #ffe1d7;
+  /* Redaction bar: neutral graphite so it never collides with orange alerts or slate selection. */
+  --mark: #b7b7b3;
   --mark-fg: #141414;
   /* Read by nothing (skins set it): floating things use --shadow-pop. */
   --shadow: none;
@@ -196,8 +197,8 @@
   --qr-bg: #ffffff;
   --qr-fg: #5c5c5a;
 
-  /* Surfaces derived from the skin's own ground and ink, so every skin gets them. */
-  --chrome: color-mix(in oklch, var(--bg) 95.5%, var(--fg));
+  /* Cool recessed chrome: machine controls sit slightly cooler than the reading canvas. */
+  --chrome: color-mix(in oklab, var(--bg) 92%, var(--tint));
   --raised: var(--bg-2);
   --hover: color-mix(in oklch, var(--fg) 5%, transparent);
   --sel: color-mix(in oklch, var(--fg) 9%, transparent);
@@ -232,7 +233,8 @@
   --brand-edge: transparent;
 }
 
-/* The phone: touch-sized controls and the narrower gutter. */
+/* The phone: touch-sized controls, narrower gutter, and cool grouped ground so the warm
+   --bg-3 well stays reserved for human-authored prompts. */
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   :root {
     --gutter: 16px;
@@ -240,31 +242,47 @@
     --control: 36px;
     --control-sm: 32px;
     --control-lg: 44px;
+    --grouped-ground: var(--chrome);
     /* The phone's sheets keep their dim. */
     --scrim: oklch(0.191 0 0 / 0.24);
   }
 }
 
+/* Paper skin: OKLab mix neutralizes warm paper with cool slate into a quiet grey chrome. */
+:root[data-skin="paper"] {
+  --chrome: color-mix(in oklab, var(--bg) 94%, var(--tint));
+}
+
+/* Machined skin: satin bead-blasted platinum-silver chassis in light, space-black titanium in dark. */
+:root[data-skin="machined"][data-skin-scheme="light"] {
+  --chrome: #d8e0eb;
+}
+:root[data-skin="machined"][data-skin-scheme="dark"] {
+  --chrome: #151a24;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #141414;
-    --bg-2: #1c1c1b;
-    --bg-3: #222222;
-    --bg-4: #2a2a2a;
+    --bg-2: #191c22;
+    --bg-3: #29221b;
+    --bg-4: #332b22;
     --line: #2a2a2a;
     --line-2: #3a3a39;
-    --fg: #f5f5f3;
+    --fg: #ece9e4;
     --fg-2: #c4c4c0;
     --fg-3: #9a9a96;
-    --fg-4: #6e6e6a;
+    --fg-4: #777672;
 
     --needs: #ff5a1f;
     --needs-fg: #ff5a1f;
-    --needs-bg: #221815;
+    --needs-bg: #251b15;
     --needs-line: #662d18;
     --needs-ink: #141414;
-    --tint: #ff5a1f;
-    --tint-fg: #ff5a1f;
+    --tint: #5d88c2;
+    --tint-fg: #96baeb;
+    --stale: #efcc83;
+    --stale-bg: #513c01;
 
     --label-red: oklch(0.68 0.12 22);
     --label-orange: oklch(0.75 0.095 64);
@@ -274,18 +292,20 @@
     --label-purple: oklch(0.69 0.09 302);
     --label-grey: oklch(0.62 0.006 106);
 
-    --ok: oklch(0.74 0.12 155);
-    --err: #ef4c73;
-    --err-soft: #a8405a;
-    --err-bg: #23181b;
-    --focus: #f5f5f3;
-    --mark: #512617;
-    --mark-fg: #f5f5f3;
+    --ok: #81eadd;
+    --err: #ee79a1;
+    --err-soft: #a54069;
+    --err-bg: #301820;
+    --focus: #ece9e4;
+    --mark: #4a4b4d;
+    --mark-fg: #ece9e4;
 
+    /* Hunt-compensated cool obsidian-slate machine chrome (h 256, ~#0f1723) opposing warm human wells. */
+    --chrome: color-mix(in oklab, var(--bg) 74%, oklch(0.24 0.1 256));
     --raised: var(--bg-4);
     --switch-off: var(--bg-4);
     --switch-on: var(--fg-4);
-    --grouped-ground: var(--bg);
+    --grouped-ground: var(--chrome);
     --scrim: oklch(0 0 0 / 0.5);
     --shadow-pop: 0 0 0 0.5px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3), 0 16px 40px oklch(0 0 0 / 0.45);
     --shadow-sm: 0 0.5px 1px oklch(0 0 0 / 0.45);
@@ -298,23 +318,25 @@
 /* The same dark set, word for word, when Dark is forced (Settings or a dark-only skin). */
 :root[data-theme="dark"] {
   --bg: #141414;
-  --bg-2: #1c1c1b;
-  --bg-3: #222222;
-  --bg-4: #2a2a2a;
+  --bg-2: #191c22;
+  --bg-3: #29221b;
+  --bg-4: #332b22;
   --line: #2a2a2a;
   --line-2: #3a3a39;
-  --fg: #f5f5f3;
+  --fg: #ece9e4;
   --fg-2: #c4c4c0;
   --fg-3: #9a9a96;
-  --fg-4: #6e6e6a;
+  --fg-4: #777672;
 
   --needs: #ff5a1f;
   --needs-fg: #ff5a1f;
-  --needs-bg: #221815;
+  --needs-bg: #251b15;
   --needs-line: #662d18;
   --needs-ink: #141414;
-  --tint: #ff5a1f;
-  --tint-fg: #ff5a1f;
+  --tint: #5d88c2;
+  --tint-fg: #96baeb;
+  --stale: #efcc83;
+  --stale-bg: #513c01;
 
   --label-red: oklch(0.68 0.12 22);
   --label-orange: oklch(0.75 0.095 64);
@@ -324,18 +346,20 @@
   --label-purple: oklch(0.69 0.09 302);
   --label-grey: oklch(0.62 0.006 106);
 
-  --ok: oklch(0.74 0.12 155);
-  --err: #ef4c73;
-  --err-soft: #a8405a;
-  --err-bg: #23181b;
-  --focus: #f5f5f3;
-  --mark: #512617;
-  --mark-fg: #f5f5f3;
+  --ok: #81eadd;
+  --err: #ee79a1;
+  --err-soft: #a54069;
+  --err-bg: #301820;
+  --focus: #ece9e4;
+  --mark: #4a4b4d;
+  --mark-fg: #ece9e4;
 
+  /* Hunt-compensated cool obsidian-slate machine chrome (h 256, ~#0f1723) opposing warm human wells. */
+  --chrome: color-mix(in oklab, var(--bg) 74%, oklch(0.24 0.1 256));
   --raised: var(--bg-4);
   --switch-off: var(--bg-4);
   --switch-on: var(--fg-4);
-  --grouped-ground: var(--bg);
+  --grouped-ground: var(--chrome);
   --scrim: oklch(0 0 0 / 0.5);
   --shadow-pop: 0 0 0 0.5px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3), 0 16px 40px oklch(0 0 0 / 0.45);
   --shadow-sm: 0 0.5px 1px oklch(0 0 0 / 0.45);
