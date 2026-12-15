@@ -120,7 +120,7 @@
     inset 0 0 0 1px rgba(168, 28, 90, 0.16);
 }
 
-@media (max-width: 719px), (max-width: 839px) and (pointer: coarse), (max-width: 839px) and (pointer: none) {
+@media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   :root[data-skin="machined"][data-skin-scheme="light"] .rail {
     background-image:
       radial-gradient(100% 140% at 15% 0%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 65%),
@@ -232,7 +232,7 @@
     inset 0 0 0 1px rgba(240, 123, 163, 0.22);
 }
 
-@media (max-width: 719px), (max-width: 839px) and (pointer: coarse), (max-width: 839px) and (pointer: none) {
+@media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   :root[data-skin="machined"][data-skin-scheme="dark"] .rail {
     background-image:
       radial-gradient(100% 140% at 15% 0%, rgba(196, 214, 242, 0.08) 0%, rgba(196, 214, 242, 0) 65%),
