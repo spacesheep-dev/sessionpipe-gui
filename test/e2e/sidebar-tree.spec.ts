@@ -641,7 +641,7 @@ test("unread: the same sessions as the Board, with the Board's own mark", async 
     const out: [string, boolean, boolean][] = [];
     for (const r of Array.from(document.querySelectorAll<HTMLElement>(".stree [data-tree-row]"))) {
       const k = r.dataset.treeRow!;
-      const card = document.querySelector(`article.card[data-flip="${CSS.escape(k)}"] .card-state`);
+      const card = document.querySelector(`article.card[data-flip="${CSS.escape(k)}"]`);
       if (card) out.push([k, r.hasAttribute("data-unread"), !!card.querySelector(".dot--unread")]);
     }
     return out;
