@@ -6,6 +6,31 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-16
+
+### Changed
+
+- **Machined is now the default skin.** Fresh devices boot directly into the CNC satin
+  silver (light) and anodized space-black titanium (dark) Machined skin on frame one,
+  listed first in Settings and Quick Settings ahead of `sessionpipe` and `Paper`.
+- **Blued-steel desktop controls and semantic state colors.** Wired `--tint` (`#355e9b`
+  light / `#5e8fd1` dark) onto desktop and mobile switches, selected Settings tabs and
+  Appearance/Skin tiles, checkmarks, links, and active rail icons; active working arcs
+  now read in calm cerulean-steel and stale rings in burnished amber-gold (`#9e6700`).
+- **Cleaner sidebar status lamps.** Replaced the 10 px solid black unread bullseye dots
+  in the sidebar tree with a petite 6 px blued-steel unread dot matching the board's
+  unread tab, keeping the 12 px domed Signal Orange jewel as the sole alert disc.
+
+### Fixed
+
+- **Removed warm beige background bleed from Settings and controls.** Separated cool
+  machine wells (`--bg-3`, `--grouped-ground`) from human-authored prompt blocks
+  (`--prompt-bg`) and fixed Machined selectors so warm archival linen / smoked bronze
+  stays strictly on human prompts.
+- **Restored spinning animation on working session arcs.** `.dot--working` now spins
+  smoothly in sync on sidebar rows and board cards again (not only in the session header),
+  while still pausing when the stream drops or under `prefers-reduced-motion`.
+
 ## [0.9.2] - 2026-12-16
 
 ### Fixed
@@ -2604,7 +2629,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.8.19...v0.9.0
