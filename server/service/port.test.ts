@@ -118,32 +118,22 @@ describe("who holds a port", () => {
     if (NAMED) expect(h).toEqual({ kind: "other", user: { name: "node", pid: process.pid } });
   });
 
-  it("a sessionpipe-gui answering: ours, over http", async () => {
+  it("a sessionpipe-gui answering: ours", async () => {
     const port = await listen(http.createServer(info("0.9.2")));
-    expect(await probe(port)).toEqual({
-      kind: "ours",
-      version: "0.9.2",
-      url: `http://127.0.0.1:${port}`,
-      via: "http",
-    });
+    expect(await probe(port)).toEqual({ kind: "ours", version: "0.9.2", url: `http://127.0.0.1:${port}` });
   });
 
   it("a slow sessionpipe-gui (3 s to answer) is ours, never another program", async () => {
     const port = await listen(http.createServer(info("0.9.2", 3000)));
-    expect(await probe(port)).toMatchObject({ kind: "ours", version: "0.9.2", via: "http" });
+    expect(await probe(port)).toMatchObject({ kind: "ours", version: "0.9.2" });
   }, 20_000);
 
   it.skipIf(!HAVE_OPENSSL)(
-    "a TLS-only sessionpipe-gui is ours, over https",
+    "a listener that speaks only TLS is another program: our TLS mode answers plain http too",
     async () => {
       const m = ensureCerts(path.join(dir, "tls"), { hostname: "box.local", addresses: [] });
       const port = await listen(https.createServer({ key: m.key, cert: m.cert }, info("0.9.2")));
-      expect(await probe(port, { tries: [1000] })).toEqual({
-        kind: "ours",
-        version: "0.9.2",
-        url: `https://127.0.0.1:${port}`,
-        via: "https",
-      });
+      expect(await probe(port, { tries: [300, 300] })).toMatchObject({ kind: "other" });
     },
     30_000,
   );

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Owned by: packaging. Who holds 127.0.0.1:<port> before `service install` puts a receiver
 // there: nothing, a sessionpipe-gui (answering, or named by its run.json and still
-// loading), or another program, named when the system says which. A busy receiver, one
-// started another way and a TLS-only one are all ours: only a listener that is none of
-// these is "another program".
+// loading), or another program, named when the system says which. A busy receiver and one
+// started another way are both ours: only a listener that is neither is "another program".
+// Our TLS mode answers plain http on the same port (server/tls/listen.ts), so the question
+// is asked over http alone, and a listener that speaks only TLS is another program.
 import http from "node:http";
-import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import { type PortUser, WINDOWS_ITSELF } from "../../shared/portTaken.js";
@@ -18,7 +18,7 @@ export type PortHolder =
   /** Nothing listens, and the receiver could listen there. */
   | { kind: "free" }
   /** A sessionpipe-gui answered /api/ui/info. */
-  | { kind: "ours"; version: string; url: string; via: "http" | "https" }
+  | { kind: "ours"; version: string; url: string }
   /** run.json names a live receiver on this port that hasn't answered (yet). */
   | { kind: "oursBusy"; version: string; url: string; pid: number }
   /** Another program; its name and pid when the system says. */
@@ -56,12 +56,11 @@ function heard(body: string): Heard {
   return { kind: "spoke" };
 }
 
-/** GET /api/ui/info on loopback:<port>. Over https the certificate isn't checked: it is
- *  loopback, nothing is sent, and only the name is read. */
-export function getInfo(port: number, o: { tls: boolean; timeoutMs: number }): Promise<Heard> {
+/** GET http://127.0.0.1:<port>/api/ui/info. */
+export function getInfo(port: number, o: { timeoutMs: number }): Promise<Heard> {
   return new Promise((resolve) => {
     let spoke = false;
-    const opts: https.RequestOptions = { host: "127.0.0.1", port, path: "/api/ui/info", agent: false };
+    const opts: http.RequestOptions = { host: "127.0.0.1", port, path: "/api/ui/info", agent: false };
     const onResponse = (res: http.IncomingMessage) => {
       spoke = true;
       let body = "";
@@ -73,38 +72,25 @@ export function getInfo(port: number, o: { tls: boolean; timeoutMs: number }): P
       res.on("end", () => resolve(heard(body)));
       res.on("error", () => resolve({ kind: "spoke" }));
     };
-    const req = o.tls ? https.get({ ...opts, rejectUnauthorized: false }, onResponse) : http.get(opts, onResponse);
+    const req = http.get(opts, onResponse);
     const timer = setTimeout(() => req.destroy(), o.timeoutMs);
     // A body cut short may end with neither `end` nor `error`; the first answer stands.
     req.on("close", () => {
       clearTimeout(timer);
       resolve(spoke ? { kind: "spoke" } : { kind: "silent" });
     });
-    // Bytes that aren't HTTP on plain http are an answer too, just not ours. Over https a
-    // failed handshake is not: our receiver without TLS turns a ClientHello away at once.
+    // Bytes that aren't HTTP (a TLS alert, a banner) are an answer too, just not ours.
     req.on("error", (e: NodeJS.ErrnoException) =>
-      resolve(spoke || (!o.tls && e.code?.startsWith("HPE_")) ? { kind: "spoke" } : { kind: "silent" }),
+      resolve(spoke || e.code?.startsWith("HPE_") ? { kind: "spoke" } : { kind: "silent" }),
     );
   });
 }
 
 type Asked = Extract<PortHolder, { kind: "ours" }> | { kind: "spoke" } | { kind: "silent" };
 
-/** Both protocols at once: our TLS mode answers plain http too, but a TLS-only one doesn't. */
 async function ask(port: number, timeoutMs: number): Promise<Asked> {
-  const [plain, tls] = await Promise.all([
-    getInfo(port, { tls: false, timeoutMs }),
-    getInfo(port, { tls: true, timeoutMs }),
-  ]);
-  const ours = (version: string, via: "http" | "https"): Asked => ({
-    kind: "ours",
-    version,
-    url: `${via}://127.0.0.1:${port}`,
-    via,
-  });
-  if (plain.kind === "ours") return ours(plain.version, "http");
-  if (tls.kind === "ours") return ours(tls.version, "https");
-  return plain.kind === "spoke" || tls.kind === "spoke" ? { kind: "spoke" } : { kind: "silent" };
+  const h = await getInfo(port, { timeoutMs });
+  return h.kind === "ours" ? { kind: "ours", version: h.version, url: `http://127.0.0.1:${port}` } : h;
 }
 
 function canConnect(port: number, timeoutMs: number, host = "127.0.0.1"): Promise<boolean> {

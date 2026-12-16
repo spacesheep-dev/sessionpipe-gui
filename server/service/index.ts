@@ -172,7 +172,7 @@ export function processEnv(defaultState: string): ServiceEnv {
     probe: (port, o) => probePort(port, { ...o, exec, platform: process.platform }),
     free: portFree,
     running: async (port) => {
-      const h = await getInfo(port, { tls: false, timeoutMs: 1000 });
+      const h = await getInfo(port, { timeoutMs: 1000 });
       return h.kind === "ours" ? h.version : undefined;
     },
     waitMs: env.SP_SERVICE_WAIT_MS !== undefined ? Number(env.SP_SERVICE_WAIT_MS) : 90_000,

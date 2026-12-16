@@ -157,7 +157,7 @@ exit 0
 type Version = string | undefined;
 const FREE: PortHolder = { kind: "free" };
 /** A sessionpipe-gui answers (`running` says which version). */
-const OURS: PortHolder = { kind: "ours", version: "0.6.0", url: "http://127.0.0.1:7829", via: "http" };
+const OURS: PortHolder = { kind: "ours", version: "0.6.0", url: "http://127.0.0.1:7829" };
 const OTHER: PortHolder = { kind: "other", user: {} };
 /** `probe` and `running` answer from their lists in turn, repeating the last answer; every
  *  port the fallback scan asks about is free. */
@@ -285,7 +285,7 @@ function liveEnv(over: Partial<ServiceEnv> = {}) {
     },
     probe: async (port: number): Promise<PortHolder> =>
       world.answering && port === world.port
-        ? { kind: "ours", version: world.answering, url: `http://127.0.0.1:${port}`, via: "http" }
+        ? { kind: "ours", version: world.answering, url: `http://127.0.0.1:${port}` }
         : FREE,
     running: async (port: number) => {
       if (!world.answering || port !== world.port) return undefined;
@@ -2034,7 +2034,7 @@ describe("--port-fallback's lines are the ones the desktop shell reads (shared/i
       url: "http://127.0.0.1:7374",
       startedAt: "x",
     });
-    const there: PortHolder = { kind: "ours", version: "0.9.2", url: "http://127.0.0.1:7374", via: "http" };
+    const there: PortHolder = { kind: "ours", version: "0.9.2", url: "http://127.0.0.1:7374" };
     expect(rows).toContain(await first(env({}, [FREE, there]), state));
   });
 });
