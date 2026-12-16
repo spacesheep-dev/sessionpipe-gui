@@ -30,14 +30,14 @@ test.describe("skins", () => {
   }) => {
     const { skins } = (await (await request.get("/api/ui/skins")).json()) as { skins: Listed[] };
     expect(skins.slice(0, 2).map((s) => [s.id, s.source])).toEqual([
-      ["sessionpipe", "builtin"],
+      ["machined", "builtin"],
       ["plain", "builtin"],
     ]);
     expect(skins.filter((s) => s.source === "builtin").map((s) => s.name)).toEqual([
-      "sessionpipe",
-      "Plain",
-      "Paper",
       "Machined",
+      "Plain",
+      "sessionpipe",
+      "Paper",
     ]);
     const fx = skins.find((s) => s.id === "e2e-skin")!;
     expect(fx).toMatchObject({ source: "skin", scheme: "both", url: "/skins/e2e-skin/" });
@@ -58,10 +58,10 @@ test.describe("skins", () => {
   }) => {
     await openBoard(page);
     const root = page.locator("html");
-    // A fresh device is on sessionpipe, which follows the appearance (System → light here).
-    await expect(root).toHaveAttribute("data-skin", "sessionpipe");
+    // A fresh device is on Machined, which follows the appearance (System → light here).
+    await expect(root).toHaveAttribute("data-skin", "machined");
     await expect(root).not.toHaveAttribute("data-theme", /./);
-    expect(await rootVar(page, "--bg")).toBe("#ffffff");
+    expect(await rootVar(page, "--bg")).toBe("#f8fafc");
 
     const trigger = page.locator("nav.rail button[aria-label='Quick settings']");
     await trigger.click();
@@ -161,7 +161,7 @@ test.describe("skins", () => {
     expect(await page.evaluate(() => localStorage.getItem("sessionpipe-gui.skin"))).toContain('"id":"paper"');
   });
 
-  test("a device on Spacesheep, the default before the brand, moves to sessionpipe silently", async ({ page }) => {
+  test("a device on Spacesheep, the default before the brand, moves to machined silently", async ({ page }) => {
     await page.addInitScript(() => {
       try {
         if (!localStorage.getItem("sessionpipe-gui.migrated")) {
@@ -182,12 +182,12 @@ test.describe("skins", () => {
     });
     await openBoard(page);
     const root = page.locator("html");
-    await expect(root).toHaveAttribute("data-skin", "sessionpipe");
-    expect(await rootVar(page, "--bg")).toBe("#ffffff");
-    expect(await page.evaluate(() => localStorage.getItem("sessionpipe-gui.skin"))).toContain('"id":"sessionpipe"');
+    await expect(root).toHaveAttribute("data-skin", "machined");
+    expect(await rootVar(page, "--bg")).toBe("#f8fafc");
+    expect(await page.evaluate(() => localStorage.getItem("sessionpipe-gui.skin"))).toContain('"id":"machined"');
     // The next first frame, before the app's script, is already on the new skin's tokens.
     await page.reload();
-    await expect(root).toHaveAttribute("data-skin", "sessionpipe");
-    expect(await rootVar(page, "--bg")).toBe("#ffffff");
+    await expect(root).toHaveAttribute("data-skin", "machined");
+    expect(await rootVar(page, "--bg")).toBe("#f8fafc");
   });
 });

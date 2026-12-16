@@ -14,7 +14,7 @@
 /* ---------- Machined Light: Satin Bead-Blasted Platinum Aluminum ---------- */
 :root[data-skin="machined"][data-skin-scheme="light"] .rail,
 :root[data-skin="machined"][data-skin-scheme="light"] .tree-col,
-:root[data-skin="machined"][data-skin-scheme="light"] .settings-side {
+:root[data-skin="machined"][data-skin-scheme="light"] .settings-nav {
   background-color: var(--chrome);
   background-image:
     radial-gradient(125% 55% at 12% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 58%),
@@ -25,13 +25,10 @@
     inset -1px 0 0 rgba(255, 255, 255, 0.55);
 }
 
-/* Milled recessed detent for selected navigation items on the aluminum chassis. */
-:root[data-skin="machined"][data-skin-scheme="light"] .rail .nav[aria-current="page"],
-:root[data-skin="machined"][data-skin-scheme="light"] .rail .nav--on {
-  background-color: rgba(80, 90, 107, 0.11);
-  box-shadow:
-    inset 0 1px 2px rgba(42, 50, 64, 0.16),
-    0 1px 0 rgba(255, 255, 255, 0.78);
+/* Active rail glyph takes blued watch-screw steel without a filled box, so the open
+   session row stays the sole filled row in the sidebar. */
+:root[data-skin="machined"][data-skin-scheme="light"] .rail .nav-link--on {
+  color: var(--tint-fg);
 }
 
 :root[data-skin="machined"][data-skin-scheme="light"] .bar,
@@ -49,13 +46,13 @@
   box-shadow: inset 1px 1px 0 rgba(88, 99, 117, 0.22);
 }
 
-/* Warm anodized champagne-brass inlay for human prompts. */
-:root[data-skin="machined"][data-skin-scheme="light"] .turn-user,
-:root[data-skin="machined"][data-skin-scheme="light"] .msg--user {
-  border: 1px solid rgba(138, 112, 72, 0.2);
+/* Warm archival linen inlay strictly on human-authored prompts. */
+:root[data-skin="machined"][data-skin-scheme="light"] .prompt,
+:root[data-skin="machined"][data-skin-scheme="light"] .chat-bubble {
+  border: 1px solid rgba(138, 112, 72, 0.16);
   box-shadow:
-    inset 0 1px 0 rgba(255, 253, 248, 0.88),
-    0 1px 2px rgba(70, 53, 13, 0.05);
+    inset 0 1px 0 rgba(255, 253, 248, 0.9),
+    0 1px 2px rgba(70, 53, 13, 0.04);
 }
 
 /* Precision etched linear tick marks on usage gauges. */
@@ -132,7 +129,7 @@
 /* ---------- Machined Dark: Bead-Blasted Space-Black Titanium ---------- */
 :root[data-skin="machined"][data-skin-scheme="dark"] .rail,
 :root[data-skin="machined"][data-skin-scheme="dark"] .tree-col,
-:root[data-skin="machined"][data-skin-scheme="dark"] .settings-side {
+:root[data-skin="machined"][data-skin-scheme="dark"] .settings-nav {
   background-color: var(--chrome);
   background-image:
     radial-gradient(125% 50% at 12% 0%, rgba(196, 214, 242, 0.09) 0%, rgba(196, 214, 242, 0) 60%),
@@ -143,12 +140,8 @@
     inset -1px 0 0 rgba(0, 0, 0, 0.58);
 }
 
-:root[data-skin="machined"][data-skin-scheme="dark"] .rail .nav[aria-current="page"],
-:root[data-skin="machined"][data-skin-scheme="dark"] .rail .nav--on {
-  background-color: rgba(238, 242, 247, 0.07);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.45),
-    0 1px 0 rgba(255, 255, 255, 0.07);
+:root[data-skin="machined"][data-skin-scheme="dark"] .rail .nav-link--on {
+  color: var(--tint-fg);
 }
 
 :root[data-skin="machined"][data-skin-scheme="dark"] .bar,
@@ -165,9 +158,9 @@
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.6);
 }
 
-/* Warm smoked-bronze inlay for human prompts. */
-:root[data-skin="machined"][data-skin-scheme="dark"] .turn-user,
-:root[data-skin="machined"][data-skin-scheme="dark"] .msg--user {
+/* Warm smoked-bronze inlay strictly on human-authored prompts. */
+:root[data-skin="machined"][data-skin-scheme="dark"] .prompt,
+:root[data-skin="machined"][data-skin-scheme="dark"] .chat-bubble {
   border: 1px solid rgba(235, 198, 140, 0.14);
   box-shadow:
     inset 0 1px 0 rgba(255, 232, 195, 0.07),
@@ -244,7 +237,7 @@
 @media (prefers-contrast: more) {
   :root[data-skin="machined"] .rail,
   :root[data-skin="machined"] .tree-col,
-  :root[data-skin="machined"] .settings-side,
+  :root[data-skin="machined"] .settings-nav,
   :root[data-skin="machined"] .bar,
   :root[data-skin="machined"] .sess-head,
   :root[data-skin="machined"] .btn,

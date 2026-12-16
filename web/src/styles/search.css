@@ -788,7 +788,7 @@
   max-width: min(78%, 640px);
   padding: 8px 12px;
   border-radius: 14px;
-  background: var(--bg-3);
+  background: var(--prompt-bg);
   color: var(--fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

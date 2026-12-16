@@ -124,13 +124,15 @@
   }
 }
 
-/* Unread (lib/marks.ts): on board cards unread sits as a 3x8 px ink tab after the title
-   (.card-unread-tab), leaving the orange disc as the only filled disc in the lead slot.
-   Standalone StateDot unread callers keep the ink dot fallback. */
+/* Unread (lib/marks.ts): on board cards unread sits as a 3x8 px blued-steel tab after the
+   title (.card-unread-tab), leaving the orange disc as the only full-size filled disc in
+   the lead slot. In the sidebar tree and group lamps, unread draws as a petite 6 px
+   blued-steel dot (transparent 2 px outer ring keeps the 10 px layout box without turning
+   settled sessions into heavy black bullseyes). */
 .dot--unread:not(.card-unread-tab) {
-  border: 1.5px solid var(--fg);
+  border: 2px solid transparent;
   border-radius: 50%;
-  background: var(--fg);
+  background: var(--tint);
   background-clip: content-box;
   -webkit-mask: none;
   mask: none;

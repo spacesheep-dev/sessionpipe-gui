@@ -298,7 +298,7 @@ describe("SkinRegistry", () => {
       bundledDir: "/nonexistent/bundled",
     }).list();
     expect(list.map((s) => s.id)).toEqual(BUILTIN_SKINS.map((b) => b.id));
-    expect(list[0]!.id).toBe("sessionpipe");
+    expect(list[0]!.id).toBe("machined");
   });
 });
 

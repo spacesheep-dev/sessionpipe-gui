@@ -14,10 +14,10 @@ test.describe("quick settings", () => {
     await trigger.click();
     const pop = page.getByRole("dialog", { name: "Quick settings" });
     await expect(pop).toBeVisible();
-    // The shipped skins first, in order, sessionpipe on; Plain (the internal base) is never listed.
-    await expect(pop.locator(".qs-theme[data-skin-source='builtin']")).toHaveText([/sessionpipe/, /Paper/, /Machined/]);
+    // The shipped skins first, in order, Machined on; Plain (the internal base) is never listed.
+    await expect(pop.locator(".qs-theme[data-skin-source='builtin']")).toHaveText([/Machined/, /sessionpipe/, /Paper/]);
     await expect(pop.locator("[data-skin='plain']")).toHaveCount(0);
-    await expect(pop.locator("[data-skin='sessionpipe']")).toHaveAttribute("aria-pressed", "true");
+    await expect(pop.locator("[data-skin='machined']")).toHaveAttribute("aria-pressed", "true");
 
     await pop.locator("[data-skin='paper']").click();
     const root = page.locator("html");

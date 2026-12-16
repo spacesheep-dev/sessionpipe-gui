@@ -74,22 +74,22 @@ export const STOCK_TEXT_TOKENS: Record<
   Record<(typeof GROUNDS)[number] | "--fg" | "--fg-2" | "--fg-3" | "--fg-4" | "--focus", string>
 > = {
   light: {
-    "--bg": "#ffffff",
+    "--bg": "#f8fafc",
     "--bg-2": "#ffffff",
-    "--fg": "#141414",
-    "--fg-2": "#454545",
-    "--fg-3": "#5c5c5a",
-    "--fg-4": "#858581",
-    "--focus": "#141414",
+    "--fg": "#131720",
+    "--fg-2": "#363e4d",
+    "--fg-3": "#505a6b",
+    "--fg-4": "#687386",
+    "--focus": "#131720",
   },
   dark: {
-    "--bg": "#141414",
-    "--bg-2": "#191c22",
-    "--fg": "#ece9e4",
-    "--fg-2": "#c4c4c0",
-    "--fg-3": "#9a9a96",
-    "--fg-4": "#777672",
-    "--focus": "#ece9e4",
+    "--bg": "#0c0f14",
+    "--bg-2": "#161c26",
+    "--fg": "#eef2f7",
+    "--fg-2": "#c2cbd9",
+    "--fg-3": "#92a0b5",
+    "--fg-4": "#728096",
+    "--focus": "#eef2f7",
   },
 };
 
