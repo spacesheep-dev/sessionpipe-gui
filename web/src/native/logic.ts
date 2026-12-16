@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The decisions behind the welcome, the first-run sheet and Settings › App, apart from
 // their React so they are tested on their own (logic.test.ts).
+import { type PortTaken, parsePortTaken, WINDOWS_ITSELF } from "@shared/portTaken";
 import type { AppSettings, NotifyStatus } from "./appState";
 import type { UpdateFailure } from "./receiverUpdate";
 
@@ -52,6 +53,34 @@ function startFailure(e: unknown): { kind?: UpdateFailure["kind"]; line: string;
 
 const DID_NOT_START = "It didn't start.";
 
+/** A port another program holds, said as what to do: the program by the name the system
+ *  gave (a process name, often lower case, so never the sentence's first word). The ports
+ *  tried after it are left to Details: quitting the program is the way out either way, and
+ *  the sentence keeps to one line of the welcome's row. */
+function portTakenSentence({ port, user }: PortTaken): string {
+  // http.sys: another app registered the address with Windows, and Windows doesn't say which.
+  if (user.name === WINDOWS_ITSELF)
+    return `sessionpipe needs port ${port}, but Windows keeps it for another app. Quit apps you don't need, then try again.`;
+  return `sessionpipe needs port ${port}, but ${user.name ?? "another program"} has it. Quit ${user.name ?? "that program"}, then try again.`;
+}
+
+/** The CLI's hint, which the app never says: it picks the port itself. */
+const TRY_PORT = / \(try --port\)$/;
+
+/** A port another program holds, as the welcome and Settings' Update say it: the sentence,
+ *  and the installer's line for Details without the CLI's hint. Null for any other line. */
+export function portTakenWords(line: string): { sentence: string; detail: string } | null {
+  const taken = parsePortTaken(line);
+  return taken ? { sentence: portTakenSentence(taken), detail: line.trim().replace(TRY_PORT, "") } : null;
+}
+
+/** A receiver of ours already on the port, refused by a CLI from before `--port-fallback`
+ *  (one on PATH that the app falls back to offline). Try again finds it and connects. */
+const OURS_ON_PORT = /^(?:sessionpipe-gui: )?(?:would refuse: )?a sessionpipe-gui \S*\s?answers on :\d+/;
+/** What that CLI said, without the commands it tells a terminal to run. */
+const oursDetail = (line: string) => line.trim().replace(/(?:; stop it first|\. Stop that one).*$/, "");
+const OURS_SENTENCE = "sessionpipe is already running. Try again to connect to it.";
+
 export function startStep(prev: StartState, ev: StartEvent): StartState {
   switch (ev.type) {
     case "begin":
@@ -68,6 +97,10 @@ export function startStep(prev: StartState, ev: StartEvent): StartState {
       // Starting it again would only be refused.
       if (f.kind === "busy" || f.kind === "stillRunning") return { kind: "busy", line: f.line };
       const log = f.log && !f.line.includes(f.log) ? `\n${f.log}` : "";
+      const taken = portTakenWords(f.line);
+      if (taken) return { kind: "failed", sentence: taken.sentence, detail: taken.detail + log };
+      if (OURS_ON_PORT.test(f.line.trim()))
+        return { kind: "failed", sentence: OURS_SENTENCE, detail: oursDetail(f.line) + log };
       return { kind: "failed", sentence: DID_NOT_START, detail: f.line + log };
     }
     case "noAnswer":

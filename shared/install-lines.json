@@ -1,0 +1,65 @@
+{
+  "about": "Lines `service install` prints (server/service/index.ts, shared/portTaken.ts) and what the desktop shell makes of each (apps/desktop lifecycle/supervisor.rs): `progress` is progress_for's words for the welcome (null: none), `port` is the port port_named reads off it (null: none). The installer's tests and the shell's both check against this table.",
+  "lines": [
+    {
+      "line": "port 7373 is in use by Docker (pid 812): using port 7374 instead",
+      "progress": "Port 7373 is in use by Docker; using port 7374 instead…",
+      "port": null
+    },
+    {
+      "line": "port 7373 is in use by another program: using port 7374 instead",
+      "progress": "Port 7373 is in use by another program; using port 7374 instead…",
+      "port": null
+    },
+    {
+      "line": "already running 0.9.2 on http://127.0.0.1:7374 (not the background service)",
+      "progress": "sessionpipe 0.9.2 is already running",
+      "port": 7374
+    },
+    {
+      "line": "already running 0.9.2 on http://127.0.0.1:7373 (not the background service; still loading)",
+      "progress": "sessionpipe 0.9.2 is already running",
+      "port": 7373
+    },
+    {
+      "line": "already running 0.9.2 on http://127.0.0.1:7373",
+      "progress": "sessionpipe 0.9.2 is already running",
+      "port": 7373
+    },
+    {
+      "line": "installed dev.spacesheep.sessionpipe-gui (~/Library/LaunchAgents/dev.spacesheep.sessionpipe-gui.plist)",
+      "progress": "Installed the background service; waiting for it to answer…",
+      "port": null
+    },
+    {
+      "line": "updating dev.spacesheep.sessionpipe-gui: 0.9.1 → 0.9.2",
+      "progress": "Updating sessionpipe 0.9.1 → 0.9.2…",
+      "port": null
+    },
+    {
+      "line": "starting on :7374… 283 sessions to load; a big board takes a minute",
+      "progress": "Starting… 283 sessions to load; this can take a minute",
+      "port": 7374
+    },
+    {
+      "line": "still starting on :7374 after 90 s; it keeps going (~/.local/state/sessionpipe-gui/service.log)",
+      "progress": "Starting… this can take a minute on a big board",
+      "port": 7374
+    },
+    {
+      "line": "not answering on :7374 after 90 s; it keeps trying: see ~/.local/state/sessionpipe-gui/service.log",
+      "progress": null,
+      "port": 7374
+    },
+    {
+      "line": "running on http://127.0.0.1:7374 · state ~/.local/state/sessionpipe-gui",
+      "progress": null,
+      "port": 7374
+    },
+    {
+      "line": "running 0.9.2 on http://127.0.0.1:7374 · state ~/.local/state/sessionpipe-gui",
+      "progress": null,
+      "port": 7374
+    }
+  ]
+}

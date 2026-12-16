@@ -333,7 +333,9 @@ The same UI in a small [Tauri 2](https://tauri.app) app that uses the system's o
 receiver on this machine; on first run it can start one for you as a service, which needs
 Node 22.12 or later, or Node 20 from 20.19 on (`sessionpipe-gui service install` does the same from a terminal: a
 LaunchAgent on macOS, a systemd user unit on Linux, a scheduled task at logon on Windows; a
-newer version upgrades the service it finds in place). It
+newer version upgrades the service it finds in place). A receiver you already run is used as
+it is. When another program holds port 7373, the app's start puts the service on the next
+free port up to 7399 and says so; the app finds it there on every launch after. It
 keeps a menu bar item and a Dock badge that count what needs you, notifies you, launches at
 login if you like, and updates itself. Every release is
 on the [releases page](https://github.com/spacesheep-dev/sessionpipe-gui/releases).

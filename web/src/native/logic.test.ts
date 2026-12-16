@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { portTakenLine, WINDOWS_ITSELF } from "@shared/portTaken";
 import { describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "./appState";
 import {
@@ -115,6 +116,78 @@ describe("the welcome's start", () => {
       detail: "port 7373 is taken",
     });
     expect(fail(undefined)).toEqual({ kind: "failed", sentence: "It didn't start.", detail: "" });
+  });
+  it("a port another program holds: who has it and what to do, the line under Details, and never --port", () => {
+    const docker = { name: "Docker", pid: 812 };
+    const said = [
+      [
+        portTakenLine({ port: 7373, user: docker }),
+        "sessionpipe needs port 7373, but Docker has it. Quit Docker, then try again.",
+        "port 7373 is in use by Docker (pid 812)",
+      ],
+      [
+        // The ports it tried after it are said in Details alone.
+        portTakenLine({ port: 7373, user: docker, alsoTaken: { from: 7374, to: 7399 } }),
+        "sessionpipe needs port 7373, but Docker has it. Quit Docker, then try again.",
+        "port 7373 is in use by Docker (pid 812), and so is every port from 7374 to 7399",
+      ],
+      [
+        portTakenLine({ port: 7373, user: { pid: 812 } }),
+        "sessionpipe needs port 7373, but another program has it. Quit that program, then try again.",
+        "port 7373 is in use by another program (pid 812)",
+      ],
+      // An older CLI's, word for word: it names nobody.
+      [
+        "port 7373 is in use by another program (try --port)",
+        "sessionpipe needs port 7373, but another program has it. Quit that program, then try again.",
+        "port 7373 is in use by another program",
+      ],
+    ] as const;
+    for (const [line, sentence, detail] of said) {
+      const got = fail({ kind: "failed", line });
+      expect(got).toEqual({ kind: "failed", sentence, detail });
+      expect(JSON.stringify(got)).not.toContain("--port");
+      // Words alone (a thrown Error) read the same.
+      expect(fail(new Error(line))).toEqual(got);
+    }
+    // The CLI's own name before it, and a dry run's, stay in the line and out of the sentence.
+    expect(
+      fail({ kind: "failed", line: "sessionpipe-gui: would refuse: port 7828 is in use by node (try --port)" }),
+    ).toEqual({
+      kind: "failed",
+      sentence: "sessionpipe needs port 7828, but node has it. Quit node, then try again.",
+      detail: "sessionpipe-gui: would refuse: port 7828 is in use by node",
+    });
+  });
+  it("a receiver of ours an older CLI refused to start beside: already running, Try again connects, and no command in Details", () => {
+    for (const [line, detail] of [
+      [
+        "a sessionpipe-gui already answers on :7373; stop it first, or install on another --port",
+        "a sessionpipe-gui already answers on :7373",
+      ],
+      [
+        "a sessionpipe-gui 0.9.1 answers on :7373, and it isn't dev.spacesheep.sessionpipe-gui's receiver (the service isn't running): left as it is. Stop that one, then `service install` again",
+        "a sessionpipe-gui 0.9.1 answers on :7373, and it isn't dev.spacesheep.sessionpipe-gui's receiver (the service isn't running): left as it is",
+      ],
+    ]) {
+      const got = fail({ kind: "failed", line });
+      expect(got).toEqual({
+        kind: "failed",
+        sentence: "sessionpipe is already running. Try again to connect to it.",
+        detail,
+      });
+      expect(JSON.stringify(got)).not.toMatch(/--port|service install/);
+    }
+  });
+  it("Windows keeping the port for another app (http.sys) is said as such, not as a program to quit", () => {
+    expect(
+      fail({ kind: "failed", line: portTakenLine({ port: 7373, user: { name: WINDOWS_ITSELF, pid: 4 } }) }),
+    ).toEqual({
+      kind: "failed",
+      sentence:
+        "sessionpipe needs port 7373, but Windows keeps it for another app. Quit apps you don't need, then try again.",
+      detail: "port 7373 is in use by Windows itself (pid 4)",
+    });
   });
 });
 

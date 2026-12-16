@@ -9,6 +9,7 @@
 
 import { compareVersions } from "@shared/version";
 import { useCallback, useEffect, useState } from "react";
+import { portTakenWords } from "./logic";
 
 /** lifecycle/supervisor.rs LocalUpdate. */
 export interface LocalUpdate {
@@ -60,15 +61,26 @@ export async function updateLocal(onProgress: (message: string) => void): Promis
   }
 }
 
+/** Update found a sessionpipe started by hand: the installer used it as it is and changed
+ *  nothing, or an older one still answers after it (lifecycle/supervisor.rs not_adopted,
+ *  behind_after). */
+const BY_HAND = /\(not the background service|still answers here after the update/;
+
 /** A failure, in the words Settings › About's row and Settings › Data's notice show: the
  *  sentence, and the line folded away under it. */
 export function failureWords(f: UpdateFailure): { sentence: string; detail?: string } {
+  if (BY_HAND.test(f.line))
+    return {
+      sentence:
+        "A sessionpipe started by hand is running here, so the update can't replace it. Quit it, then press Update.",
+      detail: f.line,
+    };
   if (f.kind === "notRunning")
     return {
       sentence: "The update didn't finish and the service isn't running. Press Update again.",
       detail: f.log || f.line || undefined,
     };
-  return { sentence: "Couldn't update it. Press Update again.", detail: f.line || undefined };
+  return portTakenWords(f.line) ?? { sentence: "Couldn't update it. Press Update again.", detail: f.line || undefined };
 }
 
 /** What the launch check found, read when the caller mounts, when the window comes

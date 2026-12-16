@@ -4,12 +4,15 @@
 // flag never takes the next flag as its value. A refused start exits 2 before it listens;
 // one that is let through would start a receiver, so each spawn has a short timeout and a
 // refusal is checked by its exit code.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { portMovedLine } from "../shared/portTaken.js";
 import { tempDir } from "../test/events.js";
 
 // The CLI itself, bundled from source into the repo's ignored .tmp/ (as runfile.test.ts
@@ -310,6 +313,59 @@ describe("sessionpipe-gui flag values", () => {
       const r = bare("tls", "status", "search");
       expect(r.stderr).toBe("sessionpipe-gui: unknown option search (try --help)\n");
       expect(r.status).toBe(2);
+    }, 20_000);
+  });
+
+  // A temp HOME and a launchctl / systemctl that always fails: a flag let through by mistake
+  // finds no service, and asks no receiver anything.
+  describe("--port-fallback", () => {
+    const sandbox = () => ({
+      ...process.env,
+      HOME: path.join(tmp.dir, "home"),
+      XDG_STATE_HOME: path.join(tmp.dir, "xdg"),
+      SP_LAUNCHCTL: "false",
+      SP_SYSTEMCTL: "false",
+      SP_SERVICE_LABEL: "dev.spacesheep.sessionpipe-gui.test-args",
+    });
+
+    it.each([
+      [["--port-fallback"]],
+      [["service", "status", "--port-fallback"]],
+      [["service", "uninstall", "--port-fallback"]],
+    ])(
+      "%j: only for service install",
+      (args) => {
+        const r = spawnSync(process.execPath, [cli, ...args], {
+          encoding: "utf8",
+          timeout: 15_000,
+          cwd: tmp.dir,
+          env: sandbox(),
+        });
+        expect(r.stderr).toBe("sessionpipe-gui: --port-fallback is only for `service install`\n");
+        expect(r.status).toBe(2);
+      },
+      20_000,
+    );
+
+    it("service install takes it: a dry run passes over a port another program holds", async () => {
+      const stranger = http.createServer((_req, res) => res.end("<h1>It works</h1>"));
+      await new Promise<void>((resolve) => stranger.listen(0, "0.0.0.0", resolve));
+      try {
+        const a = stranger.address();
+        if (!a || typeof a === "string") throw new Error("no port");
+        const r = await promisify(execFile)(
+          process.execPath,
+          [cli, "service", "install", "--port", String(a.port), "--port-fallback", "--dry-run"],
+          { encoding: "utf8", timeout: 15_000, cwd: tmp.dir, env: sandbox() },
+        );
+        const lines = r.stdout.trimEnd().split("\n");
+        const to = Number(/using port (\d+) instead$/.exec(lines[0] ?? "")?.[1]);
+        expect(to).toBeGreaterThan(a.port);
+        expect(lines[0]).toBe(portMovedLine(a.port, { name: "node", pid: process.pid }, to));
+        expect(lines.at(-1)).toContain(`it would serve http://127.0.0.1:${to} from`);
+      } finally {
+        stranger.close();
+      }
     }, 20_000);
   });
 });
