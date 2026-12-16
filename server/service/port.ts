@@ -7,7 +7,8 @@
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import type { PortUser } from "../../shared/portTaken.js";
+import os from "node:os";
+import { type PortUser, WINDOWS_ITSELF } from "../../shared/portTaken.js";
 import { pidAlive, readRunFileRaw } from "../runfile.js";
 import type { ServiceEnv } from "./index.js";
 import { system32 } from "./windows.js";
@@ -106,9 +107,9 @@ async function ask(port: number, timeoutMs: number): Promise<Asked> {
   return plain.kind === "spoke" || tls.kind === "spoke" ? { kind: "spoke" } : { kind: "silent" };
 }
 
-function canConnect(port: number, timeoutMs: number): Promise<boolean> {
+function canConnect(port: number, timeoutMs: number, host = "127.0.0.1"): Promise<boolean> {
   return new Promise((resolve) => {
-    const s = net.connect({ host: "127.0.0.1", port });
+    const s = net.connect({ host, port });
     const done = (v: boolean) => {
       s.destroy();
       resolve(v);
@@ -128,9 +129,26 @@ function bindError(port: number, host: string): Promise<string | undefined> {
   });
 }
 
-/** Nothing listens on <port> and a receiver could: what `--port-fallback` looks for. */
+/** The addresses a receiver given `host` listens on. A wildcard serves every address of this
+ *  computer, and a program on one of them (a LAN address) would get the phones that come
+ *  there: each is tried on its own. IPv6 only where the receiver listens on it. */
+export function bindTargets(host: string | undefined): string[] {
+  const h = host ?? "0.0.0.0";
+  if (h !== "0.0.0.0" && h !== "::") return [h];
+  const mine = Object.values(os.networkInterfaces())
+    .flat()
+    .flatMap((a) => (a && (a.family === "IPv4" || (h === "::" && a.scopeid === 0)) ? [a.address] : []));
+  return [...new Set([h, ...mine])];
+}
+
+/** Nothing listens on loopback in either family (`localhost` may be ::1), nor on any
+ *  address a receiver given `host` would listen on, and it could listen there: what
+ *  `--port-fallback` looks for. Any refusal but "in use" (EADDRNOTAVAIL, EACCES) is the
+ *  receiver's own to say. */
 export async function portFree(port: number, host?: string): Promise<boolean> {
-  return !(await canConnect(port, 500)) && (await bindError(port, host ?? "0.0.0.0")) === undefined;
+  for (const a of ["127.0.0.1", "::1"]) if (await canConnect(port, 500, a)) return false;
+  for (const a of bindTargets(host)) if ((await bindError(port, a)) === "EADDRINUSE") return false;
+  return true;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -144,29 +162,47 @@ export async function probePort(port: number, o: ProbeOptions): Promise<PortHold
     user ??= portUser(port, o.exec, o.platform);
     return user;
   };
-  if (!(await canConnect(port, 500))) {
-    // Any other refusal (EADDRNOTAVAIL, EACCES) is the receiver's own to say.
-    const code = await bindError(port, o.host ?? "0.0.0.0");
-    return code === "EADDRINUSE" ? { kind: "other", user: who() } : { kind: "free" };
-  }
+  if (!(await canConnect(port, 500)))
+    return (await portFree(port, o.host)) ? { kind: "free" } : { kind: "other", user: who() };
   // A receiver of ours that is still loading accepts and doesn't answer. Its run.json says
-  // so, if its pid is the one listening: a pid reused by another program proves nothing.
-  const listening = (pid: number) => who().pid === undefined || who().pid === pid;
+  // so only when its pid is the one listening (a pid is reused, after a reboot say). Where
+  // the system won't say which pid listens (a listener of another user's), the pid must at
+  // least be a sessionpipe-gui receiver by its command line.
   const run = [...new Set(o.runFiles)]
     .map((dir) => readRunFileRaw(dir))
-    .find((r) => r !== null && r.port === port && pidAlive(r.pid) && listening(r.pid));
-  if (run) {
-    const h = await ask(port, tries[0] ?? 1000);
-    return h.kind === "ours" ? h : { kind: "oursBusy", version: run.version, url: run.url, pid: run.pid };
-  }
-  // Silence is asked again (a busy receiver); any answer that isn't ours is final.
+    .find((r) => r !== null && r.port === port && pidAlive(r.pid));
+  let proven: boolean | undefined;
+  const listensAsRun = (): boolean => {
+    if (!run) return false;
+    const pid = who().pid;
+    proven ??= pid !== undefined ? pid === run.pid : isReceiverProcess(run.pid, o.exec, o.platform);
+    return proven;
+  };
   for (const [i, timeoutMs] of tries.entries()) {
     if (i > 0) await sleep(500);
     const h = await ask(port, timeoutMs);
     if (h.kind === "ours") return h;
+    // An answer that isn't ours is another program's, whatever a run.json says.
     if (h.kind === "spoke") break;
+    if (run && listensAsRun()) return { kind: "oursBusy", version: run.version, url: run.url, pid: run.pid };
   }
   return { kind: "other", user: who() };
+}
+
+/** A command line that runs a sessionpipe-gui: its bin, or node on its dist/cli.js. */
+export const isReceiverCommand = (line: string): boolean =>
+  /(?:^|[\s/\\])sessionpipe-gui(?:[/\\]dist[/\\]cli\.js)?(?:\s|$)/.test(line.trim());
+
+/** Is <pid> a sessionpipe-gui, by its command line (`ps`)? Windows never needs to ask:
+ *  netstat names every listener's pid there. */
+export function isReceiverProcess(pid: number, exec: ServiceEnv["exec"], platform: NodeJS.Platform): boolean {
+  if (platform === "win32") return false;
+  try {
+    const r = exec(platform === "darwin" ? "/bin/ps" : "ps", ["-p", String(pid), "-o", "command="]);
+    return r.code === 0 && isReceiverCommand(r.stdout);
+  } catch {
+    return false;
+  }
 }
 
 /** Which program listens on <port>, as far as the system says. Never throws: `{}` when it
@@ -176,6 +212,8 @@ export function portUser(port: number, exec: ServiceEnv["exec"], platform: NodeJ
     if (platform === "win32") {
       const pid = parseNetstat(exec(system32(process.env, "netstat.exe"), ["-ano", "-p", "TCP"]).stdout, port);
       if (pid === undefined) return {};
+      // pid 4 is http.sys: a URL another app registered with Windows, not a program of its own.
+      if (pid === 4) return { name: WINDOWS_ITSELF, pid };
       const r = exec(system32(process.env, "tasklist.exe"), ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"]);
       const name = parseTasklist(r.stdout);
       return name ? { name, pid } : { pid };
@@ -192,6 +230,19 @@ export function portUser(port: number, exec: ServiceEnv["exec"], platform: NodeJ
           "-Fpc",
         ]).stdout,
       );
+    if (platform === "darwin") {
+      const u = lsof();
+      if (u.pid !== undefined) return u;
+      // lsof run by a user doesn't see another user's listener (root's); netstat names it.
+      const n = parseNetstatMac(exec("/usr/sbin/netstat", ["-anv", "-p", "tcp"]).stdout, port);
+      if (n.pid === undefined || n.name) return n;
+      const name = cleanName(
+        exec("/bin/ps", ["-p", String(n.pid), "-o", "comm="])
+          .stdout.split("/")
+          .pop() ?? "",
+      );
+      return name ? { name, pid: n.pid } : n;
+    }
     if (platform !== "linux") return lsof();
     const r = exec("ss", ["-Hltnp", "sport", "=", `:${port}`]);
     const u = r.code === 0 ? parseSs(r.stdout) : {};
@@ -201,17 +252,23 @@ export function portUser(port: number, exec: ServiceEnv["exec"], platform: NodeJ
   }
 }
 
-/** A program's name as one line can carry it: no control characters, one space at most
- *  between words, no ".exe", at most 60 characters. Undefined when nothing is left. */
-function cleanName(raw: string): string | undefined {
+/** The product a person knows, for the few programs whose process names hide it. */
+const PRODUCTS: [RegExp, string][] = [[/^(?:com\.docker\.|vpnkit|docker-proxy$|dockerd$|docker desktop$)/i, "Docker"]];
+
+/** A program's name as one line can carry it: no control or format characters (bidi
+ *  marks, zero-width ones), one space at most between words, no ".exe", at most 60
+ *  characters (code points, so none is cut in half), and the product's name where a
+ *  process name hides it. Undefined when nothing is left. */
+export function cleanName(raw: string): string | undefined {
   const name = raw
     .replace(/\s+/g, " ")
-    .replace(/\p{Cc}/gu, "")
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "")
+    .replace(/ {2,}/g, " ")
     .trim()
-    .replace(/\.exe$/i, "")
-    .slice(0, 60)
-    .trim();
-  return name || undefined;
+    .replace(/\.exe$/i, "");
+  const cut = Array.from(name).slice(0, 60).join("").trim();
+  if (!cut) return undefined;
+  return PRODUCTS.find(([re]) => re.test(cut))?.[1] ?? cut;
 }
 
 const pidOf = (s: string | undefined): number | undefined =>
@@ -253,6 +310,26 @@ export function parseNetstat(out: string, port: number): number | undefined {
     }
   }
   return undefined;
+}
+
+/** macOS `netstat -anv -p tcp`: the process listening on <port>, by its `process:pid`
+ *  column, else the pid column of an older layout (`rhiwat shiwat pid epid state`). The
+ *  local address ends in `.<port>`. */
+export function parseNetstatMac(out: string, port: number): PortUser {
+  for (const line of out.split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (!cols[0]?.startsWith("tcp") || !cols[3]?.endsWith(`.${port}`) || cols[5] !== "LISTEN") continue;
+    const named = /\sLISTEN\s+(?:\d+\s+){4}(.+?):(\d+)\s/.exec(line);
+    if (named) {
+      const pid = pidOf(named[2]);
+      const name = cleanName(named[1]!);
+      if (pid !== undefined) return name ? { name, pid } : { pid };
+    }
+    const older = /\sLISTEN\s+\d+\s+\d+\s+(\d+)\s+\d+\s+[0-9a-fx]+\s/.exec(line);
+    const pid = pidOf(older?.[1]);
+    if (pid !== undefined) return { pid };
+  }
+  return {};
 }
 
 /** `tasklist /FO CSV /NH`: the first field of the first row, the image name. */

@@ -1912,6 +1912,15 @@ describe("a port that is taken, against real listeners on ports the OS picks", (
     expect(errs).toEqual([]);
   });
 
+  it("no port after the asked one: --port-fallback refuses as without it, never 'from 65536'", async () => {
+    const e = env({}, { kind: "other", user: { name: "Docker", pid: 812 } });
+    expect(await runService({ verb: "install", port: 65535, state: path.join(dir, "s"), portFallback: true }, e)).toBe(
+      1,
+    );
+    expect(errs).toEqual([portTakenLine({ port: 65535, user: { name: "Docker", pid: 812 } })]);
+    expect(out).toEqual([]);
+  });
+
   it("every port in the range taken: --port-fallback says so and installs nothing", async () => {
     // A run of 27 ports, all held: the asked one by a stranger, the 26 after it by anything.
     let port = 0;

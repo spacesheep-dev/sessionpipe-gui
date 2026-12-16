@@ -20,6 +20,9 @@ export interface PortTaken {
 }
 
 const ANOTHER = "another program";
+/** Who holds a port on Windows when http.sys does (pid 4): an address another app
+ *  registered with Windows, not a program of its own. */
+export const WINDOWS_ITSELF = "Windows itself";
 
 /** `Docker (pid 812)`, `Docker`, `another program (pid 812)` or `another program`. */
 export function portUserWords(u: PortUser): string {

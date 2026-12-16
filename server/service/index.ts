@@ -704,6 +704,11 @@ async function pastTaken(
     return undefined;
   }
   const last = Math.min(at.port + FALLBACK_SPAN, 65535);
+  // No port after it to move to: refused as without the flag, where --port is the way out.
+  if (last <= at.port) {
+    env.err(`${prefix}${portTakenLine({ port: at.port, user: at.user })}`);
+    return undefined;
+  }
   for (let p = at.port + 1; p <= last; p++) {
     if (!(await env.free(p, at.host))) continue;
     env.out(portMovedLine(at.port, at.user, p));
