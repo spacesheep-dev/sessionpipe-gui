@@ -1940,7 +1940,10 @@ pub async fn update_local_click(
             say("install", &words);
         }
     }
-    let res = job.await.map_err(|e| StartError::Failed(e.to_string()))?;
+    let res = job
+        .await
+        .map_err(|e| StartError::Failed(e.to_string()))?
+        .and_then(not_adopted);
     // The new receiver writes run.json when it listens: wait for it, a while, before saying
     // what runs (a big board takes a moment); the installer's own result decides otherwise.
     let mut now = None;
@@ -1960,6 +1963,7 @@ pub async fn update_local_click(
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
     }
+    let res = behind_after(res, now.as_deref(), app);
     let (state_now, running) = after_click(res.is_ok(), now, &before, app);
     let u = LocalUpdate {
         origin: r.origin.clone(),
@@ -1974,6 +1978,36 @@ pub async fn update_local_click(
     res?;
     say("done", "sessionpipe is up to date");
     Ok(Some(u))
+}
+
+/// Update runs the installer with `--port-fallback`, which uses a sessionpipe started by hand
+/// as it is and changes nothing: its `already running … (not the background service)` line.
+/// That is no update, and the line says why (the page says it in plain words).
+pub fn not_adopted(out: String) -> Result<String, StartError> {
+    let adopted = out
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("already running ") && l.contains("(not the background service"))
+        .map(String::from);
+    match adopted {
+        Some(line) => Err(StartError::Failed(line)),
+        None => Ok(out),
+    }
+}
+
+/// A run that worked, and a version older than the app's still answers here: no update
+/// either (a sessionpipe started by hand answers where the service's would).
+pub fn behind_after(
+    res: Result<String, StartError>,
+    now: Option<&str>,
+    app: &str,
+) -> Result<String, StartError> {
+    match (res, now) {
+        (Ok(_), Some(v)) if version_cmp(v, app).is_lt() => Err(StartError::Failed(format!(
+            "sessionpipe {v} still answers here after the update to {app}"
+        ))),
+        (res, _) => res,
+    }
 }
 
 /// What a click's run leaves: its state and the version the service runs. `ok`: the
@@ -2993,6 +3027,46 @@ mod tests {
             (UpdateState::Click, "0.8.3".into())
         );
         assert_eq!(after(true, None), (UpdateState::Updated, String::new()));
+    }
+
+    /// Update over a sessionpipe started by hand: the installer used it and changed nothing,
+    /// or an older one still answers. Neither is an update ("up to date" was said before).
+    #[test]
+    fn an_update_that_found_one_started_by_hand_is_no_update() {
+        let adopt = "updating nothing\nalready running 0.8.3 on http://127.0.0.1:7373 (not the background service)\n";
+        match not_adopted(adopt.into()) {
+            Err(StartError::Failed(m)) => assert_eq!(
+                m,
+                "already running 0.8.3 on http://127.0.0.1:7373 (not the background service)"
+            ),
+            other => panic!("{other:?}"),
+        }
+        let done = "updated x: 0.8.3 → 0.8.4\nrunning 0.8.4 on http://127.0.0.1:7373 · state ~/s\n";
+        assert_eq!(not_adopted(done.into()).unwrap(), done);
+        // The service's own, already this version: no line of a hand-started one.
+        let same = "already running 0.8.4 on http://127.0.0.1:7373\n";
+        assert_eq!(not_adopted(same.into()).unwrap(), same);
+        match behind_after(Ok(done.into()), Some("0.8.3"), "0.8.4") {
+            Err(StartError::Failed(m)) => assert_eq!(
+                m,
+                "sessionpipe 0.8.3 still answers here after the update to 0.8.4"
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            behind_after(Ok(done.into()), Some("0.8.4"), "0.8.4").unwrap(),
+            done
+        );
+        assert!(behind_after(Ok(done.into()), None, "0.8.4").is_ok());
+        assert!(matches!(
+            behind_after(Err(StartError::Busy), Some("0.8.3"), "0.8.4"),
+            Err(StartError::Busy)
+        ));
+        // As the row keeps it: failed, at the version still running.
+        assert_eq!(
+            after_click(false, Some("0.8.3".into()), "0.8.3", "0.8.4"),
+            (UpdateState::Failed, "0.8.3".into())
+        );
     }
 
     #[test]

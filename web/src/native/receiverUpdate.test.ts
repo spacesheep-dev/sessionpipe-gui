@@ -24,6 +24,30 @@ describe("failureWords", () => {
     });
   });
 
+  it("one started by hand, which the update can't replace: said so, never up to date", () => {
+    for (const line of [
+      "already running 0.8.3 on http://127.0.0.1:7373 (not the background service)",
+      "already running 0.8.3 on http://127.0.0.1:7373 (not the background service; still loading)",
+      "sessionpipe 0.8.3 still answers here after the update to 0.8.4",
+    ])
+      expect(failureWords({ kind: "failed", line })).toEqual({
+        sentence:
+          "A sessionpipe started by hand is running here, so the update can't replace it. Quit it, then press Update.",
+        detail: line,
+      });
+    expect(
+      serviceRow(
+        local({ state: "failed", why: "sessionpipe 0.8.3 still answers here after the update to 0.8.4" }),
+        idle,
+      ),
+    ).toMatchObject({
+      kind: "failed",
+      running: "0.8.3",
+      sentence:
+        "A sessionpipe started by hand is running here, so the update can't replace it. Quit it, then press Update.",
+    });
+  });
+
   it("a port another program holds reads as the welcome says it, with no --port", () => {
     const line = "port 7374 is in use by Docker (pid 812), and so is every port from 7375 to 7400";
     expect(failureWords({ kind: "failed", line })).toEqual({
