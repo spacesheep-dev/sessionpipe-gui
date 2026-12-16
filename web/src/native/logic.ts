@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The decisions behind the welcome, the first-run sheet and Settings › App, apart from
 // their React so they are tested on their own (logic.test.ts).
+import { type PortTaken, parsePortTaken } from "@shared/portTaken";
 import type { AppSettings, NotifyStatus } from "./appState";
 import type { UpdateFailure } from "./receiverUpdate";
 
@@ -52,6 +53,22 @@ function startFailure(e: unknown): { kind?: UpdateFailure["kind"]; line: string;
 
 const DID_NOT_START = "It didn't start.";
 
+/** A port another program holds, said as what to do: the program by the name the system
+ *  gave (a process name, often lower case, so never the sentence's first word). The ports
+ *  tried after it are left to Details: quitting the program is the way out either way, and
+ *  the sentence keeps to one line of the welcome's row. */
+function portTakenSentence({ port, user }: PortTaken): string {
+  return `sessionpipe needs port ${port}, but ${user.name ?? "another program"} has it. Quit ${user.name ?? "that program"}, then try again.`;
+}
+
+/** The CLI's hint, which the app never says: it picks the port itself. */
+const TRY_PORT = / \(try --port\)$/;
+
+/** A receiver of ours already on the port, refused by a CLI from before `--port-fallback`
+ *  (one on PATH that the app falls back to offline). Try again finds it and connects. */
+const OURS_ON_PORT = /^(?:sessionpipe-gui: )?(?:would refuse: )?a sessionpipe-gui \S*\s?answers on :\d+/;
+const OURS_SENTENCE = "sessionpipe is already running. Try again to connect to it.";
+
 export function startStep(prev: StartState, ev: StartEvent): StartState {
   switch (ev.type) {
     case "begin":
@@ -68,6 +85,14 @@ export function startStep(prev: StartState, ev: StartEvent): StartState {
       // Starting it again would only be refused.
       if (f.kind === "busy" || f.kind === "stillRunning") return { kind: "busy", line: f.line };
       const log = f.log && !f.line.includes(f.log) ? `\n${f.log}` : "";
+      const taken = parsePortTaken(f.line);
+      if (taken)
+        return {
+          kind: "failed",
+          sentence: portTakenSentence(taken),
+          detail: f.line.trim().replace(TRY_PORT, "") + log,
+        };
+      if (OURS_ON_PORT.test(f.line.trim())) return { kind: "failed", sentence: OURS_SENTENCE, detail: f.line + log };
       return { kind: "failed", sentence: DID_NOT_START, detail: f.line + log };
     }
     case "noAnswer":

@@ -7,7 +7,9 @@
 // half of the contract (NATIVE-SPEC §2.5, §11.1). The last test proves a browser without
 // the flag never loads a byte of the native code.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { portMovedLine, portTakenLine } from "../../shared/portTaken.js";
 import {
   dropStream,
   EVENTS,
@@ -39,6 +41,10 @@ interface FakeOptions {
    *  "hang" for a start that sends one progress line and never ends, or "ok" for one that
    *  sends it and brings this Mac's receiver (the one the window already shows). */
   start?: StartOutcome[];
+  /** The progress lines every start sends before its outcome, the shell's words for the
+   *  installer's (`progress` in shared/install-lines.json, progressFor below); one that
+   *  hangs or brings a receiver says "Installing the background service…" unless said. */
+  progress?: string[];
   /** The stream: "big" grows the receiver's snapshot past 400 KB (sessions cloned) on its
    *  way through the channel, as a busy Mac's is; "silent" opens and sends nothing;
    *  "down" fails every attempt. */
@@ -59,6 +65,19 @@ const READY: UpdateOut = { state: "ready", version: "0.3.1", lastChecked: new Da
 
 type StartOutcome = { kind: string; line: string; log?: string } | "hang" | "ok";
 
+/** The installer's lines and the shell's progress line for each (lifecycle/supervisor.rs
+ *  progress_for, whose own tests read the same table). */
+const INSTALL_LINES = (
+  JSON.parse(readFileSync(new URL("../../shared/install-lines.json", import.meta.url), "utf8")) as {
+    lines: { line: string; progress: string | null }[];
+  }
+).lines;
+function progressFor(line: string): string {
+  const said = INSTALL_LINES.find((l) => l.line === line)?.progress;
+  if (!said) throw new Error(`shared/install-lines.json has no progress line for ${line}`);
+  return said;
+}
+
 /** The fake shell, as an init script (runs before any page script, as the shell's does). */
 type FakeArgs = [
   boolean,
@@ -70,6 +89,7 @@ type FakeArgs = [
   FakeOptions["settings"],
   StartOutcome[] | undefined,
   UpdateOut | undefined,
+  string[] | undefined,
 ];
 
 function fakeShell() {
@@ -83,6 +103,7 @@ function fakeShell() {
     saved,
     start,
     update,
+    progress,
   ]: FakeArgs) => {
     const KINDS = [
       "snapshot",
@@ -226,11 +247,11 @@ function fakeShell() {
             if (!start?.length) throw new Error("fake shell: no rx_start_local");
             const nth = calls.filter((c) => c.cmd === "rx_start_local").length - 1;
             const outcome = start[Math.min(nth, start.length - 1)] as StartOutcome;
-            if (outcome !== "hang" && outcome !== "ok") throw outcome;
-            send((args.onProgress as { id: number }).id, {
-              index: 0,
-              message: { step: "install", message: "Installing the background service…" },
-            });
+            const ended = outcome !== "hang" && outcome !== "ok";
+            const lines = progress ?? (ended ? [] : ["Installing the background service…"]);
+            for (const [index, message] of lines.entries())
+              send((args.onProgress as { id: number }).id, { index, message: { step: "install", message } });
+            if (ended) throw outcome;
             if (outcome === "ok")
               return new Promise((done) =>
                 setTimeout(
@@ -287,6 +308,7 @@ async function openInShell(page: Page, path: string, opts: FakeOptions = {}) {
     opts.settings,
     opts.start,
     opts.update,
+    opts.progress,
   ];
   await page.addInitScript(fakeShell(), arg);
   const os = NAVIGATOR[opts.platform ?? ""];
@@ -1188,6 +1210,107 @@ test.describe("inside the native shell", () => {
     await expect(row.getByRole("button", { name: "Try again" })).toBeEnabled();
     await row.locator("summary").click();
     await expect(row.getByText("the update is still finishing; it carries on in the background")).toBeVisible();
+  });
+
+  // Port 7373 held (shared/portTaken.ts): the installer takes a sessionpipe already on it or
+  // moves past another program, and the shell says which in its progress line; a refusal
+  // is said in plain words, and the CLI's --port is never on the page.
+  const DOCKER = { name: "Docker", pid: 812 };
+  const ADOPTED = progressFor("already running 0.9.2 on http://127.0.0.1:7374 (not the background service)");
+  const MOVED = progressFor(portMovedLine(7373, DOCKER, 7374));
+  const ALL_TAKEN = portTakenLine({ port: 7373, user: DOCKER, alsoTaken: { from: 7374, to: 7399 } });
+  const selected = (page: Page) =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __calls: { cmd: string; args: { id?: string } }[] }).__calls.find(
+          (c) => c.cmd === "rx_select",
+        )?.args.id,
+    );
+
+  for (const [what, said] of [
+    ["a sessionpipe already running", ADOPTED],
+    ["another program on the port", MOVED],
+  ] as const)
+    test(`${what}: said as the start goes, and the receiver it ends on taken`, async ({ page }) => {
+      await openInShell(page, "/", { receiver: false, start: ["ok"], progress: [said] });
+      const row = startRow(page);
+      await row.getByRole("button", { name: "Start sessionpipe" }).click();
+      const caption = row.locator(".form-caption");
+      await expect(caption).toHaveText(said);
+      await expect(caption).not.toHaveClass(/welcome-error/);
+      await expect.poll(() => selected(page)).toBe("e2erx00001");
+      expect(await starts(page)).toBe(1);
+      await expect(page.locator("main")).not.toContainText("--port");
+    });
+
+  test("every port taken: the program named in plain words, the line under Details, and no --port", async ({
+    page,
+  }) => {
+    await openInShell(page, "/", { receiver: false, start: [{ kind: "failed", line: ALL_TAKEN }] });
+    const row = startRow(page);
+    await row.getByRole("button", { name: "Start sessionpipe" }).click();
+    const caption = row.locator(".form-caption");
+    await expect(caption).toHaveText("sessionpipe needs port 7373, but Docker has it. Quit Docker, then try again.");
+    await expect(caption).toHaveClass(/welcome-error/);
+    await expect(row.getByText(ALL_TAKEN)).toBeHidden();
+    await row.locator("summary").click();
+    await expect(row.locator(".cmdwell-text")).toHaveText(ALL_TAKEN);
+    await expect(page.locator("main")).not.toContainText("--port");
+    await expect(row.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  test("an older CLI's refusal reads in plain words too, its --port hint left out of Details", async ({ page }) => {
+    await openInShell(page, "/", {
+      receiver: false,
+      start: [{ kind: "failed", line: "port 7373 is in use by another program (try --port)" }],
+    });
+    const row = startRow(page);
+    await row.getByRole("button", { name: "Start sessionpipe" }).click();
+    await expect(row.locator(".form-caption")).toHaveText(
+      "sessionpipe needs port 7373, but another program has it. Quit that program, then try again.",
+    );
+    await row.locator("summary").click();
+    await expect(row.locator(".cmdwell-text")).toHaveText("port 7373 is in use by another program");
+    await expect(page.locator("main")).not.toContainText("--port");
+  });
+
+  // Pictures of the three for review, at the desktop app's window, light and dark: run
+  // with WELCOME_SHOTS=<dir>; nothing runs without it.
+  test.describe("pictures", () => {
+    const SHOTS = process.env.WELCOME_SHOTS ?? "";
+    test.skip(!SHOTS, "WELCOME_SHOTS=<dir> writes the review pictures");
+    test.use({ viewport: { width: 1200, height: 800 } });
+    for (const scheme of ["light", "dark"] as const) {
+      const open = async (page: Page, o: FakeOptions) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+        await openInShell(page, "/", { receiver: false, ...o });
+        await startRow(page).getByRole("button", { name: "Start sessionpipe" }).click();
+      };
+      const shot = async (page: Page, name: string) => {
+        await page.waitForTimeout(350);
+        await page.screenshot({ path: `${SHOTS}/${name}-${scheme}.png` });
+      };
+      for (const [name, said] of [
+        ["1-adopt", ADOPTED],
+        ["2-moved", MOVED],
+      ] as const)
+        test(`${name}, ${scheme}`, async ({ page }) => {
+          await open(page, { start: ["hang"], progress: [said] });
+          await expect(startRow(page).locator(".form-caption")).toHaveText(said);
+          await shot(page, name);
+        });
+      test(`3-failed and 3b-failed-details, ${scheme}`, async ({ page }) => {
+        await open(page, { start: [{ kind: "failed", line: ALL_TAKEN }] });
+        const row = startRow(page);
+        await expect(row.locator(".form-caption")).toHaveClass(/welcome-error/);
+        await page.mouse.move(0, 0);
+        await shot(page, "3-failed");
+        await row.locator("summary").click();
+        await expect(row.locator(".cmdwell-text")).toBeVisible();
+        await page.mouse.move(0, 0);
+        await shot(page, "3b-failed-details");
+      });
+    }
   });
 
   test("on Windows the welcome says this computer, not this Mac", async ({ page }) => {
