@@ -14,7 +14,9 @@
 // old code. An older sessionpipe-gui does not put itself in place of a newer one that runs
 // from elsewhere unless `--downgrade` says so. A plist under our label that runs
 // something else is left alone. `--if-installed` (the desktop app's own check on launch)
-// only ever upgrades: with no service of ours there it does nothing.
+// only ever upgrades: with no service of ours there it does nothing. `--port-fallback` (the
+// desktop app's Start) uses a sessionpipe-gui already on the port as it is, and moves past
+// a port another program holds (port.ts tells the two apart).
 //
 // Everything outside the process (the platform, HOME, the uid, launchctl / systemctl, the
 // port probe) comes in through `ServiceEnv`, so tests run against a temp HOME and a fake
@@ -32,14 +34,15 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_PORT } from "../../shared/api.js";
+import { type PortUser, portMovedLine, portTakenLine } from "../../shared/portTaken.js";
 import { compareVersions } from "../../shared/version.js";
 import { packageVersion } from "../config.js";
 import { pidAlive, readRunFile, readRunFileRaw, removeRunFile, runFilePath } from "../runfile.js";
 import { launchAgentPath, launchAgentPlist, parseLaunchctlPrint, plistArgv } from "./launchd.js";
+import { getInfo, type PortHolder, portFree, probePort } from "./port.js";
 import { parseSystemctlShow, systemdUnit, unitArgv, unitName, unitPath } from "./systemd.js";
 import {
   isReceiverCommandLine,
@@ -73,6 +76,9 @@ export interface ServiceOptions {
   downgrade?: boolean;
   /** Upgrade a service of ours when there is one; never install one. */
   ifInstalled?: boolean;
+  /** Use a sessionpipe-gui already on the port as it is; past a port another program holds,
+   *  take the next free one (the desktop app's Start). */
+  portFallback?: boolean;
 }
 
 export interface ExecResult {
@@ -80,7 +86,6 @@ export interface ExecResult {
   stdout: string;
   stderr: string;
 }
-export type Probe = "gui" | "other" | null;
 
 export interface ServiceEnv {
   platform: NodeJS.Platform;
@@ -103,8 +108,11 @@ export interface ServiceEnv {
   exec(cmd: string, args: string[]): ExecResult;
   /** This sessionpipe-gui's version: what an installed service is upgraded to. */
   version: string;
-  /** Who answers on 127.0.0.1:<port>: this GUI, something else, or nothing. */
-  probe(port: number): Promise<Probe>;
+  /** Who holds 127.0.0.1:<port> (port.ts); `runFiles` are the state dirs whose run.json
+   *  may name a receiver of ours there. */
+  probe(port: number, o: { host?: string; runFiles: string[] }): Promise<PortHolder>;
+  /** Nothing listens on <port> and a receiver could: the `--port-fallback` scan's question. */
+  free(port: number, host?: string): Promise<boolean>;
   /** The version a sessionpipe-gui on 127.0.0.1:<port> reports; undefined when none answers. */
   running(port: number): Promise<string | undefined>;
   /** How long `install` waits for the receiver to answer (0: don't wait). A big state dir
@@ -141,6 +149,14 @@ export function processEnv(defaultState: string): ServiceEnv {
   try {
     cli = realpathSync(cli);
   } catch {}
+  const exec = (cmd: string, args: string[]): ExecResult => {
+    const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 15_000 });
+    return {
+      code: r.status ?? (r.error ? 127 : 1),
+      stdout: r.stdout ?? "",
+      stderr: r.stderr ?? r.error?.message ?? "",
+    };
+  };
   return {
     platform: process.platform,
     home: env.HOME ?? os.homedir(),
@@ -152,49 +168,18 @@ export function processEnv(defaultState: string): ServiceEnv {
     cli,
     defaultState,
     version: packageVersion(),
-    exec: (cmd, args) => {
-      const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 15_000 });
-      return {
-        code: r.status ?? (r.error ? 127 : 1),
-        stdout: r.stdout ?? "",
-        stderr: r.stderr ?? r.error?.message ?? "",
-      };
+    exec,
+    probe: (port, o) => probePort(port, { ...o, exec, platform: process.platform }),
+    free: portFree,
+    running: async (port) => {
+      const h = await getInfo(port, { tls: false, timeoutMs: 1000 });
+      return h.kind === "ours" ? h.version : undefined;
     },
-    probe: probePort,
-    running: async (port) => (await fetchInfo(port))?.version,
     waitMs: env.SP_SERVICE_WAIT_MS !== undefined ? Number(env.SP_SERVICE_WAIT_MS) : 90_000,
     settleMs: 10_000,
     out: (s) => process.stdout.write(`${s}\n`),
     err: (s) => process.stderr.write(`sessionpipe-gui: ${s}\n`),
   };
-}
-
-/** `GET /api/ui/info` on loopback:<port>, when something listens there. */
-async function fetchInfo(port: number, timeoutMs = 1000): Promise<{ name?: string; version?: string } | null> {
-  const open = await new Promise<boolean>((resolve) => {
-    const s = net.connect({ host: "127.0.0.1", port });
-    const done = (v: boolean) => {
-      s.destroy();
-      resolve(v);
-    };
-    s.setTimeout(timeoutMs, () => done(false));
-    s.once("connect", () => done(true));
-    s.once("error", () => done(false));
-  });
-  if (!open) return null;
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/ui/info`, { signal: AbortSignal.timeout(timeoutMs) });
-    return (await res.json()) as { name?: string; version?: string };
-  } catch {
-    return {};
-  }
-}
-
-/** Is anything listening on loopback:<port>, and is it a sessionpipe-gui? */
-export async function probePort(port: number, timeoutMs = 1000): Promise<Probe> {
-  const info = await fetchInfo(port, timeoutMs);
-  if (!info) return null;
-  return info.name === "sessionpipe-gui" ? "gui" : "other";
 }
 
 const tilde = (p: string, home: string) =>
@@ -680,6 +665,54 @@ function taskCarries(env: ServiceEnv, argv: string[], state: string, dryRun?: bo
 }
 const isStop = (env: ServiceEnv, c: string[]) => c[0] === env.taskkill || (c[0] === env.schtasks && c[1] === "/End");
 
+/** A receiver of ours on a port, answering or still loading. */
+type OurReceiver = Extract<PortHolder, { kind: "ours" | "oursBusy" }>;
+const isOurReceiver = (h: PortHolder): h is OurReceiver => h.kind === "ours" || h.kind === "oursBusy";
+/** `--port-fallback` uses a receiver of ours that isn't the service's as it is: it may be
+ *  one the person started. */
+const adoptLine = (r: OurReceiver) =>
+  `already running ${r.version} on ${r.url} (not the background service${r.kind === "oursBusy" ? "; still loading" : ""})`;
+
+/** `--port-fallback` with the port free or another program's: a receiver of ours that a
+ *  run.json names on another port. */
+async function oursElsewhere(
+  env: ServiceEnv,
+  port: number,
+  o: { host?: string; runFiles: string[] },
+): Promise<OurReceiver | undefined> {
+  for (const dir of o.runFiles) {
+    const r = readRunFileRaw(dir);
+    if (!r || r.port === port || !pidAlive(r.pid)) continue;
+    const h = await env.probe(r.port, o);
+    if (isOurReceiver(h)) return h;
+  }
+  return undefined;
+}
+
+/** How far past a taken port `--port-fallback` looks. */
+const FALLBACK_SPAN = 26;
+/** A port another program holds: refused, or with `--port-fallback` the first free one after
+ *  it, said on stdout. Undefined when refused (said on stderr). */
+async function pastTaken(
+  env: ServiceEnv,
+  o: ServiceOptions,
+  at: { port: number; host?: string; user: PortUser },
+): Promise<number | undefined> {
+  const prefix = o.dryRun ? "would refuse: " : "";
+  if (!o.portFallback) {
+    env.err(`${prefix}${portTakenLine({ port: at.port, user: at.user })}`);
+    return undefined;
+  }
+  const last = Math.min(at.port + FALLBACK_SPAN, 65535);
+  for (let p = at.port + 1; p <= last; p++) {
+    if (!(await env.free(p, at.host))) continue;
+    env.out(portMovedLine(at.port, at.user, p));
+    return p;
+  }
+  env.err(`${prefix}${portTakenLine({ port: at.port, user: at.user, alsoTaken: { from: at.port + 1, to: last } })}`);
+  return undefined;
+}
+
 /** `install` under the label's lock. */
 const install = (o: ServiceOptions, env: ServiceEnv): Promise<number> =>
   locked(env, o.dryRun, () => installUnlocked(o, env));
@@ -705,17 +738,33 @@ async function installUnlocked(o: ServiceOptions, env: ServiceEnv): Promise<numb
     return 1;
   }
 
-  // One receiver per port.
-  const port = o.port ?? DEFAULT_PORT;
+  // One receiver per port. With --port-fallback one of ours, here or where a run.json says,
+  // is used as it is; another program's port is passed over.
+  let port = o.port ?? DEFAULT_PORT;
   const state = path.resolve(o.state ?? env.defaultState);
-  const who = await env.probe(port);
-  if (who === "gui") {
-    env.err(`${prefix}a sessionpipe-gui already answers on :${port}; stop it first, or install on another --port`);
+  const runFiles = [...new Set([state, env.defaultState])];
+  const holder = await env.probe(port, { host: o.host, runFiles });
+  const ours = isOurReceiver(holder)
+    ? holder
+    : o.portFallback
+      ? await oursElsewhere(env, port, { host: o.host, runFiles })
+      : undefined;
+  if (ours && o.portFallback) {
+    env.out(adoptLine(ours));
+    return 0;
+  }
+  if (ours) {
+    env.err(
+      ours.kind === "ours"
+        ? `${prefix}a sessionpipe-gui already answers on :${port}; stop it first, or install on another --port`
+        : `${prefix}a sessionpipe-gui (pid ${ours.pid}) is on :${port}, still loading; stop it first, or install on another --port`,
+    );
     return 1;
   }
-  if (who === "other") {
-    env.err(`${prefix}port ${port} is in use by another program (try --port)`);
-    return 1;
+  if (holder.kind === "other") {
+    const to = await pastTaken(env, o, { port, host: o.host, user: holder.user });
+    if (to === undefined) return 1;
+    port = to;
   }
 
   const argv = serviceArgv(env, { port, state, host: o.host, extra: o.extra });
@@ -784,22 +833,26 @@ async function installUnlocked(o: ServiceOptions, env: ServiceEnv): Promise<numb
  *  unless flags replace them, a restart, and the new version answering. */
 async function upgrade(o: ServiceOptions, env: ServiceEnv, inst: Installed): Promise<number> {
   const was = installedOptions(inst.argv);
-  const port = o.port ?? was.port ?? DEFAULT_PORT;
+  // The port the service has: one --port-fallback moved it to stays, and an app Start (no
+  // --port) never moves it back.
+  let port = o.port ?? was.port ?? DEFAULT_PORT;
   const state = path.resolve(o.state ?? was.state ?? env.defaultState);
   const host = o.host ?? was.host;
   const extra = o.extra ?? was.extra;
+  const wasState = path.resolve(was.state ?? env.defaultState);
+
+  // Who is on the port now: this service's receiver (answering or still loading), another
+  // receiver of ours, another program, or nothing.
+  const holder = await env.probe(port, { host, runFiles: [...new Set([wasState, state, env.defaultState])] });
+  if (holder.kind === "other") {
+    const to = await pastTaken(env, o, { port, host, user: holder.user });
+    if (to === undefined) return 1;
+    port = to;
+  }
   const argv = serviceArgv(env, { port, state, host, extra });
   const url = `http://127.0.0.1:${port}`;
   const same = argv.length === inst.argv.length && argv.every((a, i) => a === inst.argv[i]);
-
-  // Who answers on the port now: this service at its old version, or something that isn't it.
-  const who = await env.probe(port);
-  if (who === "other") {
-    env.err(`${o.dryRun ? "would refuse: " : ""}port ${port} is in use by another program (try --port)`);
-    return 1;
-  }
   const prefix = o.dryRun ? "would refuse: " : "";
-  const wasState = path.resolve(was.state ?? env.defaultState);
   const instCli = installedCli(inst.argv);
   // The file runs this very CLI (by its real path), or another one.
   const sameCli = instCli !== undefined && realPath(instCli) === env.cli;
@@ -811,21 +864,24 @@ async function upgrade(o: ServiceOptions, env: ServiceEnv, inst: Installed): Pro
     return 1;
   }
   let mgr = managerState(env);
-  const answered = who === "gui" ? await env.running(port) : undefined;
-  // Is the receiver that answers this service's own? Its run.json (written once, when it
+  const ours = isOurReceiver(holder) ? holder : undefined;
+  const answered = ours?.kind === "ours" ? await env.running(port) : undefined;
+  // A receiver of ours on the port: one that answers, or one its run.json says is loading.
+  const onPort = ours && (answered !== undefined || ours.kind === "oursBusy") ? ours : undefined;
+  // Is the receiver on the port this service's own? Its run.json (written once, when it
   // starts) names its pid: the manager's pid on macOS and Linux, the task's cli on the
   // task's state dir on Windows. Only then does run.json say what it runs: up to 0.8.0
   // /api/ui/info read package.json on every request, so a receiver whose package was
   // replaced under it answered with the new version while it ran the old code. With no
   // live run.json for the port (a receiver that couldn't write it), the manager saying the
   // service runs is taken as the answer being its. Only a live run.json naming a pid that
-  // isn't the service's says another receiver answers; the manager is asked once more
+  // isn't the service's says another receiver is there; the manager is asked once more
   // before that is believed (a KeepAlive restart between the two looks moves the pid).
-  const run = answered !== undefined ? readRunFileRaw(wasState) : null;
+  const run = onPort ? readRunFileRaw(wasState) : null;
   const live = run && run.port === port && pidAlive(run.pid) ? run : null;
   const ownsLive = () => live !== null && ownsPid(env, mgr, live.pid, instCli ?? "", wasState);
-  let owned = answered !== undefined && (live ? ownsLive() : mgr.running);
-  if (answered !== undefined && !owned) {
+  let owned = onPort !== undefined && (live ? ownsLive() : mgr.running);
+  if (onPort && !owned) {
     mgr = managerState(env);
     owned = live ? ownsLive() : mgr.running;
   }
@@ -834,15 +890,19 @@ async function upgrade(o: ServiceOptions, env: ServiceEnv, inst: Installed): Pro
    *  from an update. A plain install says 0 there, as before. */
   const nothing = o.ifInstalled ? EXIT_NOTHING_DONE : 0;
   // The same file answering with this version: nothing to do.
-  if (same && running === env.version) {
+  if (same && answered !== undefined && running === env.version) {
     env.out(`already running ${running} on ${url}`);
     return nothing;
   }
-  // Something answers that isn't this service's receiver (one started by hand, a stale
-  // run.json): a restart of the service can't reach it, and would only fight it for the port.
-  if (answered !== undefined && !owned) {
+  // A receiver of ours that isn't this service's (one started by hand, a stale run.json): a
+  // restart of the service can't reach it, and would only fight it for the port.
+  if (onPort && !owned) {
+    if (o.portFallback) {
+      env.out(adoptLine(onPort));
+      return 0;
+    }
     env.err(
-      `${prefix}a sessionpipe-gui ${answered} answers on :${port}, and it isn't ${env.label}'s receiver (${
+      `${prefix}a sessionpipe-gui ${answered ?? onPort.version} answers on :${port}, and it isn't ${env.label}'s receiver (${
         mgr.running
           ? mgr.pid
             ? `the service's is pid ${mgr.pid}`
@@ -853,7 +913,13 @@ async function upgrade(o: ServiceOptions, env: ServiceEnv, inst: Installed): Pro
     return 1;
   }
   // The same service, up but not answering yet (a big board loading): leave it to it.
-  if (same && running === undefined && mgr.running && !o.dryRun) {
+  if (
+    same &&
+    answered === undefined &&
+    (running === undefined || running === env.version) &&
+    mgr.running &&
+    !o.dryRun
+  ) {
     env.out(`already installed ${env.label}; it is starting`);
     if (env.waitMs > 0) {
       const verdict = await waitForReceiver(env, { port, state, version: env.version });

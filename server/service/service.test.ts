@@ -13,9 +13,13 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PORT } from "../../shared/api.js";
+import { portMovedLine, portTakenLine } from "../../shared/portTaken.js";
 import { writeRunFile } from "../runfile.js";
 import {
   EXIT_NOT_RUNNING,
@@ -24,7 +28,6 @@ import {
   isCheckout,
   isOurs,
   lockPath,
-  type Probe,
   processEnv,
   runService,
   SERVICE_LABEL,
@@ -34,6 +37,7 @@ import {
   takeLock,
 } from "./index.js";
 import { launchAgentPath, launchAgentPlist, parseLaunchctlPrint, plistArgv } from "./launchd.js";
+import { type PortHolder, portFree, probePort } from "./port.js";
 import { parseSystemctlShow, systemdUnit, unitArgv, unitPath } from "./systemd.js";
 import {
   isReceiverCommandLine,
@@ -151,8 +155,17 @@ exit 0
 }
 
 type Version = string | undefined;
-/** `probe` and `running` answer from their lists in turn, repeating the last answer. */
-function env(over: Partial<ServiceEnv> = {}, probe: Probe | Probe[] = null, running: Version | Version[] = undefined) {
+const FREE: PortHolder = { kind: "free" };
+/** A sessionpipe-gui answers (`running` says which version). */
+const OURS: PortHolder = { kind: "ours", version: "0.6.0", url: "http://127.0.0.1:7829", via: "http" };
+const OTHER: PortHolder = { kind: "other", user: {} };
+/** `probe` and `running` answer from their lists in turn, repeating the last answer; every
+ *  port the fallback scan asks about is free. */
+function env(
+  over: Partial<ServiceEnv> = {},
+  probe: PortHolder | PortHolder[] = FREE,
+  running: Version | Version[] = undefined,
+) {
   const probes = Array.isArray(probe) ? [...probe] : [probe];
   const versions = Array.isArray(running) ? [...running] : [running];
   return {
@@ -178,6 +191,7 @@ function env(over: Partial<ServiceEnv> = {}, probe: Probe | Probe[] = null, runn
       return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
     },
     probe: async () => (probes.length > 1 ? probes.shift()! : probes[0]!),
+    free: async () => true,
     running: async () => (versions.length > 1 ? versions.shift() : versions[0]),
     waitMs: 0,
     settleMs: 1000,
@@ -269,7 +283,10 @@ function liveEnv(over: Partial<ServiceEnv> = {}) {
       if (r.code === 0 && (verb === "bootstrap" || verb === "restart" || verb === "enable" || verb === "/Run")) start();
       return r;
     },
-    probe: async (port: number) => (world.answering && port === world.port ? ("gui" as const) : null),
+    probe: async (port: number): Promise<PortHolder> =>
+      world.answering && port === world.port
+        ? { kind: "ours", version: world.answering, url: `http://127.0.0.1:${port}`, via: "http" }
+        : FREE,
     running: async (port: number) => {
       if (!world.answering || port !== world.port) return undefined;
       return looks++ < world.delay ? undefined : (world.info ?? world.answering);
@@ -394,7 +411,7 @@ describe("service install (macOS)", () => {
   });
 
   it("waits for the receiver to answer", async () => {
-    const e = env({ waitMs: 2000 }, null, [undefined, undefined, "0.6.0"]);
+    const e = env({ waitMs: 2000 }, FREE, [undefined, undefined, "0.6.0"]);
     expect(await runService({ verb: "install", port: 7829, state: path.join(dir, "s") }, e)).toBe(0);
     expect(out.join("\n")).toContain("running on http://127.0.0.1:7829");
   });
@@ -410,13 +427,13 @@ describe("service install (macOS)", () => {
   });
 
   it("refuses when a sessionpipe-gui already answers on the port", async () => {
-    expect(await runService({ verb: "install", port: 7829 }, env({}, "gui"))).toBe(1);
+    expect(await runService({ verb: "install", port: 7829 }, env({}, OURS))).toBe(1);
     expect(errs.join("\n")).toContain("already answers on :7829");
     expect(existsSync(launchAgentPath(home, SERVICE_LABEL))).toBe(false);
   });
 
   it("refuses when something else holds the port", async () => {
-    expect(await runService({ verb: "install", port: 7829 }, env({}, "other"))).toBe(1);
+    expect(await runService({ verb: "install", port: 7829 }, env({}, OTHER))).toBe(1);
     expect(errs.join("\n")).toContain("port 7829 is in use by another program");
   });
 
@@ -600,7 +617,7 @@ describe("service install upgrades a service of ours in place", () => {
     const file = oldPlist(["--port", "7373", "--state", state, "--quiet"], state);
     writeRunFile(state, { port: 7373, pid: 999_999, version: "0.4.1", url: "http://127.0.0.1:7373", startedAt: "x" });
     rmSync(path.join(dir, "loaded")); // installed, not loaded: no bootout
-    const e = env({}, null);
+    const e = env({}, FREE);
     expect(await runService({ verb: "install", port: 7374, host: "0.0.0.0" }, e)).toBe(0);
     expect(plistArgv(readFileSync(file, "utf8"))).toEqual([
       e.node,
@@ -621,7 +638,7 @@ describe("service install upgrades a service of ours in place", () => {
   });
 
   it("is idempotent: the same argv answering is already running", async () => {
-    const e = env({}, [null, "gui"], "0.6.0");
+    const e = env({}, [FREE, OURS], "0.6.0");
     const state = path.join(dir, "s");
     expect(await runService({ verb: "install", port: 7829, state }, e)).toBe(0);
     const file = launchAgentPath(home, SERVICE_LABEL);
@@ -833,7 +850,7 @@ describe("service install upgrades a service of ours in place", () => {
 
   it("--if-installed upgrades a service of ours, installs none, and never moves one back", async () => {
     // Nothing installed: nothing written, nothing run, exit 0, whatever answers on the port.
-    expect(await runService({ verb: "install", ifInstalled: true }, env({}, "gui", "0.5.0"))).toBe(EXIT_NOTHING_DONE);
+    expect(await runService({ verb: "install", ifInstalled: true }, env({}, OURS, "0.5.0"))).toBe(EXIT_NOTHING_DONE);
     expect(out).toEqual([`no service ${SERVICE_LABEL} installed: nothing to do`]);
     expect(existsSync(launchAgentPath(home, SERVICE_LABEL))).toBe(false);
     expect(calls().filter((l) => !l.startsWith("print"))).toEqual([]);
@@ -1014,7 +1031,7 @@ describe("service install upgrades a service of ours in place", () => {
   });
 
   it("leaves the same service alone while it is still starting, and waits for it", async () => {
-    const e = env({ waitMs: 2000 }, null, [undefined, undefined, "0.6.0"]);
+    const e = env({ waitMs: 2000 }, FREE, [undefined, undefined, "0.6.0"]);
     const state = path.join(dir, "s");
     expect(await runService({ verb: "install", port: 7829, state }, e)).toBe(0);
     writeFileSync(path.join(dir, "print"), "\tstate = running\n\tpid = 4242\n");
@@ -1047,7 +1064,7 @@ describe("service install upgrades a service of ours in place", () => {
   it("keeps the port refusal when something else holds the port the service had", async () => {
     const state = path.join(dir, "state");
     oldPlist(["--port", "7373", "--state", state, "--quiet"], state);
-    expect(await runService({ verb: "install" }, env({}, "other"))).toBe(1);
+    expect(await runService({ verb: "install" }, env({}, OTHER))).toBe(1);
     expect(errs.join("\n")).toContain("port 7373 is in use by another program");
   });
 
@@ -1139,7 +1156,7 @@ describe("service uninstall and status (macOS)", () => {
   });
 
   it("status prints the label, pid, running version, port, url and run.json", async () => {
-    const e = env({}, null, "0.2.0");
+    const e = env({}, FREE, "0.2.0");
     const state = path.join(dir, "s");
     await runService({ verb: "install", port: 7829, state }, e);
     writeFileSync(path.join(dir, "print"), "\tstate = running\n\tpid = 4242\n");
@@ -1389,7 +1406,7 @@ describe("the Windows scheduled task", () => {
 describe("service on Windows", () => {
   const win = (
     over: Partial<ServiceEnv> = {},
-    probe: Probe | Probe[] = null,
+    probe: PortHolder | PortHolder[] = FREE,
     running: Version | Version[] = undefined,
   ) =>
     env(
@@ -1431,7 +1448,7 @@ describe("service on Windows", () => {
   });
 
   it("status reads Task Scheduler and run.json; uninstall ends the task, kills the receiver's tree and deletes it", async () => {
-    const e = win({}, null, "0.6.0");
+    const e = win({}, FREE, "0.6.0");
     const state = path.join(dir, "s");
     await runService({ verb: "install", port: 7829, state }, e);
     writeRunFile(state, {
@@ -1567,7 +1584,7 @@ describe("service on Windows", () => {
     proc(process.pid, receiverLine(old, state));
     writeFileSync(log, "");
     out = [];
-    expect(await runService({ verb: "install" }, win({}, "gui", ["0.5.0", "0.6.0"]))).toBe(0);
+    expect(await runService({ verb: "install" }, win({}, OURS, ["0.5.0", "0.6.0"]))).toBe(0);
     expect(calls().filter((c) => !c.includes("/Query"))).toEqual([
       `schtasks /Create /TN ${name} /XML ${path.join(state, "service-task.xml")} /F`,
       `schtasks /End /TN ${name}`,
@@ -1599,7 +1616,7 @@ describe("service on Windows", () => {
   });
 
   it("knows the task 0.8.0 installed (no /v:off) as ours: left alone while it answers with the same options, rewritten with /v:off when install next changes it", async () => {
-    const e = win({ version: "0.8.0" }, "gui", "0.8.0");
+    const e = win({ version: "0.8.0" }, OURS, "0.8.0");
     const state = path.join(dir, "s");
     const argv = [e.node, e.cli, "--port", "7829", "--state", state, "--quiet"];
     const v080 = taskXml({
@@ -1622,7 +1639,7 @@ describe("service on Windows", () => {
     out = [];
     expect(await runService({ verb: "status" }, e)).toBe(0);
     expect(out).toContain("port      7829");
-    expect(await runService({ verb: "install", port: 7830 }, win({ version: "0.8.0" }, null))).toBe(0);
+    expect(await runService({ verb: "install", port: 7830 }, win({ version: "0.8.0" }, FREE))).toBe(0);
     const now = readFileSync(path.join(dir, "task.xml"), "utf8");
     expect(now).toContain("<Arguments>--headless cmd.exe /d /v:off /c &gt;&gt; ");
     expect(taskArgv(now)).toEqual([e.node, e.cli, "--port", "7830", "--state", state, "--quiet"]);
@@ -1668,7 +1685,7 @@ describe("service on Windows", () => {
 
   it('keeps a state dir under a non-ASCII folder: install again is "already running", and the receiver there is the one stopped', async () => {
     const state = path.join(dir, "Zoë 日本", "sp state");
-    const e = win({}, [null, "gui"], "0.6.0");
+    const e = win({}, [FREE, OURS], "0.6.0");
     expect(await runService({ verb: "install", port: 7829, state }, e)).toBe(0);
     out = [];
     expect(await runService({ verb: "install" }, e)).toBe(0);
@@ -1799,5 +1816,216 @@ describe("service on Windows", () => {
       "can't read Task Scheduler through powershell.exe: powershell: this system has scripts turned off.",
     ]);
     expect([...ran].sort()).toEqual([e.powershell, e.schtasks, e.taskkill].sort());
+  });
+});
+
+describe("a port that is taken, against real listeners on ports the OS picks", () => {
+  const held: (() => void)[] = [];
+  afterEach(() => {
+    for (const close of held.splice(0)) close();
+  });
+  /** Listens on `port` (0: one the OS picks); the server and its connections go after the test. */
+  async function listen(server: net.Server, port = 0): Promise<number> {
+    const sockets = new Set<net.Socket>();
+    server.on("connection", (s: net.Socket) => {
+      sockets.add(s);
+      s.on("close", () => sockets.delete(s));
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, "0.0.0.0", resolve);
+    });
+    held.push(() => {
+      server.close();
+      for (const s of sockets) s.destroy();
+    });
+    const a = server.address();
+    if (!a || typeof a === "string") throw new Error("no port");
+    return a.port;
+  }
+  /** A web server that isn't ours. */
+  const stranger = () => http.createServer((_req, res) => res.end("<h1>It works</h1>"));
+  /** Accepts and never says a word: a receiver of ours loading a big board. */
+  const silent = () => net.createServer(() => {});
+  /** env() with the installer's own probe and scan, short tries; port 7373 is never asked. */
+  function realPorts(over: Partial<ServiceEnv> = {}) {
+    const e = env(over);
+    const notDefault = (port: number) => {
+      if (port === DEFAULT_PORT) throw new Error(`a test asked about :${DEFAULT_PORT}`);
+    };
+    return {
+      ...e,
+      probe: async (port: number, o: { host?: string; runFiles: string[] }) => {
+        notDefault(port);
+        return probePort(port, { ...o, exec: e.exec, platform: process.platform, tries: [300] });
+      },
+      free: async (port: number, host?: string) => {
+        notDefault(port);
+        return portFree(port, host);
+      },
+    } satisfies ServiceEnv;
+  }
+  /** This test process, as lsof (macOS) or ss (Linux) names it. */
+  const me = { name: "node", pid: process.pid };
+  const plist = () => launchAgentPath(home, SERVICE_LABEL);
+  const installedPort = () => installedOptions(plistArgv(readFileSync(plist(), "utf8"))).port;
+
+  it("another program's port: refused by name; with --port-fallback the next free one, which the service file keeps", async () => {
+    const port = await listen(stranger());
+    const state = path.join(dir, "s");
+    const e = realPorts();
+    expect(await runService({ verb: "install", port, state }, e)).toBe(1);
+    expect(errs).toEqual([portTakenLine({ port, user: me })]);
+    expect(existsSync(plist())).toBe(false);
+    errs = [];
+    expect(await runService({ verb: "install", port, state, portFallback: true }, e)).toBe(0);
+    const to = installedPort()!;
+    expect(to).toBeGreaterThan(port);
+    expect(to).toBeLessThanOrEqual(port + 26);
+    expect(out[0]).toBe(portMovedLine(port, me, to));
+    expect(plistArgv(readFileSync(plist(), "utf8"))).toContain(String(to));
+    expect(calls()).toContain(`bootstrap gui/501 ${plist()}`);
+    expect(out.at(-1)).toBe(`starting on http://127.0.0.1:${to} · state ${state}`);
+    expect(errs).toEqual([]);
+  });
+
+  it("a service whose port another program took moves with --port-fallback; a later update without --port keeps the moved port", async () => {
+    const port = await listen(stranger());
+    const state = path.join(dir, "state");
+    oldPlist(["--port", String(port), "--state", state, "--quiet"], state);
+    expect(await runService({ verb: "install" }, realPorts())).toBe(1);
+    expect(errs).toEqual([portTakenLine({ port, user: me })]);
+    errs = [];
+    expect(await runService({ verb: "install", portFallback: true }, realPorts())).toBe(0);
+    const to = installedPort()!;
+    expect(to).toBeGreaterThan(port);
+    expect(out[0]).toBe(portMovedLine(port, me, to));
+    expect(out.at(-1)).toBe(`starting on http://127.0.0.1:${to} · state ${state}`);
+    // An app Start (no --port) later: the service stays where it moved.
+    out = [];
+    expect(await runService({ verb: "install" }, realPorts())).toBe(0);
+    expect(installedPort()).toBe(to);
+    expect(out).toEqual([
+      `already installed ${SERVICE_LABEL}; it is starting`,
+      `running 0.6.0 on http://127.0.0.1:${to} · state ${state}`,
+    ]);
+    expect(errs).toEqual([]);
+  });
+
+  it("every port in the range taken: --port-fallback says so and installs nothing", async () => {
+    // A run of 27 ports, all held: the asked one by a stranger, the 26 after it by anything.
+    let port = 0;
+    for (let attempt = 0; attempt < 50 && !port; attempt++) {
+      const first = await listen(stranger());
+      if (first + 26 > 65535) continue;
+      let all = true;
+      for (let p = first + 1; p <= first + 26 && all; p++)
+        all = await listen(silent(), p).then(
+          () => true,
+          () => false,
+        );
+      if (all) port = first;
+    }
+    expect(port).toBeGreaterThan(0);
+    expect(
+      await runService({ verb: "install", port, state: path.join(dir, "s"), portFallback: true }, realPorts()),
+    ).toBe(1);
+    expect(errs).toEqual([portTakenLine({ port, user: me, alsoTaken: { from: port + 1, to: port + 26 } })]);
+    expect(existsSync(plist())).toBe(false);
+    expect(calls().filter((l) => !l.startsWith("print"))).toEqual([]);
+  });
+
+  it("a receiver of ours only its run.json knows: refused while it loads; with --port-fallback used as it is, here or on the port run.json names", async () => {
+    const port = await listen(silent());
+    const state = path.join(dir, "s");
+    writeRunFile(state, { port, pid: process.pid, version: "0.9.2", url: `http://127.0.0.1:${port}`, startedAt: "x" });
+    expect(await runService({ verb: "install", port, state }, realPorts())).toBe(1);
+    expect(errs).toEqual([
+      `a sessionpipe-gui (pid ${process.pid}) is on :${port}, still loading; stop it first, or install on another --port`,
+    ]);
+    expect(await runService({ verb: "install", port, state, portFallback: true }, realPorts())).toBe(0);
+    expect(out).toEqual([
+      `already running 0.9.2 on http://127.0.0.1:${port} (not the background service; still loading)`,
+    ]);
+    // Asked for a free port, it is still found where its run.json says.
+    const s = net.createServer();
+    const free = await listen(s);
+    await new Promise((resolve) => s.close(resolve));
+    out = [];
+    expect(await runService({ verb: "install", port: free, state, portFallback: true }, realPorts())).toBe(0);
+    expect(out).toEqual([
+      `already running 0.9.2 on http://127.0.0.1:${port} (not the background service; still loading)`,
+    ]);
+    expect(existsSync(plist())).toBe(false);
+    expect(calls().filter((l) => !l.startsWith("print"))).toEqual([]);
+  });
+
+  it("an installed service whose own receiver is still loading is no other program: the same file waits for it", async () => {
+    const port = await listen(silent());
+    const state = path.join(dir, "s");
+    expect(await runService({ verb: "install", port, state }, env())).toBe(0);
+    writeRunFile(state, { port, pid: process.pid, version: "0.6.0", url: `http://127.0.0.1:${port}`, startedAt: "x" });
+    managerSays("darwin", process.pid);
+    writeFileSync(log, "");
+    out = [];
+    expect(await runService({ verb: "install", port, state }, realPorts())).toBe(0);
+    expect(out).toEqual([
+      `already installed ${SERVICE_LABEL}; it is starting`,
+      `running 0.6.0 on http://127.0.0.1:${port} · state ${state}`,
+    ]);
+    expect(calls().filter((l) => !l.startsWith("print"))).toEqual([]);
+    expect(errs).toEqual([]);
+  });
+
+  it("an older service whose receiver is still loading is updated, not refused", async () => {
+    const port = await listen(silent());
+    const state = path.join(dir, "state");
+    const file = oldPlist(["--port", String(port), "--state", state, "--quiet"], state);
+    writeRunFile(state, { port, pid: process.pid, version: "0.4.1", url: `http://127.0.0.1:${port}`, startedAt: "x" });
+    managerSays("darwin", process.pid);
+    expect(await runService({ verb: "install" }, realPorts())).toBe(0);
+    expect(out[0]).toBe(`updating ${SERVICE_LABEL}: 0.4.1 → 0.6.0`);
+    expect(calls().filter((l) => !l.startsWith("print"))).toEqual([
+      `bootout gui/501/${SERVICE_LABEL}`,
+      `bootstrap gui/501 ${file}`,
+    ]);
+    expect(errs).toEqual([]);
+  });
+});
+
+describe("--port-fallback's lines are the ones the desktop shell reads (shared/install-lines.json)", () => {
+  const rows = (
+    JSON.parse(readFileSync(new URL("../../shared/install-lines.json", import.meta.url), "utf8")) as {
+      lines: { line: string }[];
+    }
+  ).lines.map((l) => l.line);
+  /** The first line a dry run says: nothing here listens, binds or connects anywhere. */
+  const first = async (e: ServiceEnv, state = path.join(dir, "s")) => {
+    out = [];
+    expect(await runService({ verb: "install", port: DEFAULT_PORT, state, portFallback: true, dryRun: true }, e)).toBe(
+      0,
+    );
+    expect(existsSync(launchAgentPath(home, SERVICE_LABEL))).toBe(false);
+    return out[0];
+  };
+
+  it("moved, with the program named and without", async () => {
+    expect(rows).toContain(await first(env({}, { kind: "other", user: { name: "Docker", pid: 812 } })));
+    expect(rows).toContain(await first(env({}, OTHER)));
+  });
+
+  it("adopted: one still loading on the port, and one a run.json names on another", async () => {
+    const busy: PortHolder = { kind: "oursBusy", version: "0.9.2", url: "http://127.0.0.1:7373", pid: 812 };
+    expect(rows).toContain(await first(env({}, busy)));
+    const state = path.join(dir, "s");
+    writeRunFile(state, {
+      port: 7374,
+      pid: process.pid,
+      version: "0.9.2",
+      url: "http://127.0.0.1:7374",
+      startedAt: "x",
+    });
+    const there: PortHolder = { kind: "ours", version: "0.9.2", url: "http://127.0.0.1:7374", via: "http" };
+    expect(rows).toContain(await first(env({}, [FREE, there]), state));
   });
 });

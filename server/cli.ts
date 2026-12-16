@@ -154,11 +154,18 @@ service (the receiver in the background: started at login; on macOS and Linux al
                                              is refused. A newer one that runs from elsewhere,
                                              or a developer's checkout, is kept (a newer one
                                              unless --downgrade); --if-installed never
-                                             installs one and never moves one back. Exit 4:
-                                             it stopped the old receiver and the new one
-                                             isn't running; exit 5 (--if-installed): it
-                                             did nothing. One install or uninstall at a
-                                             time (a lock in the default state folder)
+                                             installs one and never moves one back.
+                                             --port-fallback (what the desktop app passes):
+                                             a sessionpipe-gui already running on the port,
+                                             or named by a run.json, is used as it is (exit
+                                             0, nothing installed); a port another program
+                                             holds is passed over for the next free one, up
+                                             to 26 ports on, and the service keeps it (as
+                                             with --port). Exit 4: it stopped the old
+                                             receiver and the new one isn't running; exit 5
+                                             (--if-installed): it did nothing. One install
+                                             or uninstall at a time (a lock in the default
+                                             state folder)
   sessionpipe-gui service uninstall          stop it and remove it
   sessionpipe-gui service status             the label, pid, running version, port and url
                                              (exit 3: not running)
@@ -237,6 +244,9 @@ interface Args {
   downgrade: boolean;
   /** `service install --if-installed`: upgrade a service of ours, install none. */
   ifInstalled: boolean;
+  /** `service install --port-fallback`: use a receiver of ours as it is; move past another
+   *  program's port. */
+  portFallback: boolean;
   /** After `--` (service install only): passed on to the service's receiver. */
   extra?: string[];
 }
@@ -270,6 +280,7 @@ function parseArgs(argv: string[]): Args | "help" | "version" {
     dryRun: false,
     downgrade: false,
     ifInstalled: false,
+    portFallback: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i]!;
@@ -423,6 +434,9 @@ function parseArgs(argv: string[]): Args | "help" | "version" {
         break;
       case "--if-installed":
         a.ifInstalled = true;
+        break;
+      case "--port-fallback":
+        a.portFallback = true;
         break;
       case "--":
         if (a.service !== "install") fail("-- is only for `service install` (receiver options for the service)");
@@ -821,8 +835,12 @@ async function main(): Promise<void> {
     });
     return;
   }
-  if ((parsed.downgrade || parsed.ifInstalled) && parsed.service !== "install")
-    fail(`${parsed.downgrade ? "--downgrade" : "--if-installed"} is only for \`service install\``);
+  const installOnly = [
+    parsed.downgrade && "--downgrade",
+    parsed.ifInstalled && "--if-installed",
+    parsed.portFallback && "--port-fallback",
+  ].find(Boolean);
+  if (installOnly && parsed.service !== "install") fail(`${installOnly} is only for \`service install\``);
   if (parsed.service) {
     process.exitCode = await runService(
       {
@@ -834,6 +852,7 @@ async function main(): Promise<void> {
         dryRun: parsed.dryRun,
         downgrade: parsed.downgrade,
         ifInstalled: parsed.ifInstalled,
+        portFallback: parsed.portFallback,
       },
       processEnv(defaultStateDir()),
     );
