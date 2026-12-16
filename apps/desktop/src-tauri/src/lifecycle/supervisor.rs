@@ -17,6 +17,10 @@
 //! 0.6.0…", "Starting… this can take a minute on a big board" (a big state dir rebuilds its
 //! index at boot). Exit 0 is success, whatever it said; exit 1 is its last line.
 //!
+//! A receiver already running is taken as it is, with nothing installed. Release builds
+//! pass `--port-fallback`, not `--port`: when another program holds 7373 the installer moves
+//! to the next free port and says so, and the app waits on the port its lines name last.
+//!
 //! Debug builds never install anything and never touch :7373: they run the install with
 //! `--dry-run`, then start a demo receiver as a child on SP_DEV_RECEIVER_PORT (7828),
 //! which dies with the app.
@@ -340,7 +344,8 @@ pub struct Invocation {
 }
 
 pub struct InstallOpts {
-    pub port: u16,
+    /// `--port N`; None is `--port-fallback`, and the installer picks the port.
+    pub port: Option<u16>,
     pub state: Option<PathBuf>,
     pub dry_run: bool,
     /// The app's version: what npx pins.
@@ -376,14 +381,16 @@ pub fn install_invocation(t: &Tools, o: &InstallOpts) -> Result<Invocation, Star
     cli_invocation(t, &o.version, install_args(o))
 }
 
-/// `service install --port N [--state D] [--dry-run]`.
+/// `service install --port N [--state D] [--dry-run]`, or with no port
+/// `service install --port-fallback …`: the installer keeps the service's own port, else
+/// takes 7373, else the next free one when another program holds 7373, and a sessionpipe-gui
+/// it finds already running is used as it is.
 pub fn install_args(o: &InstallOpts) -> Vec<String> {
-    let mut rest = vec![
-        "service".to_string(),
-        "install".to_string(),
-        "--port".to_string(),
-        o.port.to_string(),
-    ];
+    let mut rest = vec!["service".to_string(), "install".to_string()];
+    match o.port {
+        Some(p) => rest.extend(["--port".to_string(), p.to_string()]),
+        None => rest.push("--port-fallback".into()),
+    }
     if let Some(s) = &o.state {
         rest.extend(["--state".to_string(), s.to_string_lossy().into_owned()]);
     }
@@ -722,7 +729,8 @@ pub fn run_installer(
 /// The welcome's words for a line `service install` printed, when it is one worth showing:
 /// `updating <label>: 0.4.1 → 0.6.0`, `updated …`, `already running 0.6.0 on <url>`,
 /// `installed <label> (…)`, and the wait's `starting on :7373… 283 sessions to load; …` /
-/// `still starting after 30 s…`.
+/// `still starting after 30 s…`. A move off a taken port, `port 7373 is in use by Docker
+/// (pid 812): using port 7374 instead`, is said without the pid.
 pub fn progress_for(line: &str) -> Option<String> {
     let line = line.trim();
     let versions = |rest: &str| -> String {
@@ -748,6 +756,14 @@ pub fn progress_for(line: &str) -> Option<String> {
         let v = rest.split_whitespace().next().unwrap_or("");
         return Some(format!("sessionpipe {v} is already running"));
     }
+    if let Some((taken, to)) = line
+        .strip_prefix("port ")
+        .and_then(|r| r.strip_suffix(" instead"))
+        .and_then(|r| r.rsplit_once(": using port "))
+    {
+        let taken = taken.split(" (pid ").next().unwrap_or(taken);
+        return Some(format!("Port {taken}; using port {to} instead…"));
+    }
     if line.starts_with("installed ") {
         return Some("Installed the background service; waiting for it to answer…".into());
     }
@@ -763,6 +779,23 @@ pub fn progress_for(line: &str) -> Option<String> {
         });
     }
     None
+}
+
+/// The port the installer's output names last (`running on http://127.0.0.1:7374 · …`,
+/// `starting on :7374…`): where its receiver is once `--port-fallback` moved it off a taken
+/// port or found one already running. None when it names none.
+pub fn port_named(out: &str) -> Option<u16> {
+    ["127.0.0.1:", "on :"]
+        .into_iter()
+        .flat_map(|at| out.match_indices(at))
+        .filter_map(|(i, at)| {
+            let digits = out[i + at.len()..]
+                .split(|c: char| !c.is_ascii_digit())
+                .next()?;
+            digits.parse::<u16>().ok().map(|p| (i, p))
+        })
+        .max_by_key(|&(i, _)| i)
+        .map(|(_, p)| p)
 }
 
 // ---- waiting for it ----
@@ -865,14 +898,74 @@ fn start_dev_child(t: &Tools, port: u16, state: &Path) -> Result<(), StartError>
 
 // ---- start ----
 
+/// `service install` (run_installer), and the port its receiver answers on: the one asked
+/// for, else the last one its output names (it moved off a taken port, or found one already
+/// running), else 7373. A CLI from before `--port-fallback` refuses that flag: it runs once
+/// more with `--port 7373`, as the app ran it then.
+pub fn install_and_port(
+    tools: &Tools,
+    cli_version: Option<&str>,
+    o: InstallOpts,
+    timeout: Duration,
+    may_fall_back: impl Fn() -> bool,
+    mut on_line: impl FnMut(&str),
+) -> Result<u16, StartError> {
+    let asked = o.port;
+    let ran = run_installer(
+        tools,
+        cli_version,
+        &o.version,
+        install_args(&o),
+        timeout,
+        &may_fall_back,
+        &mut on_line,
+    );
+    let out = match ran {
+        Err(StartError::Failed(m))
+            if asked.is_none() && m.contains("unknown option --port-fallback") =>
+        {
+            log::info!(target: "sessionpipe::lifecycle", "install: {m}; again with --port {SERVICE_PORT}");
+            let o = InstallOpts {
+                port: Some(SERVICE_PORT),
+                ..o
+            };
+            run_installer(
+                tools,
+                cli_version,
+                &o.version,
+                install_args(&o),
+                timeout,
+                may_fall_back,
+                on_line,
+            )?
+        }
+        ran => ran?,
+    };
+    Ok(asked.or_else(|| port_named(&out)).unwrap_or(SERVICE_PORT))
+}
+
 /// The welcome's "Start sessionpipe". `progress(step, message)` feeds its one progress
-/// line. Blocking work runs off the async runtime.
+/// line. Blocking work runs off the async runtime. A release build first looks for a
+/// receiver already running here (one started another way, or the service's, done loading
+/// since the welcome looked) and takes it as it is; else it installs (install_and_port)
+/// and waits on the port the installer named.
 pub async fn start_local_receiver(
     hub: &Hub,
     version: &str,
     progress: impl Fn(&str, &str),
 ) -> Result<ReceiverRef, StartError> {
     let _busy = begin_install()?;
+    let debug = cfg!(debug_assertions);
+    if !debug {
+        let client = discovery::Client::new();
+        if let Some(origin) = discovery::find_local_default(&client).await {
+            let r = hub
+                .add_transient(&origin)
+                .ok_or_else(|| StartError::Failed("the receiver's address isn't valid".into()))?;
+            progress("done", "sessionpipe is already running");
+            return Ok(r);
+        }
+    }
     progress("find", "Looking for Node…");
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let tools =
@@ -881,7 +974,6 @@ pub async fn start_local_receiver(
             .map_err(|e| StartError::Failed(e.to_string()))?;
     log::info!(target: "sessionpipe::lifecycle", "start: cli {:?} node {:?} npx {:?}", tools.cli, tools.node, tools.npx);
 
-    let debug = cfg!(debug_assertions);
     // An older CLI on PATH would install its own, older version: a release build prefers
     // the app's version through npx, and falls back to that CLI when npx can't run it
     // (run_installer). Debug builds keep the CLI: the dev child runs it.
@@ -893,20 +985,17 @@ pub async fn start_local_receiver(
             .await
             .map_err(|e| StartError::Failed(e.to_string()))?
     };
-    let port = if debug {
-        env_port("SP_DEV_RECEIVER_PORT", DEV_PORT)
-    } else {
-        SERVICE_PORT
-    };
     let state = debug.then(dev_state);
-    let rest = install_args(&InstallOpts {
-        port,
+    let opts = InstallOpts {
+        // A release build asks for no port: the installer keeps the service's own, so a
+        // Start never moves a moved service back.
+        port: debug.then(|| env_port("SP_DEV_RECEIVER_PORT", DEV_PORT)),
         state: state.clone(),
         dry_run: debug,
         version: version.into(),
-    });
+    };
     // NoNode now rather than after the progress line.
-    cli_invocation(&tools, version, rest.clone())?;
+    cli_invocation(&tools, version, install_args(&opts))?;
     progress(
         "install",
         if debug {
@@ -917,7 +1006,7 @@ pub async fn start_local_receiver(
     );
     // The installer's lines, as it prints them: an upgrade in place and a slow start both
     // say what they are doing, and the welcome shows it.
-    let (t2, v2) = (tools.clone(), version.to_string());
+    let t2 = tools.clone();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     let install = tauri::async_runtime::spawn_blocking(move || {
         // npx failing before our CLI ran falls back to the CLI on PATH only where that
@@ -931,11 +1020,10 @@ pub async fn start_local_receiver(
                     &installed_service(&t3, local_state_dir().as_deref()),
                 )
         };
-        run_installer(
+        install_and_port(
             &t2,
             cli_v.as_deref(),
-            &v2,
-            rest,
+            opts,
             INSTALL_TIMEOUT,
             fall_back,
             |line| {
@@ -949,7 +1037,7 @@ pub async fn start_local_receiver(
             progress("install", &words);
         }
     }
-    install
+    let port = install
         .await
         .map_err(|e| StartError::Failed(e.to_string()))??;
 
@@ -2066,7 +2154,7 @@ mod tests {
     #[test]
     fn builds_the_install_command() {
         let o = InstallOpts {
-            port: 7828,
+            port: Some(7828),
             state: Some("/s".into()),
             dry_run: true,
             version: "0.3.0".into(),
@@ -2121,11 +2209,21 @@ mod tests {
                 "7828"
             ]
         );
+        // No port (release builds): the installer picks it.
+        assert_eq!(
+            install_args(&InstallOpts {
+                port: None,
+                state: None,
+                dry_run: false,
+                version: "0.3.0".into(),
+            }),
+            ["service", "install", "--port-fallback"]
+        );
         assert!(matches!(
             install_invocation(
                 &Tools::default(),
                 &InstallOpts {
-                    port: 1,
+                    port: Some(1),
                     state: None,
                     dry_run: false,
                     version: "x".into()
@@ -2369,7 +2467,7 @@ mod tests {
     #[test]
     fn runs_a_script_under_node_and_never_a_script_alone() {
         let o = InstallOpts {
-            port: 7373,
+            port: Some(7373),
             state: None,
             dry_run: false,
             version: "0.7.5".into(),
@@ -2517,6 +2615,36 @@ mod tests {
     }
 
     #[test]
+    fn reads_every_installer_line_in_the_shared_table() {
+        // The table server/service's tests check the installer's own lines against.
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../shared/install-lines.json")).unwrap();
+        let rows = table["lines"].as_array().unwrap();
+        assert!(rows.len() > 5);
+        for row in rows {
+            let line = row["line"].as_str().unwrap();
+            assert_eq!(
+                progress_for(line).as_deref(),
+                row["progress"].as_str(),
+                "{line}"
+            );
+            let port = row["port"].as_u64().map(|p| u16::try_from(p).unwrap());
+            assert_eq!(port_named(line), port, "{line}");
+        }
+        let run = "port 7373 is in use by Docker (pid 812): using port 7374 instead\n\
+            installed dev.spacesheep.sessionpipe-gui (~/Library/LaunchAgents/dev.spacesheep.sessionpipe-gui.plist)\n\
+            starting on :7374… 283 sessions to load; a big board takes a minute\n\
+            running on http://127.0.0.1:7374 · state ~/.local/state/sessionpipe-gui\n";
+        assert_eq!(port_named(run), Some(7374));
+        assert_eq!(
+            port_named("starting on :7373…\nrunning on http://127.0.0.1:7374 · state ~/s\n"),
+            Some(7374)
+        );
+        assert_eq!(port_named("installed x (~/x.plist)\n"), None);
+        assert_eq!(port_named(""), None);
+    }
+
+    #[test]
     #[cfg(unix)]
     fn a_cli_that_hangs_times_out_and_is_killed() {
         let d = Temp::new("hang");
@@ -2566,6 +2694,86 @@ mod tests {
             }
         });
         assert!(wait_ready(port, Duration::from_secs(5)));
+    }
+
+    /// A release build's install (no port: `--port-fallback`) by the fake CLI at `cli`.
+    #[cfg(unix)]
+    fn install_by(cli: &Path, on_line: impl FnMut(&str)) -> Result<u16, StartError> {
+        let t = Tools {
+            cli: Some(cli.to_path_buf()),
+            node: None,
+            npx: None,
+        };
+        let o = InstallOpts {
+            port: None,
+            state: None,
+            dry_run: false,
+            version: "0.9.2".into(),
+        };
+        install_and_port(&t, None, o, Duration::from_secs(5), || true, on_line)
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn waits_on_the_port_the_installer_moved_to_or_found_a_receiver_on() {
+        let d = Temp::new("moved");
+        let p = fake_receiver();
+        let moved = d.0.join("moved");
+        exe(
+            &moved,
+            &format!(
+                "#!/bin/sh\necho \"args $*\"\n\
+                 echo 'port 7373 is in use by Docker (pid 812): using port {p} instead'\n\
+                 echo 'installed dev.spacesheep.sessionpipe-gui (~/Library/LaunchAgents/x.plist)'\n\
+                 echo 'starting on :{p}… 283 sessions to load; a big board takes a minute'\n\
+                 echo 'running on http://127.0.0.1:{p} · state ~/.local/state/sessionpipe-gui'\n"
+            ),
+        );
+        let mut seen = Vec::new();
+        let port = install_by(&moved, |l| seen.push(l.to_string())).unwrap();
+        assert_eq!(port, p);
+        assert_eq!(seen[0], "args service install --port-fallback");
+        let said = format!("Port 7373 is in use by Docker; using port {p} instead…");
+        assert_eq!(progress_for(&seen[1]), Some(said));
+        assert!(wait_ready(port, Duration::from_secs(5)));
+        // One already running that isn't the service: its port, and nothing installed.
+        let adopt = d.0.join("adopt");
+        exe(
+            &adopt,
+            "#!/bin/sh\necho 'already running 0.9.2 on http://127.0.0.1:7391 (not the background service)'\n",
+        );
+        assert_eq!(install_by(&adopt, |_| {}).unwrap(), 7391);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_cli_from_before_port_fallback_runs_once_more_on_7373() {
+        let d = Temp::new("older");
+        // As server/cli.ts refuses a flag it doesn't know.
+        let older = d.0.join("older");
+        exe(
+            &older,
+            "#!/bin/sh\ncase \"$*\" in *--port-fallback*) echo 'sessionpipe-gui: unknown option --port-fallback (try --help)' >&2; exit 2;; esac\necho \"installed $*\"\n",
+        );
+        let mut seen = Vec::new();
+        let port = install_by(&older, |l| seen.push(l.to_string())).unwrap();
+        assert_eq!(port, SERVICE_PORT);
+        assert_eq!(seen, ["installed service install --port 7373"]);
+        // Any other refusal stands, with no second run.
+        let taken = d.0.join("taken");
+        exe(
+            &taken,
+            "#!/bin/sh\necho \"args $*\"\necho 'sessionpipe-gui: port 7373 is in use by Docker (pid 812), and so is every port from 7374 to 7399' >&2\nexit 1\n",
+        );
+        let mut seen = Vec::new();
+        match install_by(&taken, |l| seen.push(l.to_string())) {
+            Err(StartError::Failed(m)) => assert_eq!(
+                m,
+                "port 7373 is in use by Docker (pid 812), and so is every port from 7374 to 7399"
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(seen, ["args service install --port-fallback"]);
     }
 
     #[test]
