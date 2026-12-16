@@ -27,6 +27,9 @@ All notable changes to `sessionpipe-gui`. The format follows
   machine wells (`--bg-3`, `--grouped-ground`) from human-authored prompt blocks
   (`--prompt-bg`) and fixed Machined selectors so warm archival linen / smoked bronze
   stays strictly on human prompts.
+- **Restored spinning animation on working session arcs.** `.dot--working` now spins
+  smoothly in sync on sidebar rows and board cards again (not only in the session header),
+  while still pausing when the stream drops or under `prefers-reduced-motion`.
 
 ## [0.9.2] - 2026-12-16
 

@@ -52,8 +52,8 @@
 
 /* The status glyph (StateDot): reads the public state tokens so skins and views share
    the same semantic vocabulary. Needs you is the 12 px orange disc with a canvas halo;
-   working is a calm open arc (draws once on board arrival, spins only inside the focused
-   session header); stale is a bronze/amber caution dashed ring; idle a hollow ring one
+   working is a calm cerulean-steel open arc that spins in sync across sidebar, board and
+   session header; stale is a burnished amber caution dashed ring; idle a hollow ring one
    tier above done's check. */
 .dot {
   display: inline-block;
@@ -71,9 +71,6 @@
 .dot--working {
   border-color: var(--work-fg);
   border-top-color: transparent;
-}
-.sess-head .dot--working,
-.bar .dot--working {
   animation: spin 1.1s linear infinite;
 }
 .dot--stale {
@@ -86,16 +83,12 @@
   border-color: var(--fg-3);
 }
 /* A state change seen on screen, drawn once (bits.tsx StateDot): the new glyph settles
-   from 0.6 in --dur; working draws on in 180 ms and rests; a finish draws its check left
-   to right in 240 ms. */
+   from 0.6 in --dur; working draws on in 180 ms while spinning; a finish draws its check
+   left to right in 240 ms. */
 .dot--arrive {
   animation: dot-arrive var(--dur) var(--ease-out);
 }
 .dot--working.dot--arrive {
-  animation: dot-arrive 180ms var(--ease-out);
-}
-.sess-head .dot--working.dot--arrive,
-.bar .dot--working.dot--arrive {
   animation:
     dot-arrive 180ms var(--ease-out),
     spin 1.1s linear infinite;
