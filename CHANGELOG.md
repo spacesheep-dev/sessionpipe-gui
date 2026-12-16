@@ -10,13 +10,15 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 - **The desktop app's first start no longer stops at "port 7373 is in use".**
   `service install` now knows its own receiver on the port when it is busy loading a
-  big board, was started another way, or serves only TLS: it asks a few times over a
-  few seconds, tries https, and takes a live `run.json` on that port as proof. The app
-  passes the new `--port-fallback`: a receiver already running is used as it is, and
-  when another program holds 7373 the service goes on the next free port up to 7399.
-  The service file keeps that port, so later launches and updates find it through
-  `run.json`. When no port is free, the welcome names the program in plain words and
-  says what to do.
+  big board or was started another way. It asks a few times over a few seconds, and
+  takes a live `run.json` on that port as proof when its pid is the one listening. A
+  listener that answers and isn't ours is another program, named as the system names
+  it (Docker for Docker's processes). The app passes the new `--port-fallback`, from
+  the welcome and from Settings' Update: a receiver already running is used as it is,
+  and when another program holds 7373, or the port on a LAN address or on `::1`, the
+  service goes on the next free port up to 7399. The service file keeps that port, so
+  later launches and updates find it through `run.json`. When no port is free, the
+  welcome names the program in plain words and says what to do.
 
 ## [0.9.1] - 2026-12-15
 
