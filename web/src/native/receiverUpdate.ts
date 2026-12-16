@@ -9,6 +9,7 @@
 
 import { compareVersions } from "@shared/version";
 import { useCallback, useEffect, useState } from "react";
+import { portTakenWords } from "./logic";
 
 /** lifecycle/supervisor.rs LocalUpdate. */
 export interface LocalUpdate {
@@ -68,7 +69,7 @@ export function failureWords(f: UpdateFailure): { sentence: string; detail?: str
       sentence: "The update didn't finish and the service isn't running. Press Update again.",
       detail: f.log || f.line || undefined,
     };
-  return { sentence: "Couldn't update it. Press Update again.", detail: f.line || undefined };
+  return portTakenWords(f.line) ?? { sentence: "Couldn't update it. Press Update again.", detail: f.line || undefined };
 }
 
 /** What the launch check found, read when the caller mounts, when the window comes

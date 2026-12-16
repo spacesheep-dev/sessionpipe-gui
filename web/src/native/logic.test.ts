@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { portTakenLine } from "@shared/portTaken";
+import { portTakenLine, WINDOWS_ITSELF } from "@shared/portTaken";
 import { describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "./appState";
 import {
@@ -159,16 +159,35 @@ describe("the welcome's start", () => {
       detail: "sessionpipe-gui: would refuse: port 7828 is in use by node",
     });
   });
-  it("a receiver of ours an older CLI refused to start beside: already running, Try again connects", () => {
-    for (const line of [
-      "a sessionpipe-gui already answers on :7373; stop it first, or install on another --port",
-      "a sessionpipe-gui 0.9.1 answers on :7373, and it isn't dev.spacesheep.sessionpipe-gui's receiver (the service isn't running): left as it is. Stop that one, then `service install` again",
-    ])
-      expect(fail({ kind: "failed", line })).toEqual({
+  it("a receiver of ours an older CLI refused to start beside: already running, Try again connects, and no command in Details", () => {
+    for (const [line, detail] of [
+      [
+        "a sessionpipe-gui already answers on :7373; stop it first, or install on another --port",
+        "a sessionpipe-gui already answers on :7373",
+      ],
+      [
+        "a sessionpipe-gui 0.9.1 answers on :7373, and it isn't dev.spacesheep.sessionpipe-gui's receiver (the service isn't running): left as it is. Stop that one, then `service install` again",
+        "a sessionpipe-gui 0.9.1 answers on :7373, and it isn't dev.spacesheep.sessionpipe-gui's receiver (the service isn't running): left as it is",
+      ],
+    ]) {
+      const got = fail({ kind: "failed", line });
+      expect(got).toEqual({
         kind: "failed",
         sentence: "sessionpipe is already running. Try again to connect to it.",
-        detail: line,
+        detail,
       });
+      expect(JSON.stringify(got)).not.toMatch(/--port|service install/);
+    }
+  });
+  it("Windows keeping the port for another app (http.sys) is said as such, not as a program to quit", () => {
+    expect(
+      fail({ kind: "failed", line: portTakenLine({ port: 7373, user: { name: WINDOWS_ITSELF, pid: 4 } }) }),
+    ).toEqual({
+      kind: "failed",
+      sentence:
+        "sessionpipe needs port 7373, but Windows keeps it for another app. Quit apps you don't need, then try again.",
+      detail: "port 7373 is in use by Windows itself (pid 4)",
+    });
   });
 });
 

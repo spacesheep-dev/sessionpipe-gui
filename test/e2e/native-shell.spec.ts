@@ -1279,38 +1279,45 @@ test.describe("inside the native shell", () => {
   test.describe("pictures", () => {
     const SHOTS = process.env.WELCOME_SHOTS ?? "";
     test.skip(!SHOTS, "WELCOME_SHOTS=<dir> writes the review pictures");
-    test.use({ viewport: { width: 1200, height: 800 } });
-    for (const scheme of ["light", "dark"] as const) {
-      const open = async (page: Page, o: FakeOptions) => {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        await openInShell(page, "/", { receiver: false, ...o });
-        await startRow(page).getByRole("button", { name: "Start sessionpipe" }).click();
-      };
-      const shot = async (page: Page, name: string) => {
-        await page.waitForTimeout(350);
-        await page.screenshot({ path: `${SHOTS}/${name}-${scheme}.png` });
-      };
-      for (const [name, said] of [
-        ["1-adopt", ADOPTED],
-        ["2-moved", MOVED],
-      ] as const)
-        test(`${name}, ${scheme}`, async ({ page }) => {
-          await open(page, { start: ["hang"], progress: [said] });
-          await expect(startRow(page).locator(".form-caption")).toHaveText(said);
-          await shot(page, name);
+    // The desktop window's default size, its smallest (window.rs MIN_WIDTH, MIN_HEIGHT), and a large one.
+    for (const [w, h] of [
+      [1200, 800],
+      [720, 480],
+      [1440, 900],
+    ] as const)
+      for (const scheme of ["light", "dark"] as const) {
+        const tag = `${w}x${h}-${scheme}`;
+        const open = async (page: Page, o: FakeOptions) => {
+          await page.setViewportSize({ width: w, height: h });
+          await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+          await openInShell(page, "/", { receiver: false, ...o });
+          await startRow(page).getByRole("button", { name: "Start sessionpipe" }).click();
+        };
+        const shot = async (page: Page, name: string) => {
+          await page.waitForTimeout(350);
+          await page.screenshot({ path: `${SHOTS}/${name}-${tag}.png` });
+        };
+        for (const [name, said] of [
+          ["1-adopt", ADOPTED],
+          ["2-moved", MOVED],
+        ] as const)
+          test(`${name}, ${tag}`, async ({ page }) => {
+            await open(page, { start: ["hang"], progress: [said] });
+            await expect(startRow(page).locator(".form-caption")).toHaveText(said);
+            await shot(page, name);
+          });
+        test(`3-failed and 3b-failed-details, ${tag}`, async ({ page }) => {
+          await open(page, { start: [{ kind: "failed", line: ALL_TAKEN }] });
+          const row = startRow(page);
+          await expect(row.locator(".form-caption")).toHaveClass(/welcome-error/);
+          await page.mouse.move(0, 0);
+          await shot(page, "3-failed");
+          await row.locator("summary").click();
+          await expect(row.locator(".cmdwell-text")).toBeVisible();
+          await page.mouse.move(0, 0);
+          await shot(page, "3b-failed-details");
         });
-      test(`3-failed and 3b-failed-details, ${scheme}`, async ({ page }) => {
-        await open(page, { start: [{ kind: "failed", line: ALL_TAKEN }] });
-        const row = startRow(page);
-        await expect(row.locator(".form-caption")).toHaveClass(/welcome-error/);
-        await page.mouse.move(0, 0);
-        await shot(page, "3-failed");
-        await row.locator("summary").click();
-        await expect(row.locator(".cmdwell-text")).toBeVisible();
-        await page.mouse.move(0, 0);
-        await shot(page, "3b-failed-details");
-      });
-    }
+      }
   });
 
   test("on Windows the welcome says this computer, not this Mac", async ({ page }) => {

@@ -23,6 +23,18 @@ describe("failureWords", () => {
       detail: "~/service.log",
     });
   });
+
+  it("a port another program holds reads as the welcome says it, with no --port", () => {
+    const line = "port 7374 is in use by Docker (pid 812), and so is every port from 7375 to 7400";
+    expect(failureWords({ kind: "failed", line })).toEqual({
+      sentence: "sessionpipe needs port 7374, but Docker has it. Quit Docker, then try again.",
+      detail: line,
+    });
+    expect(failureWords({ kind: "failed", line: "port 7373 is in use by another program (try --port)" })).toEqual({
+      sentence: "sessionpipe needs port 7373, but another program has it. Quit that program, then try again.",
+      detail: "port 7373 is in use by another program",
+    });
+  });
 });
 
 describe("serviceRow", () => {
