@@ -56,10 +56,10 @@ function oklab(c: string, mode: keyof typeof CVD = "normal"): [number, number, n
 const dist = (a: string, b: string, mode: keyof typeof CVD = "normal") =>
   Math.hypot(...oklab(a, mode).map((v, i) => v - oklab(b, mode)[i]!));
 
-describe("the sessionpipe skin", () => {
+describe("the Machined default skin", () => {
   it("is the default", () => {
-    expect(DEFAULT_SKIN_ID).toBe("sessionpipe");
-    expect(BUILTIN_SKINS.map((s) => s.id)).toEqual(["sessionpipe", "plain", "paper", "machined"]);
+    expect(DEFAULT_SKIN_ID).toBe("machined");
+    expect(BUILTIN_SKINS.map((s) => s.id)).toEqual(["machined", "plain", "sessionpipe", "paper"]);
   });
 
   it("is tokens.css word for word, in both schemes and both dark blocks", () => {
@@ -72,13 +72,13 @@ describe("the sessionpipe skin", () => {
 });
 
 describe("the brand's colour rules, in every shipped skin and scheme", () => {
-  const machined = BUILTIN_SKINS.find((s) => s.id === "machined")!;
+  const classic = BUILTIN_SKINS.find((s) => s.id === "sessionpipe")!;
   const cases: [string, SkinTokens][] = [
-    ["sessionpipe light", def.tokens.light!],
-    ["sessionpipe dark", def.tokens.dark!],
+    ["machined light", def.tokens.light!],
+    ["machined dark", def.tokens.dark!],
+    ["sessionpipe light", classic.tokens.light!],
+    ["sessionpipe dark", classic.tokens.dark!],
     ["paper", BUILTIN_SKINS.find((s) => s.id === "paper")!.tokens.light!],
-    ["machined light", machined.tokens.light!],
-    ["machined dark", machined.tokens.dark!],
   ];
   for (const [name, t] of cases) {
     it(name, () => {

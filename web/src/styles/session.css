@@ -364,7 +364,7 @@ html:has(.main > .session),
   margin: 0 0 8px var(--tl-lead);
   padding: 8px 12px;
   border-radius: var(--radius);
-  background: var(--bg-3);
+  background: var(--prompt-bg);
   color: var(--fg);
   font-size: var(--text-md);
   line-height: var(--lh);

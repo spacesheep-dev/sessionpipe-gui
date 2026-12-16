@@ -117,35 +117,35 @@
   --z-skip: 80;
   --focus-width: 2px;
 
-  /* light: white ground, warm human wells, ink text */
-  --bg: #ffffff;
+  /* light (Machined default): satin silver chrome, ceramic-white glass, cool wells, warm prompt inlay */
+  --bg: #f8fafc;
   --bg-2: #ffffff;
-  --bg-3: #f6f3ef;
-  --bg-4: #ede9e4;
-  --line: #e4e4e1;
-  --line-2: #dcdcd8;
-  --fg: #141414;
-  --fg-2: #454545;
-  --fg-3: #5c5c5a;
-  --fg-4: #858581;
+  --bg-3: #e8eef5;
+  --bg-4: #dce4ef;
+  --prompt-bg: #f7f4ee;
+  --line: #cad3e0;
+  --line-2: #aeb8c8;
+  --fg: #131720;
+  --fg-2: #363e4d;
+  --fg-3: #505a6b;
+  --fg-4: #687386;
 
-  /* The accent: the logo's dot. As a fill or a glyph it is #ff5a1f (3.1:1 on white);
-     as text it takes the deeper cut, 5.4:1. Reserved strictly for blocked agents. */
-  --needs: #ff5a1f;
-  --needs-fg: #c13b01;
+  /* The accent: the enameled orange jewel (3.5:1 on glass); as text it takes the deeper
+     5.4:1 cut. Reserved strictly for blocked agents. */
+  --needs: #eb490f;
+  --needs-fg: #b83600;
   /* Whisper wash behind needs-you rows; never behind ordinary content. */
-  --needs-bg: #fff4ec;
-  --needs-line: #ffc5b1;
-  /* Text on a --needs fill (the Inbox badge): ink, 5.9:1. */
-  --needs-ink: #141414;
-  /* The phone's control tint: half-chroma slate blue (h 256, 141.6 deg from signal orange),
-     spent on navigation bars, sheets, Settings, switches, sliders and the caret. Never on
-     surfaces that can show a needs-you mark, so orange stays a true singleton. */
-  --tint: #406aa2;
-  --tint-fg: #406aa2;
-  /* State tokens read by StateDot and views: working and idle sit on --fg-3 (motion and
-     open/closed arc distinguish them), done on --fg-4, stale on the caution tier. */
-  --state-working: var(--fg-3);
+  --needs-bg: #faeee6;
+  --needs-line: #f0b499;
+  /* Text on a --needs fill (the Inbox badge): ink, 5.2:1. */
+  --needs-ink: #131720;
+  /* Blued watch-screw steel control tint (h 254, 141 deg from signal orange): spent on
+     switches, selected settings controls, unread indicators, and phone navigation. */
+  --tint: #355e9b;
+  --tint-fg: #2c528c;
+  /* State tokens read by StateDot and views: working sits in calm cerulean-steel, stale on
+     warm burnished amber-gold, idle on --fg-3, done on --fg-4. */
+  --state-working: var(--work-fg);
   --state-working-bg: var(--bg-3);
   --state-stale: var(--stale);
   --state-stale-bg: var(--stale-bg);
@@ -153,15 +153,15 @@
   --state-done: var(--fg-4);
 
   --work: var(--fg);
-  --work-fg: var(--fg-3);
+  --work-fg: #2f6ea8;
   --work-bg: var(--bg-3);
   --work-line: var(--line-2);
 
-  /* Caution tier (stale sessions, low quota headroom): bronze ring on honey track in light,
-     amber on warm dark well in dark. */
-  --stale: #46350d;
+  /* Caution tier (stale sessions, low quota headroom): burnished amber-gold ring on honey
+     track in light, warm gold on amber well in dark. */
+  --stale: #9e6700;
   --stale-fg: var(--stale);
-  --stale-bg: #efc971;
+  --stale-bg: #edd080;
 
   --idle: var(--fg-3);
   --idle-fg: var(--fg-3);
@@ -179,26 +179,26 @@
   --label-purple: oklch(0.58 0.1 302);
   --label-grey: oklch(0.66 0.006 106);
 
-  --ok: oklch(0.6 0.12 155);
+  --ok: #1e7a5c;
   /* Fault and destructive hazard: raspberry crimson at h 358-0 deg, separating cleanly from
      signal orange under normal, deuteranopic and small-field tritanopic viewing. */
-  --err: #ad215f;
-  --err-soft: #de7a9e;
-  --err-bg: #ffe8ee;
+  --err: #a81c5a;
+  --err-soft: #d46e95;
+  --err-bg: #f7e2ea;
   /* The keyboard ring: the ink. Never the orange, which says needs you. */
-  --focus: #141414;
-  /* Redaction bar: neutral graphite so it never collides with orange alerts or slate selection. */
-  --mark: #b7b7b3;
-  --mark-fg: #141414;
+  --focus: #131720;
+  /* Redaction bar: cool satin graphite so it never collides with orange alerts or slate selection. */
+  --mark: #a6b0bf;
+  --mark-fg: #131720;
   /* Read by nothing (skins set it): floating things use --shadow-pop. */
   --shadow: none;
   /* The QR code's ground and its "no network" text: paper and ink in both schemes, so a
      phone camera reads it. */
   --qr-bg: #ffffff;
-  --qr-fg: #5c5c5a;
+  --qr-fg: #505a6b;
 
-  /* Cool recessed chrome: machine controls sit slightly cooler than the reading canvas. */
-  --chrome: color-mix(in oklab, var(--bg) 92%, var(--tint));
+  /* Cool satin CNC aluminum chrome: machine controls sit cooler than the reading glass. */
+  --chrome: #d8e0eb;
   --raised: var(--bg-2);
   --hover: color-mix(in oklch, var(--fg) 5%, transparent);
   --sel: color-mix(in oklch, var(--fg) 9%, transparent);
@@ -212,29 +212,28 @@
   /* Light: the page under a dialog stays readable (Settings' Appearance is judged on it);
      the sheet's hairline and shadow set it apart. */
   --scrim: oklch(0.191 0 0 / 0.14);
-  /* A switch's track off and on: ink on a light desktop; on a dark one the marks tier (--fg-4),
-     so the always-light knob still stands out; the phone's on is the tint (shared.css). The
-     knob of a switch or a slider: always light. */
+  /* A switch's track off and on: blued-steel control tint in both light and dark, desktop
+     and phone (clears WCAG 1.4.11 >= 3:1 against card and white knob in every skin). */
   --switch-off: var(--line-2);
-  --switch-on: var(--fg);
+  --switch-on: var(--tint);
   --knob: oklch(0.99 0 0);
-  /* The ground under a phone's grouped lists (sheets, Settings): cells sit on it in --bg-2. */
-  --grouped-ground: var(--bg-3);
+  /* The cool grouped ground under Settings and grouped lists (cells sit on it in --bg-2).
+     Warm linen stays strictly on --prompt-bg (human-authored prompts). */
+  --grouped-ground: #edf2f7;
   /* One shadow for everything that floats (menus, popovers, sheets, dialogs, toasts),
      and the 1 px lift under a raised control. */
   --shadow-pop: 0 0 0 0.5px oklch(0 0 0 / 0.05), 0 2px 6px oklch(0 0 0 / 0.06), 0 12px 32px oklch(0 0 0 / 0.12);
   --shadow-sm: 0 0.5px 1px oklch(0 0 0 / 0.12), 0 0 0 0.5px oklch(0 0 0 / 0.03);
   /* The mark's parts on this scheme's ground (components/Brand.tsx): the inlets drop back,
      the stream is ink, the dot is the brand orange whatever a skin does to --needs. */
-  --brand-inlet: #c4c4c0;
-  --brand-stream: #141414;
+  --brand-inlet: #96a1b3;
+  --brand-stream: #131720;
   --brand-dot: #ff5a1f;
   /* The app icon's edge (components/AppIcon.tsx): none on a light ground. */
   --brand-edge: transparent;
 }
 
-/* The phone: touch-sized controls, narrower gutter, and cool grouped ground so the warm
-   --bg-3 well stays reserved for human-authored prompts. */
+/* The phone: touch-sized controls, narrower gutter, and cool grouped ground. */
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   :root {
     --gutter: 16px;
@@ -248,41 +247,61 @@
   }
 }
 
+/* sessionpipe classic skin: cool slate chrome, white glass, warm archival linen prompts. */
+:root[data-skin="sessionpipe"][data-skin-scheme="light"] {
+  --chrome: #eff3f8;
+  --grouped-ground: #f5f7fa;
+  --prompt-bg: #f6f3ef;
+}
+:root[data-skin="sessionpipe"][data-skin-scheme="dark"] {
+  --chrome: #0f1723;
+  --grouped-ground: var(--chrome);
+  --prompt-bg: #29221b;
+}
+
 /* Paper skin: OKLab mix neutralizes warm paper with cool slate into a quiet grey chrome. */
 :root[data-skin="paper"] {
   --chrome: color-mix(in oklab, var(--bg) 94%, var(--tint));
+  --grouped-ground: #efede6;
+  --prompt-bg: #eeece4;
 }
 
 /* Machined skin: satin bead-blasted platinum-silver chassis in light, space-black titanium in dark. */
 :root[data-skin="machined"][data-skin-scheme="light"] {
   --chrome: #d8e0eb;
+  --grouped-ground: #edf2f7;
+  --prompt-bg: #f7f4ee;
 }
 :root[data-skin="machined"][data-skin-scheme="dark"] {
-  --chrome: #151a24;
+  --chrome: #141923;
+  --grouped-ground: var(--chrome);
+  --prompt-bg: #251f18;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141414;
-    --bg-2: #191c22;
-    --bg-3: #29221b;
-    --bg-4: #332b22;
-    --line: #2a2a2a;
-    --line-2: #3a3a39;
-    --fg: #ece9e4;
-    --fg-2: #c4c4c0;
-    --fg-3: #9a9a96;
-    --fg-4: #777672;
+    --bg: #0c0f14;
+    --bg-2: #161c26;
+    --bg-3: #1e2533;
+    --bg-4: #262f40;
+    --prompt-bg: #251f18;
+    --line: #273040;
+    --line-2: #3b475c;
+    --fg: #eef2f7;
+    --fg-2: #c2cbd9;
+    --fg-3: #92a0b5;
+    --fg-4: #728096;
 
     --needs: #ff5a1f;
-    --needs-fg: #ff5a1f;
-    --needs-bg: #251b15;
-    --needs-line: #662d18;
-    --needs-ink: #141414;
-    --tint: #5d88c2;
-    --tint-fg: #96baeb;
-    --stale: #efcc83;
-    --stale-bg: #513c01;
+    --needs-fg: #ff6a33;
+    --needs-bg: #241813;
+    --needs-line: #6b2e16;
+    --needs-ink: #101318;
+    --tint: #5e8fd1;
+    --tint-fg: #9cc1f5;
+    --work-fg: #67b0e8;
+    --stale: #f2cb78;
+    --stale-bg: #4d3804;
 
     --label-red: oklch(0.68 0.12 22);
     --label-orange: oklch(0.75 0.095 64);
@@ -292,51 +311,53 @@
     --label-purple: oklch(0.69 0.09 302);
     --label-grey: oklch(0.62 0.006 106);
 
-    --ok: #81eadd;
-    --err: #ee79a1;
-    --err-soft: #a54069;
-    --err-bg: #301820;
-    --focus: #ece9e4;
-    --mark: #4a4b4d;
-    --mark-fg: #ece9e4;
+    --ok: #7be8d8;
+    --err: #f07ba3;
+    --err-soft: #a8426c;
+    --err-bg: #2e1620;
+    --focus: #eef2f7;
+    --mark: #454f5e;
+    --mark-fg: #eef2f7;
 
-    /* Hunt-compensated cool obsidian-slate machine chrome (h 256, ~#0f1723) opposing warm human wells. */
-    --chrome: color-mix(in oklab, var(--bg) 74%, oklch(0.24 0.1 256));
+    /* Anodized space-black titanium chrome opposing warm smoked-bronze human prompts. */
+    --chrome: #141923;
     --raised: var(--bg-4);
     --switch-off: var(--bg-4);
-    --switch-on: var(--fg-4);
+    --switch-on: var(--tint);
     --grouped-ground: var(--chrome);
     --scrim: oklch(0 0 0 / 0.5);
     --shadow-pop: 0 0 0 0.5px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3), 0 16px 40px oklch(0 0 0 / 0.45);
     --shadow-sm: 0 0.5px 1px oklch(0 0 0 / 0.45);
-    --brand-inlet: #454545;
-    --brand-stream: #dadada;
+    --brand-inlet: #505a6b;
+    --brand-stream: #eef2f7;
     --brand-edge: oklch(1 0 0 / 0.2);
   }
 }
 
 /* The same dark set, word for word, when Dark is forced (Settings or a dark-only skin). */
 :root[data-theme="dark"] {
-  --bg: #141414;
-  --bg-2: #191c22;
-  --bg-3: #29221b;
-  --bg-4: #332b22;
-  --line: #2a2a2a;
-  --line-2: #3a3a39;
-  --fg: #ece9e4;
-  --fg-2: #c4c4c0;
-  --fg-3: #9a9a96;
-  --fg-4: #777672;
+  --bg: #0c0f14;
+  --bg-2: #161c26;
+  --bg-3: #1e2533;
+  --bg-4: #262f40;
+  --prompt-bg: #251f18;
+  --line: #273040;
+  --line-2: #3b475c;
+  --fg: #eef2f7;
+  --fg-2: #c2cbd9;
+  --fg-3: #92a0b5;
+  --fg-4: #728096;
 
   --needs: #ff5a1f;
-  --needs-fg: #ff5a1f;
-  --needs-bg: #251b15;
-  --needs-line: #662d18;
-  --needs-ink: #141414;
-  --tint: #5d88c2;
-  --tint-fg: #96baeb;
-  --stale: #efcc83;
-  --stale-bg: #513c01;
+  --needs-fg: #ff6a33;
+  --needs-bg: #241813;
+  --needs-line: #6b2e16;
+  --needs-ink: #101318;
+  --tint: #5e8fd1;
+  --tint-fg: #9cc1f5;
+  --work-fg: #67b0e8;
+  --stale: #f2cb78;
+  --stale-bg: #4d3804;
 
   --label-red: oklch(0.68 0.12 22);
   --label-orange: oklch(0.75 0.095 64);
@@ -346,25 +367,25 @@
   --label-purple: oklch(0.69 0.09 302);
   --label-grey: oklch(0.62 0.006 106);
 
-  --ok: #81eadd;
-  --err: #ee79a1;
-  --err-soft: #a54069;
-  --err-bg: #301820;
-  --focus: #ece9e4;
-  --mark: #4a4b4d;
-  --mark-fg: #ece9e4;
+  --ok: #7be8d8;
+  --err: #f07ba3;
+  --err-soft: #a8426c;
+  --err-bg: #2e1620;
+  --focus: #eef2f7;
+  --mark: #454f5e;
+  --mark-fg: #eef2f7;
 
-  /* Hunt-compensated cool obsidian-slate machine chrome (h 256, ~#0f1723) opposing warm human wells. */
-  --chrome: color-mix(in oklab, var(--bg) 74%, oklch(0.24 0.1 256));
+  /* Anodized space-black titanium chrome opposing warm smoked-bronze human prompts. */
+  --chrome: #141923;
   --raised: var(--bg-4);
   --switch-off: var(--bg-4);
-  --switch-on: var(--fg-4);
+  --switch-on: var(--tint);
   --grouped-ground: var(--chrome);
   --scrim: oklch(0 0 0 / 0.5);
   --shadow-pop: 0 0 0 0.5px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3), 0 16px 40px oklch(0 0 0 / 0.45);
   --shadow-sm: 0 0.5px 1px oklch(0 0 0 / 0.45);
-  --brand-inlet: #454545;
-  --brand-stream: #dadada;
+  --brand-inlet: #505a6b;
+  --brand-stream: #eef2f7;
   --brand-edge: oklch(1 0 0 / 0.2);
 }
 
@@ -383,19 +404,5 @@
     /* biome-ignore-end lint/complexity/noImportantStyles: the four above */
     --focus-width: 3px;
     --cursor-edge: inset 0 0 0 2px var(--focus-line);
-  }
-}
-
-/* Increase contrast lifts the marks tier to a light grey, which the always-light knob would
-   sit on at 2.5:1: a dark switch that is on takes the control edges' tier instead (both dark
-   sets, which outrank :root). */
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --switch-on: var(--line-2);
-  }
-}
-@media (prefers-contrast: more) {
-  :root[data-theme="dark"] {
-    --switch-on: var(--line-2);
   }
 }

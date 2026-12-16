@@ -31,8 +31,8 @@ const skin = (s: Partial<InstalledSkin>): InstalledSkin =>
   ({ name: "x", version: "", scheme: "both", source: "builtin", tokens: {}, ...s }) as InstalledSkin;
 
 describe("the stored skin", () => {
-  it("moves a device on Spacesheep to sessionpipe, silently, and stores the move", () => {
-    expect(getDisplaySettings().skin.id).toBe("sessionpipe");
+  it("moves a device on Spacesheep to machined, silently, and stores the move", () => {
+    expect(getDisplaySettings().skin.id).toBe("machined");
     const stored = JSON.parse(store.get("sessionpipe-gui.skin")!) as InstalledSkin;
     expect(stored).toEqual(BUILTIN_SKINS[0]);
   });
@@ -40,9 +40,9 @@ describe("the stored skin", () => {
   it("is this build's own copy of a built-in, the default for Plain or one no longer shipped", () => {
     const paper = BUILTIN_SKINS.find((b) => b.id === "paper")!;
     expect(currentSkin(skin({ id: "paper", tokens: { light: { "--bg": "old" } } }))).toBe(paper);
-    expect(currentSkin(skin({ id: "spacesheep" })).id).toBe("sessionpipe");
-    expect(currentSkin(skin({ id: "plain" })).id).toBe("sessionpipe");
-    expect(currentSkin(skin({ id: "graphite" })).id).toBe("sessionpipe");
+    expect(currentSkin(skin({ id: "spacesheep" })).id).toBe("machined");
+    expect(currentSkin(skin({ id: "plain" })).id).toBe("machined");
+    expect(currentSkin(skin({ id: "graphite" })).id).toBe("machined");
   });
 
   it("leaves an installed skin alone, whatever its id", () => {

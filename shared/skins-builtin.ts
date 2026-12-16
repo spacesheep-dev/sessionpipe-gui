@@ -10,7 +10,7 @@
 import type { InstalledSkin, SkinTokens } from "./skin-api.js";
 
 /** The skin a device with no stored choice gets. */
-export const DEFAULT_SKIN_ID = "sessionpipe";
+export const DEFAULT_SKIN_ID = "machined";
 /** The skin that sets no tokens: the scheme's own. Not listed in the appearance UI. */
 export const PLAIN_SKIN_ID = "plain";
 
@@ -20,12 +20,12 @@ const builtin = (s: Omit<InstalledSkin, "source" | "version">): InstalledSkin =>
   source: "builtin",
 });
 
-/** sessionpipe, light: white ground, warm human wells, ink text. tokens.css's light set. */
+/** sessionpipe, light: white ground, cool control wells, ink text, blued-steel controls. */
 const LIGHT: SkinTokens = {
   "--bg": "#ffffff",
   "--bg-2": "#ffffff",
-  "--bg-3": "#f6f3ef",
-  "--bg-4": "#ede9e4",
+  "--bg-3": "#f2f4f7",
+  "--bg-4": "#e7ebf0",
   "--line": "#e4e4e1",
   "--line-2": "#dcdcd8",
   "--fg": "#141414",
@@ -39,7 +39,8 @@ const LIGHT: SkinTokens = {
   "--needs-ink": "#141414",
   "--tint": "#406aa2",
   "--tint-fg": "#406aa2",
-  "--stale": "#46350d",
+  "--work-fg": "#366fa8",
+  "--stale": "#9e6700",
   "--stale-bg": "#efc971",
   "--ok": "oklch(0.6 0.12 155)",
   "--err": "#ad215f",
@@ -51,12 +52,12 @@ const LIGHT: SkinTokens = {
   "--shadow": "none",
 };
 
-/** sessionpipe, dark: neutral work ground, Hunt-compensated cool chrome & warm human wells. */
+/** sessionpipe, dark: neutral work ground, Hunt-compensated cool chrome, blued-steel controls. */
 const DARK: SkinTokens = {
   "--bg": "#141414",
   "--bg-2": "#191c22",
-  "--bg-3": "#29221b",
-  "--bg-4": "#332b22",
+  "--bg-3": "#20242c",
+  "--bg-4": "#292e38",
   "--line": "#2a2a2a",
   "--line-2": "#3a3a39",
   "--fg": "#ece9e4",
@@ -70,6 +71,7 @@ const DARK: SkinTokens = {
   "--needs-ink": "#141414",
   "--tint": "#5d88c2",
   "--tint-fg": "#96baeb",
+  "--work-fg": "#6caee0",
   "--stale": "#efcc83",
   "--stale-bg": "#513c01",
   "--ok": "#81eadd",
@@ -85,9 +87,9 @@ const DARK: SkinTokens = {
 /** Machined, light (Satin Silver): derived directly from the CNC Machined Silver app icon. */
 const MACHINED_LIGHT: SkinTokens = {
   "--bg": "#f8fafc",
-  "--bg-2": "#edf2f7",
-  "--bg-3": "#f2ece1",
-  "--bg-4": "#e8dfd1",
+  "--bg-2": "#ffffff",
+  "--bg-3": "#e8eef5",
+  "--bg-4": "#dce4ef",
   "--line": "#cad3e0",
   "--line-2": "#aeb8c8",
   "--fg": "#131720",
@@ -101,7 +103,8 @@ const MACHINED_LIGHT: SkinTokens = {
   "--needs-ink": "#131720",
   "--tint": "#355e9b",
   "--tint-fg": "#2c528c",
-  "--stale": "#4d3808",
+  "--work-fg": "#2f6ea8",
+  "--stale": "#9e6700",
   "--stale-bg": "#edd080",
   "--ok": "#1e7a5c",
   "--err": "#a81c5a",
@@ -116,9 +119,9 @@ const MACHINED_LIGHT: SkinTokens = {
 /** Machined, dark (Anodized Gunmetal): bead-blasted space-black titanium, backlit jewel LED. */
 const MACHINED_DARK: SkinTokens = {
   "--bg": "#0c0f14",
-  "--bg-2": "#171d27",
-  "--bg-3": "#262017",
-  "--bg-4": "#31291e",
+  "--bg-2": "#161c26",
+  "--bg-3": "#1e2533",
+  "--bg-4": "#262f40",
   "--line": "#273040",
   "--line-2": "#3b475c",
   "--fg": "#eef2f7",
@@ -132,6 +135,7 @@ const MACHINED_DARK: SkinTokens = {
   "--needs-ink": "#101318",
   "--tint": "#5e8fd1",
   "--tint-fg": "#9cc1f5",
+  "--work-fg": "#67b0e8",
   "--stale": "#f2cb78",
   "--stale-bg": "#4d3804",
   "--ok": "#7be8d8",
@@ -147,10 +151,10 @@ const MACHINED_DARK: SkinTokens = {
 export const BUILTIN_SKINS: readonly InstalledSkin[] = [
   builtin({
     id: DEFAULT_SKIN_ID,
-    name: "sessionpipe",
-    description: "Ink, paper and the sessionpipe orange for needs you.",
+    name: "Machined",
+    description: "CNC satin silver and anodized gunmetal with blued-steel controls and an orange jewel for needs you.",
     scheme: "both",
-    tokens: { dark: DARK, light: LIGHT },
+    tokens: { dark: MACHINED_DARK, light: MACHINED_LIGHT },
   }),
   builtin({
     id: PLAIN_SKIN_ID,
@@ -158,6 +162,13 @@ export const BUILTIN_SKINS: readonly InstalledSkin[] = [
     description: "The stock tokens; the base every skin starts from.",
     scheme: "both",
     tokens: {},
+  }),
+  builtin({
+    id: "sessionpipe",
+    name: "sessionpipe",
+    description: "Ink, paper and the sessionpipe orange for needs you.",
+    scheme: "both",
+    tokens: { dark: DARK, light: LIGHT },
   }),
   builtin({
     id: "paper",
@@ -182,10 +193,11 @@ export const BUILTIN_SKINS: readonly InstalledSkin[] = [
         "--needs-bg": "#fbece4",
         "--needs-line": "#f9bea6",
         "--needs-ink": "#1f1e1d",
-        // The phone's control tint stays cool slate, decoupled from signal orange.
+        // The control tint stays cool slate, decoupled from signal orange.
         "--tint": "#406aa2",
         "--tint-fg": "#406aa2",
-        "--stale": "#46350d",
+        "--work-fg": "#366fa8",
+        "--stale": "#945f00",
         "--stale-bg": "#e9c26b",
         "--ok": "oklch(0.58 0.1 150)",
         "--err": "#ad215f",
@@ -204,12 +216,5 @@ export const BUILTIN_SKINS: readonly InstalledSkin[] = [
         "--label-grey": "oklch(0.64 0.01 70)",
       },
     },
-  }),
-  builtin({
-    id: "machined",
-    name: "Machined",
-    description: "CNC brushed silver and anodized gunmetal with an enameled orange jewel for needs you.",
-    scheme: "both",
-    tokens: { dark: MACHINED_DARK, light: MACHINED_LIGHT },
   }),
 ];

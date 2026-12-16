@@ -45,18 +45,18 @@ interface Case {
   shows: "dark" | "light";
   /** The appearance chosen on the device; none is System. */
   theme?: "dark";
-  /** The skin stored on the device; none is sessionpipe, the default. */
-  skin?: "paper" | "machined";
+  /** The skin stored on the device; none is machined, the default. */
+  skin?: "paper" | "sessionpipe" | "machined";
   /** Plain: the stock tokens, measured on the first frame. */
   stock?: true;
 }
 
 const CASES: Case[] = [
-  { name: "sessionpipe, light", os: "light", shows: "light" },
-  { name: "sessionpipe, dark", os: "dark", shows: "dark" },
+  { name: "Machined, light", os: "light", shows: "light" },
+  { name: "Machined, dark", os: "dark", shows: "dark" },
   { name: "Paper, which is light on a dark system too", os: "dark", shows: "light", skin: "paper" },
-  { name: "Machined, light", os: "light", shows: "light", skin: "machined" },
-  { name: "Machined, dark", os: "dark", shows: "dark", skin: "machined" },
+  { name: "sessionpipe, light", os: "light", shows: "light", skin: "sessionpipe" },
+  { name: "sessionpipe, dark", os: "dark", shows: "dark", skin: "sessionpipe" },
   { name: "Plain, light", os: "light", shows: "light", stock: true },
   { name: "Plain, dark", os: "dark", shows: "dark", stock: true },
   { name: "Plain, Dark chosen on a light system", os: "light", shows: "dark", theme: "dark", stock: true },
@@ -65,8 +65,8 @@ const CASES: Case[] = [
 test.describe("Increase contrast", () => {
   for (const c of CASES) {
     test(`${c.name}: muted text, marks, dividers and control edges step up, and step back`, async ({ page }) => {
-      const skin = BUILTIN_SKINS.find((s) => s.id === (c.skin ?? "sessionpipe"))!;
-      // Plain's values are sessionpipe's, word for word (shared/skins-builtin.test.ts).
+      const skin = BUILTIN_SKINS.find((s) => s.id === (c.skin ?? "machined"))!;
+      // Plain's values are Machined's, word for word (shared/skins-builtin.test.ts).
       const own = skin.tokens[c.shows]!;
       await page.emulateMedia({ colorScheme: c.os, contrast: "more" });
       await page.addInitScript(
@@ -151,19 +151,19 @@ interface SwitchCase {
   name: string;
   os: "dark" | "light";
   theme?: "dark";
-  skin?: "paper" | "machined";
+  skin?: "paper" | "sessionpipe" | "machined";
   contrast?: "more";
 }
 
 const SWITCH_CASES: SwitchCase[] = [
-  { name: "sessionpipe, light", os: "light" },
-  { name: "sessionpipe, Dark chosen", os: "light", theme: "dark" },
-  { name: "sessionpipe, dark", os: "dark" },
+  { name: "Machined, light", os: "light" },
+  { name: "Machined, Dark chosen", os: "light", theme: "dark" },
+  { name: "Machined, dark", os: "dark" },
   { name: "Paper", os: "light", skin: "paper" },
-  { name: "Machined, light", os: "light", skin: "machined" },
-  { name: "Machined, dark", os: "dark", skin: "machined" },
-  { name: "sessionpipe, dark, with Increase contrast", os: "dark", contrast: "more" },
-  { name: "sessionpipe, light, with Increase contrast", os: "light", contrast: "more" },
+  { name: "sessionpipe, light", os: "light", skin: "sessionpipe" },
+  { name: "sessionpipe, dark", os: "dark", skin: "sessionpipe" },
+  { name: "Machined, dark, with Increase contrast", os: "dark", contrast: "more" },
+  { name: "Machined, light, with Increase contrast", os: "light", contrast: "more" },
 ];
 
 // A switch on is a filled pill, one off an outlined one, and the knob stands out on the
@@ -171,7 +171,7 @@ const SWITCH_CASES: SwitchCase[] = [
 test.describe("switches", () => {
   for (const c of SWITCH_CASES) {
     test(`${c.name}: on and off read at a glance in Settings and Shortcuts`, async ({ page }) => {
-      const skin = BUILTIN_SKINS.find((s) => s.id === (c.skin ?? "sessionpipe"))!;
+      const skin = BUILTIN_SKINS.find((s) => s.id === (c.skin ?? "machined"))!;
       await page.emulateMedia({ colorScheme: c.os, contrast: c.contrast ?? "no-preference", reducedMotion: "reduce" });
       await page.addInitScript(
         ([theme, stored]) => {

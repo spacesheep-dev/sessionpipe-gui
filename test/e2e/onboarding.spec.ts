@@ -145,7 +145,7 @@ test.describe("the phone's first run", () => {
         .locator(".onb-corner")
         .first()
         .evaluate((e) => getComputedStyle(e).borderTopColor),
-    ).toBe("rgb(64, 106, 162)");
+    ).toBe("rgb(53, 94, 155)");
     // The code: connecting to the computer, named from the address.
     await settleScan(page, "{origin}/?k=uik_e2e_test");
     await expect(page.locator("html")).not.toHaveAttribute("data-scanning");

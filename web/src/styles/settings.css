@@ -371,7 +371,11 @@ body:has(.page--grouped),
   transition: none;
 }
 .settings-tab[aria-selected="true"] {
-  background: var(--sel);
+  background: color-mix(in oklch, var(--tint) 13%, transparent);
+  color: var(--tint-fg);
+}
+.settings-tab[aria-selected="true"] .settings-tab-glyph {
+  color: var(--tint);
 }
 .settings-tab:focus-visible {
   outline-offset: -2px;
@@ -505,9 +509,9 @@ body:has(.page--grouped),
 }
 .settings-hint a,
 .settings-group-note a {
-  color: var(--fg-2);
+  color: var(--tint-fg);
   text-decoration: underline;
-  text-decoration-color: var(--line-2);
+  text-decoration-color: color-mix(in oklch, var(--tint) 38%, transparent);
   text-underline-offset: 3px;
   cursor: pointer;
 }
@@ -807,7 +811,7 @@ a.settings-row:focus-visible {
   height: 14px;
 }
 .settings-pick[data-on] .settings-pick-check {
-  background: var(--fg);
+  background: var(--tint);
   -webkit-mask:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.6 5.3 4 7.6 8.4 2.6' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / contain no-repeat;
@@ -855,9 +859,13 @@ a.settings-row:focus-visible {
     box-shadow: 0 0 0 var(--hairline) var(--line-2);
   }
 }
-/* The checked tile: a 2 px ring in the ink, the macOS way; its name in the ink too. */
+/* The checked tile: a 2 px ring in the blued-steel control tint; its label follows. */
+.tile--on {
+  color: var(--tint-fg);
+  font-weight: 600;
+}
 .tile--on .tile-pic {
-  box-shadow: 0 0 0 2px var(--fg);
+  box-shadow: 0 0 0 2px var(--tint);
 }
 .tile--on {
   color: var(--fg);
