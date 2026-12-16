@@ -900,14 +900,16 @@ fn start_dev_child(t: &Tools, port: u16, state: &Path) -> Result<(), StartError>
 
 /// `service install` (run_installer), and the port its receiver answers on: the one asked
 /// for, else the last one its output names (it moved off a taken port, or found one already
-/// running), else 7373. A CLI from before `--port-fallback` refuses that flag: it runs once
-/// more with `--port 7373`, as the app ran it then.
+/// running), else 7373. Only the CLI on PATH can be from before `--port-fallback` (npx runs
+/// the app's own version), and it refuses that flag: it runs once more, itself (npx, which
+/// failed already, isn't asked again), with no port flag, so a service keeps its own port
+/// and a new one gets 7373.
 pub fn install_and_port(
     tools: &Tools,
     cli_version: Option<&str>,
     o: InstallOpts,
     timeout: Duration,
-    may_fall_back: impl Fn() -> bool,
+    may_fall_back: impl FnOnce() -> bool,
     mut on_line: impl FnMut(&str),
 ) -> Result<u16, StartError> {
     let asked = o.port;
@@ -917,25 +919,25 @@ pub fn install_and_port(
         &o.version,
         install_args(&o),
         timeout,
-        &may_fall_back,
+        may_fall_back,
         &mut on_line,
     );
     let out = match ran {
         Err(StartError::Failed(m))
             if asked.is_none() && m.contains("unknown option --port-fallback") =>
         {
-            log::info!(target: "sessionpipe::lifecycle", "install: {m}; again with --port {SERVICE_PORT}");
-            let o = InstallOpts {
-                port: Some(SERVICE_PORT),
-                ..o
+            log::info!(target: "sessionpipe::lifecycle", "install: {m}; again without it");
+            let cli_only = Tools {
+                npx: None,
+                ..tools.clone()
             };
-            run_installer(
-                tools,
-                cli_version,
-                &o.version,
-                install_args(&o),
+            let rest = install_args(&o)
+                .into_iter()
+                .filter(|a| a != "--port-fallback")
+                .collect();
+            run(
+                &cli_invocation(&cli_only, &o.version, rest)?,
                 timeout,
-                may_fall_back,
                 on_line,
             )?
         }
@@ -1922,7 +1924,9 @@ pub async fn update_local_click(
             &found,
             cli_v.as_deref(),
             &a,
-            ["service", "install"].map(String::from).to_vec(),
+            ["service", "install", "--port-fallback"]
+                .map(String::from)
+                .to_vec(),
             INSTALL_TIMEOUT,
             || false,
             |line| {
@@ -2747,7 +2751,7 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
-    fn a_cli_from_before_port_fallback_runs_once_more_on_7373() {
+    fn a_cli_from_before_port_fallback_runs_once_more_itself_with_no_port_flag() {
         let d = Temp::new("older");
         // As server/cli.ts refuses a flag it doesn't know.
         let older = d.0.join("older");
@@ -2758,7 +2762,45 @@ mod tests {
         let mut seen = Vec::new();
         let port = install_by(&older, |l| seen.push(l.to_string())).unwrap();
         assert_eq!(port, SERVICE_PORT);
-        assert_eq!(seen, ["installed service install --port 7373"]);
+        // No --port: a service keeps its own port, a new one gets the CLI's 7373.
+        assert_eq!(seen, ["installed service install"]);
+        // Reached through npx offline: npx runs once, and the port the CLI names is waited on.
+        let runs = d.0.join("npx-runs");
+        let npx = d.0.join("npx-offline");
+        exe(
+            &npx,
+            &format!(
+                "#!/bin/sh\necho run >> '{}'\necho 'npm error code ENOTFOUND' >&2\nexit 1\n",
+                runs.display()
+            ),
+        );
+        let moved = d.0.join("older-moved");
+        exe(
+            &moved,
+            "#!/bin/sh\ncase \"$*\" in *--port-fallback*) echo 'sessionpipe-gui: unknown option --port-fallback (try --help)' >&2; exit 2;; esac\necho 'running 0.9.1 on http://127.0.0.1:7380 · state ~/s'\n",
+        );
+        let t = Tools {
+            cli: Some(moved),
+            node: None,
+            npx: Some(npx),
+        };
+        let o = InstallOpts {
+            port: None,
+            state: None,
+            dry_run: false,
+            version: "0.9.2".into(),
+        };
+        let port = install_and_port(
+            &t,
+            Some("0.9.1"),
+            o,
+            Duration::from_secs(5),
+            || true,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(port, 7380);
+        assert_eq!(std::fs::read_to_string(&runs).unwrap(), "run\n");
         // Any other refusal stands, with no second run.
         let taken = d.0.join("taken");
         exe(
