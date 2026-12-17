@@ -6,6 +6,8 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-17
+
 ### Fixed
 
 - **A session whose events fail to load says why.** When the request for a session's
@@ -2657,7 +2659,9 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.4...v0.9.5
+[0.9.4]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.0...v0.9.1
