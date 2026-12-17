@@ -633,18 +633,16 @@ test("Focus starts without excerpts and replaces its pending row with the select
   });
   daemons.push(m);
   await postSession(sink, { machine: name, cwd, title: "Check totals", reply: "Amounts match." });
-  await page.evaluate((cwd) => {
-    const k = "sessionpipe-gui.settings";
-    localStorage.setItem(
-      k,
-      JSON.stringify({
-        ...JSON.parse(localStorage.getItem(k) ?? "{}"),
-        sidebarGroup: "focus",
-        focusProject: "cwd:" + cwd,
-      }),
-    );
-  }, cwd);
-  await page.goto(`${CONTROL_BASE}/`);
+  // seenSetupHere restores the suite defaults on navigation. Choose Focus
+  // through Settings and exercise the same picker the user starts from.
+  await page.goto(`${CONTROL_BASE}/settings`);
+  await page.getByRole("combobox", { name: "Session list" }).click();
+  await page.locator(".sel-opt", { hasText: "One project at a time" }).click();
+  await page.keyboard.press("Escape");
+  const picker = page.getByRole("combobox", { name: "Focused project" });
+  await picker.click();
+  await page.locator(`.sel-opt[data-value="cwd:${cwd}"]`).click();
+  await expect(picker).toHaveAttribute("data-value", "cwd:" + cwd);
   const shelf = page.locator(".stree-shelf");
   await expect(shelf).toHaveCount(1);
   await expect(shelf.locator(".stree-project-row")).toHaveAttribute("data-project-key", "cwd:" + cwd);
