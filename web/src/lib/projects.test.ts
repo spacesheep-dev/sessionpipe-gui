@@ -5,7 +5,7 @@
 import "../native/test-env";
 import type { SessionSummary } from "@shared/api";
 import { describe, expect, it } from "vitest";
-import { groupByProject, projectOf } from "./projects";
+import { groupByProject, projectOf, projectStart } from "./projects";
 import { arrangeTree, rollUp } from "./tree";
 
 let seq = 0;
@@ -182,4 +182,15 @@ describe("groupByProject", () => {
     expect(core.latest.key).toBe(sibling.key);
     expect(docs.loud).toBe("unread");
   });
+});
+
+it("starts in a paired native folder even when a newer root moved here", () => {
+  const native = make("codex:n", { cwd: "~/atlas" });
+  const moved = make("codex:m", { cwd: "~/billing" });
+  const unavailable = make("codex:u", { cwd: "~/atlas", machine: "other" });
+  const tree = arrangeTree({ all: [native, moved, unavailable], arrangement: { placed: {}, pinned: [] } });
+  const [group] = groupByProject(tree.roots, new Map(), { overrides: { [moved.key]: "cwd:~/atlas" } });
+  expect(group!.count).toBe(3);
+  expect(projectStart(group!, (s) => s.machine === "studio-mac")).toBe(native);
+  expect(projectStart(group!, () => false)).toBeUndefined();
 });
