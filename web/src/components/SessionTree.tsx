@@ -102,6 +102,7 @@ import { closeMenu, type MenuList, openMenu, useContextMenu } from "./ContextMen
 import { FolderIcon, folderMenuItems, PlusSmallIcon, ProjectIcon } from "./GroupBits";
 import { ChevronIcon, MachineIcon, MoreDotsIcon, NewFolderIcon, PinIcon, PlusCircleIcon, StarIcon } from "./Icons";
 import { useLabelKeys } from "./LabelDot";
+import { Select } from "./Select";
 import { SessionDecisions } from "./SessionDecisions";
 import "../styles/sidetree.css";
 
@@ -534,6 +535,16 @@ export const SessionTree = memo(function SessionTree({
   const focus = sidebarGroup === "focus";
   const [finished, setFinished] = useState<string>();
   const active = groups.find((g) => g.key === focusProject) ?? priority[0];
+  const projectOptions = useMemo(() => {
+    if (!focus) return [];
+    const stars = new Set(arrangement.starredProjects);
+    return [...priority, ...others].map((g) => ({
+      value: g.key,
+      label: g.label,
+      hint: String(g.count),
+      icon: stars.has(g.key) ? <StarIcon size={13} /> : undefined,
+    }));
+  }, [focus, priority, others, arrangement.starredProjects]);
   const chooseProject = (key: string) => {
     setSettings({ focusProject: key });
     setFinished(undefined);
@@ -1636,18 +1647,6 @@ export const SessionTree = memo(function SessionTree({
             </h2>
             {focus && active && (
               <div className="stree-focus">
-                <select
-                  aria-label="Focused project"
-                  value={active.key}
-                  onChange={(e) => chooseProject(e.currentTarget.value)}
-                >
-                  {[...priority, ...others].map((g) => (
-                    <option value={g.key} key={g.key}>
-                      {arrangement.starredProjects?.includes(g.key) ? "★ " : ""}
-                      {g.label} · {g.count}
-                    </option>
-                  ))}
-                </select>
                 {arrangement.starredProjects?.length && priority.length > 1 ? (
                   <div className="stree-favorites">
                     {priority.map((g) => (
@@ -1667,6 +1666,13 @@ export const SessionTree = memo(function SessionTree({
                     ))}
                   </div>
                 ) : null}
+                <Select
+                  aria-label="Focused project"
+                  value={active.key}
+                  onChange={chooseProject}
+                  options={projectOptions}
+                  renderValue={() => "All projects…"}
+                />
               </div>
             )}
             {empty ? (

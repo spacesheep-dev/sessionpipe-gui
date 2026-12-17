@@ -1154,21 +1154,15 @@
 .stree-focus {
   padding: 0 4px 8px;
 }
-.stree-focus select {
+.stree-focus .sel {
   width: 100%;
-  background: var(--bg-2);
-  color: var(--fg);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font: inherit;
-  font-size: var(--text-sm);
-  padding: 6px 8px;
+  justify-content: space-between;
 }
 .stree-favorites {
   display: flex;
   overflow-x: auto;
   gap: 5px;
-  padding-top: 6px;
+  padding-bottom: 6px;
 }
 .stree-favorites button {
   max-width: 70%;
@@ -1197,7 +1191,7 @@
   color: var(--fg-2);
   font-size: var(--text-xs);
 }
-.stree--touch .stree-focus select,
+.stree--touch .stree-focus .sel,
 .stree--touch .stree-favorites button,
 .stree--touch .shelf-more {
   min-height: 44px;
