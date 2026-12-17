@@ -27,11 +27,13 @@ import type { AppState, Store } from "../data/store";
 import { autoSessionTitle, sessionTitle } from "./format";
 import { hiddenNow } from "./hidden";
 import { calmNextCommit } from "./motion";
+import { groupByProject, projectFromKey, projectOf } from "./projects";
 import { pushToast, pushUndo } from "./toasts";
 import { arrangeTree, descendants, eventParent, type Tree } from "./tree";
 
 /** Where a session is moved. */
 export type Move =
+  | { kind: "project"; projectKey: string }
   /** Under another session. */
   | { kind: "under"; parent: SessionKey }
   /** To the top level of Sessions (out of Pinned and out of any custom folder too). */
@@ -61,7 +63,7 @@ const has = (o: object, k: string) => Object.hasOwn(o, k);
 /** What moving `key` means, or null when it means nothing (where it already is) or may
  *  not be done (under itself or one of its own sessions). `tree` is the tree drawn now. */
 export function planMove(
-  arr: Pick<Arrangement, "placed" | "pinned" | "folders" | "inFolder">,
+  arr: Pick<Arrangement, "placed" | "pinned" | "folders" | "inFolder" | "projectOverrides">,
   tree: Pick<Tree, "nodes">,
   all: readonly SessionSummary[],
   key: SessionKey,
@@ -75,6 +77,7 @@ export function planMove(
   const unpinned = arr.pinned.filter((k) => k !== key);
   const events = eventParent(s, all);
   const name = title(key);
+  const previousProject = arr.projectOverrides?.[key] ?? null;
   const curFolder = arr.inFolder?.[key];
   const folderName = (id: string) => arr.folders?.find((f) => f.id === id)?.name ?? "folder";
   // The placement's half of a change, and of its undo.
@@ -130,8 +133,9 @@ export function planMove(
       spoken = `${name} moved under ${title(to)}.`;
       break;
     }
+    case "project":
     case "top": {
-      if (!pinned && !node.parent && !curFolder) return null;
+      if (!pinned && !node.parent && !curFolder && move.kind === "top" && !previousProject) return null;
       // Whether it would hang under a session out of Pinned: then it is placed at the top.
       const hangs = has(arr.placed, key) ? arr.placed[key] !== null : !!events;
       const onlyPin = pinned && !hangs && !curFolder;
@@ -195,6 +199,18 @@ export function planMove(
       spoken = `${name} removed from ${folderName(curFolder)}.`;
       break;
     }
+  }
+  const nextProject = move.kind === "project" && move.projectKey !== projectOf(s).key ? move.projectKey : null;
+  if (nextProject !== previousProject) {
+    change = join(change, {
+      patch: { projectOverrides: { [key]: nextProject } },
+      undo: { projectOverrides: { [key]: previousProject } },
+    });
+  }
+  if (move.kind === "project" || (move.kind === "top" && previousProject)) {
+    const label = move.kind === "project" ? projectFromKey(move.projectKey).label : projectOf(s).label;
+    said = "Moved to “" + label + "”";
+    spoken = name + " moved to " + label + ".";
   }
   if (empty(change.patch)) return null;
   return { ...change, said, spoken, undone };
@@ -663,6 +679,20 @@ export function arrangeItems(
   // Every surface (desktop, iPad, and phone Board's Organized view) can pin and arrange sessions.
   const showPin = true;
   const run = (move: Move) => () => void arrange(store, s.key, move, o?.inTree ? { source: "menu" } : undefined);
+  const shelfRoots = tree.roots.filter(({ s }) => {
+    const folder = state.arrangement.inFolder?.[s.key];
+    return !hiddenNow(s) && !pins.includes(s.key) && !folders.some((f) => f.id === folder);
+  });
+  const projects = groupByProject(shelfRoots, new Map(), { overrides: state.arrangement.projectOverrides });
+  const assigned = state.arrangement.projectOverrides?.[s.key];
+  const home = projectOf(s);
+  const projectItems = projects.map((g) => ({
+    label: g.label,
+    checked: !node?.parent && !pinned && !curFolder && g.key === (assigned ?? home.key),
+    run: run({ kind: "project", projectKey: g.key }),
+  }));
+  if (!projects.some((g) => g.key === home.key))
+    projectItems.push({ label: home.label + " (original)", checked: false, run: run({ kind: "top" }) });
   const folderItems: MenuList = [
     folders.length > 8 && {
       label: "Search folders…",
@@ -700,6 +730,7 @@ export function arrangeItems(
     showPin &&
       pinned &&
       at < pins.length - 1 && { label: "Move down in Pinned", run: run({ kind: "pin", at: at + 2 }) },
+    (projectItems.length > 1 || !!assigned) && { label: "Move to project", items: projectItems },
     { label: "Move to folder", items: folderItems },
     !!node &&
       moveTargets(tree, s.key).length > 0 && {

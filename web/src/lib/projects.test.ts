@@ -5,7 +5,7 @@
 import "../native/test-env";
 import type { SessionSummary } from "@shared/api";
 import { describe, expect, it } from "vitest";
-import { groupByProject, projectOf } from "./projects";
+import { groupByProject, projectOf, projectStart } from "./projects";
 import { arrangeTree, rollUp } from "./tree";
 
 let seq = 0;
@@ -182,4 +182,41 @@ describe("groupByProject", () => {
     expect(core.latest.key).toBe(sibling.key);
     expect(docs.loud).toBe("unread");
   });
+});
+
+it("starts in a paired native folder even when a newer root moved here", () => {
+  const native = make("codex:n", { cwd: "~/atlas" });
+  const moved = make("codex:m", { cwd: "~/billing" });
+  const unavailable = make("codex:u", { cwd: "~/atlas", machine: "other" });
+  const tree = arrangeTree({ all: [native, moved, unavailable], arrangement: { placed: {}, pinned: [] } });
+  const [group] = groupByProject(tree.roots, new Map(), { overrides: { [moved.key]: "cwd:~/atlas" } });
+  expect(group!.count).toBe(3);
+  expect(projectStart(group!, (s) => s.machine === "studio-mac")).toBe(native);
+  expect(projectStart(group!, () => false)).toBeUndefined();
+});
+
+it("reads each project's metadata once and stops checking start eligibility at the newest eligible root", () => {
+  let reads = 0;
+  const all = Array.from({ length: 148 }, (_, i) => {
+    const s = make("codex:s" + i, { cwd: "~/atlas" });
+    Object.defineProperty(s, "repo", {
+      get() {
+        reads++;
+        return "studio/atlas";
+      },
+    });
+    return s;
+  });
+  const tree = arrangeTree({ all, arrangement: { placed: {}, pinned: [] } });
+  reads = 0;
+  const [group] = groupByProject(tree.roots, new Map());
+  expect(reads).toBe(all.length);
+  let checks = 0;
+  expect(
+    projectStart(group!, () => {
+      checks++;
+      return true;
+    }),
+  ).toBe(all.at(-1));
+  expect(checks).toBe(1);
 });

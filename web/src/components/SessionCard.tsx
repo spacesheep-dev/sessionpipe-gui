@@ -91,6 +91,7 @@ export function askingFact(s: Pick<SessionSummary, "delegations" | "counts">): s
 interface SessionCardProps {
   s: SessionSummary;
   children?: SessionSummary[];
+  familyActivity?: "needs_you" | "working";
   cursor?: number;
   /** The app-wide tier lens (null = everything): no snippet below 2, no tools or counts below 1. */
   lens?: Lens;
@@ -139,6 +140,7 @@ export const cardHides = (s: SessionSummary, lens: Lens): number => {
  *  new summary, so the other rows keep their last render. */
 const sameCard = (a: SessionCardProps, b: SessionCardProps): boolean =>
   a.s === b.s &&
+  a.familyActivity === b.familyActivity &&
   a.cursor === b.cursor &&
   a.lens === b.lens &&
   a.simple === b.simple &&
@@ -166,6 +168,7 @@ const onlyItems = (s: SessionSummary, p: Pick<SessionCardProps, "onlyMachine" | 
 export const SessionCard = memo(function SessionCard({
   s,
   children,
+  familyActivity,
   cursor,
   lens = null,
   simple = false,
@@ -220,6 +223,7 @@ export const SessionCard = memo(function SessionCard({
       (quiet && "unattended"));
   const attention = s.openAttentions[0];
   const unread = useUnread(s);
+  const activity = s.state === "needs_you" ? s.state : (familyActivity ?? s.state);
   const showText = lens === null || lens >= 2;
   const showTools = lens === null || lens >= 1;
   // The prompt as the preview, unless the title already is it (askRest): then only what
@@ -390,11 +394,11 @@ export const SessionCard = memo(function SessionCard({
               the lead column keeps only the state and orange is the only filled disc there. */}
           <span className="card-head">
             <h3
-              className={`card-title ellipsis${unread && (s.state === "idle" || s.state === "done") ? " card-title--unread" : ""}`}
+              className={`card-title ellipsis${unread && (activity === "idle" || activity === "done") ? " card-title--unread" : ""}`}
             >
               {title}
             </h3>
-            {unread && (s.state === "idle" || s.state === "done") && (
+            {unread && (activity === "idle" || activity === "done") && (
               <span className="dot--unread card-unread-tab" aria-hidden="true" />
             )}
             <LabelDot session={s.key} />
@@ -404,12 +408,12 @@ export const SessionCard = memo(function SessionCard({
           <span className="card-status">
             <span className="card-state" data-jump={jump}>
               {/* An answer spins while sending and shows pause bars while held offline. */}
-              {out === "held" ? (
+              {out === "held" && familyActivity !== "needs_you" ? (
                 <span className="dot dot--held" style={{ width: 10, height: 10 }} aria-hidden="true" />
               ) : (
-                <StateDot state={out ? "working" : s.state} decorative />
+                <StateDot state={out && familyActivity !== "needs_you" ? "working" : activity} decorative />
               )}
-              <span className="sr-only">{STATE_LABEL[s.state]}</span>
+              <span className="sr-only">{STATE_LABEL[activity]}</span>
               {unread && <span className="sr-only">Unread</span>}
             </span>
             {attention && (

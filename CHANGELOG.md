@@ -6,6 +6,22 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-17
+
+### Added
+
+- **Project shelves in the session list.** Star a project to keep it at the top.
+  Each shelf shows four sessions until you ask for more, and remembers when you fold it.
+  Expand a family to see what distinguishes its subagents. Open **Decisions** to see
+  waiting questions across projects and jump to the session that asked.
+- **Start or move work from a shelf.** Use **+** to start in the project's folder.
+  Choose optional reply excerpts and review the exact first message before sending.
+  Drag a session or use its menu to change its project or parent. Undo restores the
+  previous placement. Moving a session changes only where it appears.
+- **One project at a time** is available in **Settings → General → Session list**.
+  On a phone, open **Board → Organized**. The layout stays on this device.
+  Stars and moves are shared on a connected receiver and stay local in account mode.
+
 ## [0.9.5] - 2026-12-17
 
 ### Fixed
@@ -2665,7 +2681,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.6...HEAD
+[0.9.6]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.2...v0.9.3

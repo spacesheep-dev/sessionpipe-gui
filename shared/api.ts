@@ -1084,6 +1084,10 @@ export interface Arrangement {
   inFolder?: Record<SessionKey, string>;
   /** Custom session titles set by the person (display only). Omitted when empty for v1 compat. */
   titles?: Record<SessionKey, string>;
+  /** Project keys in the order they were starred on this receiver. */
+  starredProjects?: string[];
+  /** Display only. A session's real machine, folder and lineage never change. */
+  projectOverrides?: Record<SessionKey, string>;
 }
 
 /** A change (PATCH). `placed` sets placements, `follow` takes them away (the session
@@ -1097,6 +1101,9 @@ export interface ArrangementPatch {
   folders?: ArrangementFolder[];
   inFolder?: Record<SessionKey, string | null>;
   titles?: Record<SessionKey, string | null>;
+  /** Merge individual stars so changes to different projects compose. */
+  starredProjects?: Record<string, boolean>;
+  projectOverrides?: Record<SessionKey, string | null>;
 }
 
 export const EMPTY_ARRANGEMENT: Arrangement = Object.freeze({ rev: 0, placed: {}, pinned: [] }) as Arrangement;

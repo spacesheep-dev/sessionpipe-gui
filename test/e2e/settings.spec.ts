@@ -582,3 +582,23 @@ test.describe("settings on a phone", () => {
     await expect(page).toHaveURL(/\/machines$/);
   });
 });
+
+test("General switches the session list to one project and remembers the picker", async ({ page }) => {
+  await openPage(page, "/settings");
+  await dialog(page).getByRole("combobox", { name: "Session list" }).click();
+  await page.locator(".sel-opt", { hasText: "One project at a time" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".stree-shelf")).toHaveCount(1);
+  const picker = page.getByLabel("Focused project", { exact: true });
+  await expect(picker).toHaveClass(/\bsel\b/);
+  await expect(page.locator(".stree-focus select")).toHaveCount(0);
+  await picker.click();
+  const option = page.locator(".sel-opt").nth(1);
+  const chosen = (await option.getAttribute("data-value"))!;
+  await page.locator(`.sel-opt[data-value="${chosen}"]`).click();
+  await expect(picker).toHaveAttribute("data-value", chosen);
+  await page.reload();
+  await expect(picker).toHaveAttribute("data-value", chosen);
+  await expect(page.locator(".stree-shelf .stree-project-row")).toHaveAttribute("data-project-key", chosen);
+  await expect(page.locator(".stree-new")).toBeVisible();
+});

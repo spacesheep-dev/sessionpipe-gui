@@ -360,6 +360,7 @@ test("in a short window the sidebar's line stays, the sessions scroll, and the r
   await openPage(page, "/");
   await expect(page.locator(".usage-line .glance-line")).toHaveCount(1);
   await expect(page.locator(".usage-line")).toBeInViewport();
+  await page.locator(".stree-others").click();
   expect(await page.locator(".stree-scroll").evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   // The rail's icons scroll under its head; Settings, at its foot, stays whole.
   const settings = page.locator(".rail-foot .theme-btn[data-tip^='Settings']");

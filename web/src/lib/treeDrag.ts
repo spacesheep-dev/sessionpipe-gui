@@ -56,12 +56,13 @@ export interface DropZones {
   pinned?: RectY | readonly RectY[];
   sessions?: RectY;
   folders?: readonly FolderZone[];
-  projects?: readonly RectY[];
+  projects?: readonly (RectY & { projectKey: string })[];
   bottom?: number;
 }
 
 /** A place to drop. */
 export type Target =
+  | { kind: "project"; projectKey: string }
   /** On a row: under it. */
   | { kind: "on"; key: SessionKey }
   /** The line between top-level rows in Pinned: before the pin at `at`. `y` is where it draws. */
@@ -98,7 +99,7 @@ export function targetAt(
   if (zones.sessions && y >= zones.sessions.top && y < zones.sessions.bottom) return { kind: "top" };
   if (zones.projects) {
     for (const p of zones.projects) {
-      if (y >= p.top && y < p.bottom) return { kind: "top" };
+      if (y >= p.top && y < p.bottom) return { kind: "project", projectKey: p.projectKey };
     }
   }
   const i = rows.findIndex((r) => y >= r.top && y < r.bottom);
@@ -136,6 +137,7 @@ export function targetAt(
 
 /** What a drop on `t` asks for. */
 export function moveFor(t: Target): Move {
+  if (t.kind === "project") return t;
   if (t.kind === "on") return { kind: "under", parent: t.key };
   if (t.kind === "pinned") return { kind: "pin", at: 0 };
   if (t.kind === "folder") return { kind: "folder", folderId: t.folderId };

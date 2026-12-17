@@ -45,10 +45,11 @@ import {
   useShowCounts,
   useStickyTop,
 } from "../components/SessionCard";
+import { SessionTree } from "../components/SessionTree";
 import { machineHome, tildify } from "../control/folders";
 import { useAnswersOut, usePendingStarts } from "../control/hooks";
 import { ComposeButton } from "../control/NewSession";
-import { aliasHidden, openNewSession, setBoardFilter } from "../control/newSessionState";
+import { aliasHidden, canStartHere, openNewSession, setBoardFilter } from "../control/newSessionState";
 import { useStartTitles } from "../control/Starting";
 import { cliCommand } from "../control/words";
 import {
@@ -68,7 +69,7 @@ import type { Store } from "../data/store";
 import { agentFound } from "../lib/agents";
 import { onArranged, requestFolderPrompt } from "../lib/arrange";
 import { foldsAway, sectionOf, waitingIn } from "../lib/delegated";
-import { phoneLayout, usePhoneLayout } from "../lib/device";
+import { phoneLayout, usePhoneLayout, useRegular } from "../lib/device";
 import { useFolded } from "../lib/folded";
 import { harnessMark, repoBranch, STATE_HEADING, STATE_HINT, sessionTitle } from "../lib/format";
 import { hiddenRows, inItsPlace, isHidden, useHidden } from "../lib/hidden";
@@ -77,7 +78,7 @@ import { type LabelFilter, labelName, labelPasses, labelQuery, requestLabelRenam
 import { isUnread, setUnread } from "../lib/marks";
 import { calmNextCommit, type Held, useFlip, useHeldOrder, useListHold, usePresence } from "../lib/motion";
 import { accountMode, apiFetch } from "../lib/net";
-import { groupByProject, type ProjectGroup, projectOf } from "../lib/projects";
+import { groupByProject, type ProjectGroup, projectOf, projectStart } from "../lib/projects";
 import { pageBarBottom, useResizeAnchor } from "../lib/resizeAnchor";
 import { Link, navigate, searchAll, sessionPath } from "../lib/router";
 import { type BoardGroup, type Lens, setMode, setSettings, useAppSettings, useLens } from "../lib/settings";
@@ -436,7 +437,7 @@ export function Board() {
   );
 
   const unreadOf = useCallback((s: SessionSummary) => isUnread(s, marks), [marks]);
-  const pairedNames = useMemo(() => new Set(paired.map((m) => m.name)), [paired]);
+
   const activeHeld = useMemo(() => {
     const list: Held<SessionSummary>[] = [];
     for (const st of SESSION_STATES) if (st !== "done") list.push(...groups.get(st)!);
@@ -476,8 +477,11 @@ export function Board() {
   const orgRoll = useMemo(() => {
     if (!organized) return new Map<string, Rolled>();
     const nodes = activeHeld.map((h) => treeNodes.get(h.key) ?? { s: h.item, level: 0, kids: [], placed: false });
-    return rollUp(nodes, { unread: unreadOf });
-  }, [organized, activeHeld, treeNodes, unreadOf]);
+    return rollUp(nodes, {
+      unread: unreadOf,
+      drawn: (s) => !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
+    });
+  }, [organized, activeHeld, treeNodes, unreadOf, hidden]);
   const folderLoud = useMemo(() => {
     const out = new Map<string, Loud>();
     if (!organized) return out;
@@ -494,8 +498,8 @@ export function Board() {
   const projectGroups = useMemo(() => {
     if (!organized) return [];
     const nodes = unassignedActive.map((h) => treeNodes.get(h.key) ?? { s: h.item, level: 0, kids: [], placed: false });
-    return groupByProject(nodes, orgRoll, { unread: unreadOf });
-  }, [organized, unassignedActive, treeNodes, orgRoll, unreadOf]);
+    return groupByProject(nodes, orgRoll, { unread: unreadOf, overrides: arrangement.projectOverrides });
+  }, [organized, unassignedActive, treeNodes, orgRoll, unreadOf, arrangement.projectOverrides]);
   const { projectStarts, unmatchedPending } = useMemo(() => {
     const byProject = new Map<string, ControlActivity[]>();
     const unmatched: ControlActivity[] = [];
@@ -652,11 +656,13 @@ export function Board() {
 
   const row = (h: Held<SessionSummary>, i: number, hiddenRow?: boolean) => {
     const s = h.item;
+    const below = orgRoll.get(s.key)?.loud;
     return (
       <SessionCard
         key={h.key}
         s={s}
         children={childrenOf.get(s.key)}
+        familyActivity={below === "needs_you" || below === "working" ? below : undefined}
         cursor={s.key === cursorKey ? cursor : undefined}
         lens={lens}
         simple={simple}
@@ -686,6 +692,8 @@ export function Board() {
     ready && !empty && visible.length === 0 && hiddenList.length === 0 && pending.length === 0 && all.length > 0;
 
   const phone = usePhoneLayout();
+  const regular = useRegular();
+  const compactProjects = phone && !regular && organized;
   const filterState: BoardFilter = {
     machines,
     machine,
@@ -830,7 +838,7 @@ export function Board() {
         actions={
           <>
             <MoreButton build={view} label="View options" title={() => "Board"} />
-            <ComposeButton className="compose-btn--phone" />
+            {(!compactProjects || noMatch || !ready) && <ComposeButton className="compose-btn--phone" />}
           </>
         }
       />
@@ -886,7 +894,9 @@ export function Board() {
           first row of all is a new row to useFlip (its entrance). */}
       <div className="board-list" ref={listRef} hidden={!ready || noMatch || undefined}>
         {ready && <OfflineLine machine={machine} hold={hold} />}
-        {ready && organized ? (
+        {ready && compactProjects ? (
+          <SessionTree touch open={null} filter={filtered ? passes : undefined} />
+        ) : ready && organized ? (
           <>
             {unmatchedPending.length > 0 && (
               <section className="group group--working" aria-label={`${unmatchedPending.length} starting`}>
@@ -958,17 +968,12 @@ export function Board() {
               const isFolded = folded.has(foldKey);
               const starting = projectStarts.get(pg.key) ?? [];
               const items = pg.roots.map((n) => activeByKey.get(n.s.key)).filter((h): h is Held<SessionSummary> => !!h);
-              let pairedLatest: SessionSummary | undefined;
-              let pairedTime = -1;
-              for (const n of pg.roots) {
-                const s = n.s;
-                if (!s.machine || !pairedNames.has(s.machine)) continue;
-                const t = Date.parse(s.lastAt || s.startedAt) || 0;
-                if (!pairedLatest || t > pairedTime) {
-                  pairedLatest = s;
-                  pairedTime = t;
-                }
-              }
+              const pairedLatest = projectStart(pg, (s) =>
+                canStartHere(
+                  s,
+                  paired.find((m) => m.name === s.machine),
+                ),
+              );
               const loud = starting.length > 0 ? louder(pg.loud, "working") : pg.loud;
               return (
                 <OrgProjectGroup
@@ -1041,7 +1046,7 @@ export function Board() {
           })
         )}
 
-        {ready && doneCount > 0 && (
+        {ready && !compactProjects && doneCount > 0 && (
           <section className="group group--done" aria-label={`${doneCount} done`}>
             <h2 className="group-head" {...doneMenu}>
               <button
@@ -1464,6 +1469,7 @@ function OrgProjectGroup({
   const startInProject = () => {
     if (!pairedLatest) return;
     openNewSession({
+      projectKey: group.key,
       machine: pairedLatest.machine,
       ...(pairedLatest.harness ? { harness: pairedLatest.harness } : {}),
       ...(pairedLatest.cwd ? { cwd: pairedLatest.cwd } : {}),

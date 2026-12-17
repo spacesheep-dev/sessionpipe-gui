@@ -10,7 +10,9 @@ import type {
   HarnessStartOptions,
   LimitsEntry,
   MachineControl,
+  MachineSummary,
   RunLevel,
+  SessionSummary,
   StartFile,
   StartPermission,
 } from "@shared/api";
@@ -21,7 +23,18 @@ import { START } from "../native/accountWords.new";
 import { expandHome, machineHome, typedFolder } from "./folders";
 
 /** What an entry point knows: "here" is a session's machine, agent and folder. */
+export function canStartHere(s: SessionSummary, machine?: MachineSummary) {
+  const c = machine?.control;
+  return !!(
+    machine &&
+    c &&
+    s.cwd &&
+    typedFolder(s.cwd, { machine: machine.name, home: machineHome(c), folders: c.folders }).ok
+  );
+}
+
 export interface NewSessionTarget {
+  projectKey?: string;
   machine?: string;
   harness?: string;
   /** Absolute, or `~/…` as events report it (expanded with the machine's home). */

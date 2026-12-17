@@ -412,12 +412,12 @@ test.describe("the phone shell at tablet width", () => {
     expect(mark.x + mark.width).toBeLessThanOrEqual(box.x + box.width);
     expect(mark.y).toBeGreaterThanOrEqual(24);
     // New session is the head's, a finger's size, under the status bar; the page bar has none.
-    const compose = (await side.getByRole("button", { name: "New session" }).boundingBox())!;
+    const compose = (await side.getByRole("button", { name: "New session", exact: true }).boundingBox())!;
     expect(compose.width).toBeGreaterThanOrEqual(44);
     expect(compose.height).toBeGreaterThanOrEqual(44);
     expect(compose.y).toBeGreaterThanOrEqual(24);
     expect(compose.x + compose.width).toBeLessThanOrEqual(box.x + box.width);
-    await expect(page.getByRole("button", { name: "New session" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "New session", exact: true })).toHaveCount(1);
   });
 
   test("the connected sheet is a centred form sheet, and a step keeps to one glance", async ({ page }) => {

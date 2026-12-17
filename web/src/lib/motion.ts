@@ -4,7 +4,7 @@
 // overlay that stays mounted for its exit, a phone sheet that follows the finger, and a
 // section header that grows its hairline once content scrolls under it. Every piece
 // turns into an instant state change under `prefers-reduced-motion`.
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMenuOpen } from "../components/ContextMenu";
 import { drawnY } from "./drawn";
 import { usePageScrollerRef } from "./pageScroll";
@@ -152,6 +152,8 @@ export interface Held<T> {
   gone: boolean;
 }
 
+const noGroup = () => "";
+
 /** A live list's order, held while `hold` is true (useListHold): every row keeps its
  *  place and its group, and shows its fresh data in place (text, time, glyph); a row that
  *  left the data stays, marked `gone`; a new row joins the end of its group, so nothing
@@ -161,34 +163,34 @@ export function useHeldOrder<T>(
   items: readonly T[],
   keyOf: (t: T) => string,
   hold: boolean,
-  groupOf: (t: T) => string = () => "",
+  groupOf: (t: T) => string = noGroup,
 ): Held<T>[] {
   const last = useRef<Held<T>[]>([]);
-  const fresh = items.map((item) => ({ key: keyOf(item), item, group: groupOf(item), gone: false }));
-  if (!hold) {
-    last.current = fresh;
-    return fresh;
-  }
-  const byKey = new Map(fresh.map((h) => [h.key, h]));
-  const out: Held<T>[] = last.current.map((h) => {
-    const now = byKey.get(h.key);
-    return now ? { ...h, item: now.item, gone: false } : { ...h, gone: true };
-  });
-  const known = new Set(out.map((h) => h.key));
-  for (const h of fresh) {
-    if (known.has(h.key)) continue;
-    let at = -1;
-    for (let i = out.length - 1; i >= 0; i--) {
-      if (out[i]!.group === h.group) {
-        at = i;
-        break;
+  const ordered = useMemo(() => {
+    const fresh = items.map((item) => ({ key: keyOf(item), item, group: groupOf(item), gone: false }));
+    if (!hold) return fresh;
+    const byKey = new Map(fresh.map((h) => [h.key, h]));
+    const out: Held<T>[] = last.current.map((h) => {
+      const now = byKey.get(h.key);
+      return now ? { ...h, item: now.item, gone: false } : { ...h, gone: true };
+    });
+    const known = new Set(out.map((h) => h.key));
+    for (const h of fresh) {
+      if (known.has(h.key)) continue;
+      let at = -1;
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (out[i]!.group === h.group) {
+          at = i;
+          break;
+        }
       }
+      if (at < 0) out.push(h);
+      else out.splice(at + 1, 0, h);
     }
-    if (at < 0) out.push(h);
-    else out.splice(at + 1, 0, h);
-  }
-  last.current = out;
-  return out;
+    return out;
+  }, [items, keyOf, groupOf, hold]);
+  last.current = ordered;
+  return ordered;
 }
 
 // ----- FLIP: rows slide to their new place -----

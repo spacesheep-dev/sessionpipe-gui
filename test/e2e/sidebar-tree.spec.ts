@@ -19,6 +19,8 @@ const ARRANGEMENT = "/api/ui/arrangement";
 
 interface Arr {
   rev: number;
+  starredProjects?: string[];
+  projectOverrides?: Record<string, string>;
   placed: Record<string, string | null>;
   pinned: string[];
   folders?: { id: string; name: string; color?: string }[];
@@ -31,7 +33,15 @@ const arrangement = async (request: APIRequestContext): Promise<Arr> =>
 /** Back to no arrangement at all. */
 async function reset(request: APIRequestContext): Promise<void> {
   const a = await arrangement(request);
-  const res = await request.patch(ARRANGEMENT, { data: { follow: Object.keys(a.placed), pinned: [], folders: [] } });
+  const res = await request.patch(ARRANGEMENT, {
+    data: {
+      starredProjects: Object.fromEntries((a.starredProjects ?? []).map((k) => [k, false])),
+      projectOverrides: Object.fromEntries(Object.keys(a.projectOverrides ?? {}).map((k) => [k, null])),
+      follow: Object.keys(a.placed),
+      pinned: [],
+      folders: [],
+    },
+  });
   expect(res.status()).toBe(200);
 }
 
@@ -176,7 +186,7 @@ const row = (page: Page, key: string): Locator => page.locator(`.stree [data-tre
 const drawnUnder = (page: Page, key: string) =>
   row(page, key).evaluate((el) => {
     const group = el.closest('[role="group"]');
-    return group ? (document.querySelector(`[aria-owns="${group.id}"]`)?.getAttribute("data-tree-row") ?? "?") : null;
+    return group ? (document.querySelector(`[aria-owns="${group.id}"]`)?.getAttribute("data-tree-row") ?? null) : null;
   });
 
 /** Wait for WAAPI FLIP slides in the tree to finish (never infinite CSS spin dots). */
@@ -237,6 +247,8 @@ test.use({ viewport: { width: 1440, height: 1400 } });
 
 test.beforeEach(async ({ request }) => {
   await reset(request);
+  const res = await request.patch(ARRANGEMENT, { data: { starredProjects: { "cwd:~/code/tree": true } } });
+  expect(res.status()).toBe(200);
 });
 test.afterEach(async ({ request }) => {
   await cleanup(request);
@@ -254,15 +266,19 @@ test("the tree is a tree: role, levels, the Board's order, New session at its to
   await openPage(page, "/");
   const tree = page.locator('.stree [role="tree"]').last();
   await expect(tree).toHaveAttribute("aria-labelledby", /.+/);
-  await expect(row(page, parent!.key)).toHaveAttribute("aria-level", "1");
+  await expect(row(page, parent!.key)).toHaveAttribute("aria-level", "2");
+  await expect(row(page, parent!.key)).toHaveAttribute("aria-expanded", "false");
+  await row(page, parent!.key).press("ArrowRight");
   await expect(row(page, parent!.key)).toHaveAttribute("aria-expanded", "true");
-  await expect(row(page, kid!.key)).toHaveAttribute("aria-level", "2");
+  await expect(row(page, kid!.key)).toHaveAttribute("aria-level", "3");
   expect(await drawnUnder(page, kid!.key)).toBe(parent!.key);
   // A working session's lamp is the board's turning ring, never a new colour.
   await expect(row(page, parent!.key).locator(".stree-lamp .dot--working")).toHaveCount(1);
   // The sidebar's three-block order: needs-you families, then live families, then finished.
   const states = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('.stree [role="tree"] > .stree-item > [data-tree-row]')).map((e) => {
+    Array.from(
+      document.querySelectorAll(".stree-shelf:first-child > .stree-group-body > .stree-item > [data-tree-row]"),
+    ).map((e) => {
       const s = e.getAttribute("data-state");
       const r = e.getAttribute("data-rolled");
       if (s === "needs_you" || r === "needs_you") return 0;
@@ -349,6 +365,7 @@ test("a drop on a row's own child is refused, a drop elsewhere and Esc put it ba
   const [p] = await sessions(request, [{ title: `Tree ${tag} parent` }]);
   const [k] = await sessions(request, [{ title: `Tree ${tag} kid`, asks: p!.key }]);
   await openPage(page, "/");
+  await row(page, p!.key).press("ArrowRight");
   await expect(row(page, k!.key)).toBeVisible();
   const before = (await arrangement(request)).rev;
 
@@ -439,7 +456,9 @@ test("it is kept on the receiver: after a reload, and in a second window at once
   await expect(row(other, b!.key)).toBeVisible();
   await drag(page, row(page, b!.key), row(page, a!.key), "on");
   await expect.poll(async () => (await arrangement(request)).placed[b!.key]).toBe(a!.key);
-  // The other window, never reloaded.
+  // The other window receives the family folded.
+  await expect(row(other, a!.key)).toHaveAttribute("aria-expanded", "false");
+  await row(other, a!.key).press("ArrowRight");
   await expect.poll(() => drawnUnder(other, b!.key)).toBe(a!.key);
   await other.close();
   await page.reload();
@@ -557,6 +576,9 @@ test.describe("the keys stay with the tree's row", () => {
     await row(page, a!.key).focus();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Tab");
+    // The shelf's pagination and star controls also belong to the tab order.
+    for (let i = 0; i < 8 && (await page.evaluate(() => !!document.activeElement?.closest("[role=tree]"))); i++)
+      await page.keyboard.press("Tab");
     expect(await page.evaluate(() => !!document.activeElement?.closest("[role=tree]"))).toBe(false);
     await row(page, a!.key).focus();
     await page.locator("[data-search]").click();
@@ -707,11 +729,25 @@ test.describe("a row is never lost", () => {
   test("a folded parent carries what needs you under it, in its glyph and its name", async ({ page, request }) => {
     const tag = randomUUID().slice(0, 6);
     const [p] = await sessions(request, [{ title: `Lost ${tag} parent` }]);
-    await sessions(request, [{ title: `Lost ${tag} child`, asks: p!.key, state: "needs" }]);
+    await sessions(request, [
+      { title: `Lost ${tag} child`, asks: p!.key, state: "needs" },
+      { title: `Lost ${tag} running`, asks: p!.key },
+    ]);
+    await page.addInitScript(() => {
+      const key = "sessionpipe-gui.settings";
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), boardGroup: "organized" }),
+      );
+    });
     await openPage(page, "/");
     await fold(page, p!.key);
     await expect(row(page, p!.key)).toHaveAttribute("data-rolled", "needs_you");
     await expect(row(page, p!.key).locator(".stree-lamp .dot--needs_you")).toHaveCount(1);
+    await expect(row(page, p!.key).locator(".stree-lamp .dot")).toHaveCount(1, { timeout: 1500 });
+    const card = page.locator(`article.card[data-flip="${p!.key}"] .card-state`);
+    await expect(card.locator(".dot--needs_you")).toHaveCount(1);
+    await expect(card.locator(".dot")).toHaveCount(1);
     await expect(row(page, p!.key)).toHaveAccessibleName(/1 needs you/);
   });
 
@@ -721,8 +757,9 @@ test.describe("a row is never lost", () => {
     const [c] = await sessions(request, [{ title: `Lost ${tag} news`, asks: p!.key, state: "idle" }]);
     await openPage(page, "/");
     // A done parent sorts last: past "Show more" once the server holds many sessions.
-    const more = page.locator(".stree-more-all");
+    const more = page.locator('.stree-shelf:first-child .shelf-more[aria-expanded="false"]');
     while ((await row(page, p!.key).count()) === 0 && (await more.count()) > 0) await more.click();
+    await row(page, p!.key).press("ArrowRight");
     await expect(row(page, c!.key)).toHaveAttribute("data-unread", "");
     // Read the parent itself first: the glyph is then the child's.
     await row(page, p!.key).focus();
@@ -881,7 +918,7 @@ test("a start shows at once, as the Board's starting card does, and its session 
   // neither, and stands where the Board puts it. (That it keeps the starting row's place
   // is the steady order's, Round 2.) On this busy server that can be past "Show more"
   // (every test's sessions that need you come first), so the whole list is shown.
-  const more = page.locator(".stree-more-all");
+  const more = page.locator('.stree-shelf:first-child .shelf-more[aria-expanded="false"]');
   while ((await more.count()) > 0) await more.click();
   await page.evaluate((k) => {
     const w = window as unknown as { __seen: string[] };
@@ -903,7 +940,7 @@ test("a start shows at once, as the Board's starting card does, and its session 
   await expect(starting).toHaveCount(0);
   const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
   expect(new Set(seen)).toEqual(new Set(["s", "r"]));
-  await expect(row(page, key)).toHaveAttribute("aria-level", "1");
+  await expect(row(page, key)).toHaveAttribute("aria-level", "2");
 });
 
 test.describe("Round 2 polish", () => {
@@ -954,6 +991,7 @@ test.describe("Round 2 polish", () => {
     ]);
     expect((await request.patch(ARRANGEMENT, { data: { placed: { [k!.key]: p!.key } } })).status()).toBe(200);
     await openPage(page, "/");
+    await row(page, p!.key).press("ArrowRight");
     await expect(row(page, k!.key)).toBeVisible();
 
     // Drag chip: vertically centred on pointer's y during drag.
@@ -1037,7 +1075,7 @@ test.describe("Round 2 polish", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("geometry, title-first accessible names, single live voice, and needs pill", async ({ page, request }) => {
+  test("geometry, title-first accessible names, single live voice and fixed decisions", async ({ page, request }) => {
     const tag = randomUUID().slice(0, 6);
     const [p, need] = await sessions(request, [
       { title: `Geom ${tag} parent` },
@@ -1045,6 +1083,7 @@ test.describe("Round 2 polish", () => {
     ]);
     const [c] = await sessions(request, [{ title: `Geom ${tag} child`, asks: p!.key }]);
     await openPage(page, "/");
+    await row(page, p!.key).press("ArrowRight");
     await expect(row(page, c!.key)).toBeVisible();
 
     // Title-first accessible name: starts with title and contains it once.
@@ -1063,27 +1102,15 @@ test.describe("Round 2 polish", () => {
     );
     expect(align).toBeLessThanOrEqual(1);
 
-    // Needs pill appears when all needs-you rows scroll out of view; click jumps to the
-    // nearest needs-you row, focuses it, and hides the pill.
+    // The decision stays reachable even after scrolling the shelf.
     expect(need).toBeTruthy();
     await page.setViewportSize({ width: 1440, height: 420 });
     await page.locator(".stree-scroll").evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
-    const pill = page.locator(".stree-needs-pill--top");
-    await expect(pill).toBeVisible();
-    await pill.click();
-    await expect(pill).toHaveCount(0);
-    const landed = await page.evaluate(() => {
-      const a = document.activeElement as HTMLElement | null;
-      return {
-        row: a?.getAttribute("data-tree-row"),
-        needs: a?.getAttribute("data-state") === "needs_you" || a?.getAttribute("data-rolled") === "needs_you",
-      };
-    });
-    expect(landed.row).toBeTruthy();
-    expect(landed.needs).toBe(true);
-    await expect(row(page, landed.row!)).toBeInViewport();
+    await page.locator(".stree-decisions").click();
+    await page.locator(".stree-decision").filter({ hasText: need!.title }).click();
+    await expect(row(page, need!.key)).toBeInViewport();
     await page.setViewportSize({ width: 1440, height: 1400 });
   });
 });
@@ -1261,14 +1288,10 @@ test.describe("Sidebar project grouping and custom folders", () => {
       { title: "Core CLI", cwd: "~/code/cli-tool", state: "idle" },
     ]);
     await openPage(page, "/");
+    await page.locator(".stree-others").click();
     await expect(row(page, s1!.key)).toBeVisible();
     await expect(row(page, s2!.key)).toBeVisible();
     await expect(row(page, s3!.key)).toBeVisible();
-
-    const toggle = page.locator(".stree [data-tree-group-toggle]");
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
     const acmeRow = page.locator('.stree [data-project-key="repo:acme/app"]');
     const otherRow = page.locator('.stree [data-project-key="repo:other/app"]');
@@ -1433,11 +1456,7 @@ test.describe("Sidebar project grouping and custom folders", () => {
     page,
   }) => {
     await openPage(page, "/");
-    const toggle = page.locator(".stree [data-tree-group-toggle]");
-    if ((await toggle.getAttribute("aria-pressed")) !== "true") {
-      await toggle.click();
-    }
-
+    await page.locator(".stree-others").click();
     const pairedHead = page.locator(".stree .stree-project-head--add").first();
     await expect(pairedHead).toBeVisible();
     const pairedRow = pairedHead.locator(".stree-project-row");
@@ -1484,4 +1503,57 @@ test.describe("Sidebar project grouping and custom folders", () => {
     if (metrics.unpairedLampLeft !== null) expect(metrics.lampLeft).toBe(metrics.unpairedLampLeft);
     if (metrics.childLampLeft !== null) expect(metrics.lampLeft).toBe(metrics.childLampLeft);
   });
+});
+
+test("decisions reach a waiting child even behind a folded project", async ({ page, request }) => {
+  const [parent] = await sessions(request, [{ title: "Checkout review", cwd: "~/code/atlas" }]);
+  const [kid] = await sessions(request, [
+    { title: "Check totals", cwd: "~/code/atlas", asks: parent!.key, state: "needs" },
+  ]);
+  await openPage(page, "/");
+  const strip = page.locator(".stree-decisions");
+  await expect(strip).toContainText(/\d+ decisions?/, { timeout: 2500 });
+  await strip.click();
+  const choice = page.locator(".stree-decision").filter({ hasText: kid!.title });
+  await expect(choice).toContainText("atlas");
+  await expect(choice).toContainText("npm test");
+  await choice.press("Escape");
+  await expect(strip).toBeFocused();
+  await strip.click();
+  await choice.click();
+  await expect(row(page, kid!.key)).toBeVisible();
+});
+
+test("star a shelf, show every root, drag a family to another shelf and undo the move", async ({ page, request }) => {
+  const tag = randomUUID().slice(0, 6);
+  const cwd = `~/code/atlas-${tag}`;
+  const dest = `cwd:${cwd}`;
+  const [source] = await sessions(request, [{ title: "Release checks" }]);
+  const prefix = "Check all invoices against the release plan and report on ";
+  await sessions(request, [
+    { title: prefix + "Amounts", asks: source!.key },
+    { title: prefix + "Taxes", asks: source!.key },
+  ]);
+  await sessions(
+    request,
+    Array.from({ length: 7 }, (_, i) => ({ title: "Invoice " + i, cwd })),
+  );
+  await openPage(page, "/");
+  await page.locator(".stree-others").click();
+  const shelf = page.locator(`.stree-shelf:has([data-project-key="${dest}"])`);
+  await shelf.locator(".stree-star").click();
+  await expect.poll(async () => (await arrangement(request)).starredProjects).toContain(dest);
+  await expect(shelf.locator("[data-tree-row]")).toHaveCount(4);
+  await shelf.getByText("Show 3 more").click();
+  await expect(shelf.locator("[data-tree-row]")).toHaveCount(7);
+  await shelf.getByText("Show fewer").click();
+  await row(page, source!.key).press("ArrowRight");
+  await expect(page.locator(".stree").getByText("Amounts", { exact: true })).toBeVisible();
+  await drag(page, row(page, source!.key), shelf.locator(".stree-project-row"), "on");
+  await expect.poll(async () => (await arrangement(request)).projectOverrides?.[source!.key]).toBe(dest);
+  await expect(shelf.locator(`[data-tree-row="${source!.key}"]`)).toBeVisible();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await arrangement(request)).projectOverrides?.[source!.key]).toBeUndefined();
+  await page.reload();
+  await expect(shelf.locator(".stree-star")).toHaveAttribute("aria-pressed", "true");
 });

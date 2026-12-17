@@ -86,14 +86,15 @@ describe("the sidebar's width", () => {
     expect(m.sidebarClamp(301.4)).toBe(301);
   });
 
-  it("defaults sidebarGroup to flat and persists project per device", async () => {
+  it("defaults and migrates flat lists to project shelves", async () => {
     layout(false);
     const m = await load();
-    expect(m.getSettings().sidebarGroup).toBe("flat");
+    expect(m.getSettings().sidebarGroup).toBe("project");
+    expect((await load({ sidebarGroup: "flat" })).getSettings().sidebarGroup).toBe("project");
     m.setSettings({ sidebarGroup: "project" });
     expect(kept()?.sidebarGroup).toBe("project");
     expect((await load()).getSettings().sidebarGroup).toBe("project");
-    expect((await load({ sidebarGroup: "bogus" })).getSettings().sidebarGroup).toBe("flat");
+    expect((await load({ sidebarGroup: "bogus" })).getSettings().sidebarGroup).toBe("project");
   });
 });
 
@@ -123,4 +124,11 @@ describe("the sessions column beside the rail", () => {
     expect(at(1280, 288, 563)).toMatchObject({ fits: true, width: 288, covers: true });
     expect(at(1200, 288, 528)).toMatchObject({ fits: true, width: 288, covers: true });
   });
+});
+
+it("keeps the chosen Focus project on this device across layout changes", async () => {
+  const s = await load({ sidebarGroup: "focus", focusProject: "cwd:~/atlas" });
+  expect(s.getSettings().focusProject).toBe("cwd:~/atlas");
+  s.setSettings({ sidebarGroup: "project" });
+  expect((await load()).getSettings().focusProject).toBe("cwd:~/atlas");
 });

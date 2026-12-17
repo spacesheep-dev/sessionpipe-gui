@@ -413,7 +413,7 @@ test("the inner display turned is the touch app still: its own sidebar, one sent
       await b.approve();
       await page.goto(b.server.url);
       await expect(page.getByText("Release notes for 0.8.3").first()).toBeVisible();
-      await page.getByRole("button", { name: "New session" }).click();
+      await page.getByRole("button", { name: "New session", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "New session" });
       await sheet.locator("[data-ns-text]").fill("Look around.");
       await expect(sheet.locator("[data-ns-start]"), size).toBeEnabled();
@@ -573,7 +573,7 @@ test("the keyboard up on the outer display: New session's message and the senten
     // Its computer is away: the status line has a sentence to keep in sight.
     b.ss.machines[0]!.online = false;
     await page.reload();
-    await page.getByRole("button", { name: "New session" }).click();
+    await page.getByRole("button", { name: "New session", exact: true }).click();
     await expect(status).toContainText("is offline");
     await settled(page);
     expect(await bottomOf(status)).toBeGreaterThan(OUTER_ABOVE);
@@ -1495,7 +1495,7 @@ for (const [size, insets] of BANDS) {
 
       // New session, then with the list of computers open over it.
       await board();
-      await page.getByRole("button", { name: "New session" }).click();
+      await page.getByRole("button", { name: "New session", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "New session" });
       await expect(sheet.locator("[data-ns-start]")).toBeVisible();
       await measure("New session");

@@ -15,13 +15,15 @@ let mockLimits: LimitsEntry[] = [];
 let mockSessions = new Map<string, SessionSummary>();
 let mockPhone = false;
 
-vi.mock("../data/hooks", () => ({
+vi.mock("../data/hooks", async (original) => ({
+  ...(await original<typeof import("../data/hooks")>()),
   useMachines: () => mockMachines,
   useLimits: () => mockLimits,
   useListedSessions: () => mockSessions,
-  useAppState: () => ({ snapshotAt: NOW }),
+  useAppState: () => ({ snapshotAt: NOW, arrangement: { pinned: [], placed: {} } }),
 }));
-vi.mock("../lib/device", () => ({
+vi.mock("../lib/device", async (original) => ({
+  ...(await original<typeof import("../lib/device")>()),
   usePhoneLayout: () => mockPhone,
   useSelectSheet: () => false,
   safeSides: () => ({ left: 0, right: 0 }),
@@ -30,11 +32,13 @@ vi.mock("../lib/time", async (orig) => {
   const actual = await orig<typeof import("../lib/time")>();
   return { ...actual, useNow: () => NOW };
 });
-vi.mock("./hooks", () => ({
+vi.mock("./hooks", async (original) => ({
+  ...(await original<typeof import("./hooks")>()),
   useRpId: () => "localhost",
   useGrant: () => ({ exp: NOW + H, refresh: () => {} }),
 }));
-vi.mock("../account/sendable", () => ({
+vi.mock("../account/sendable", async (original) => ({
+  ...(await original<typeof import("../account/sendable")>()),
   useSendStates: () => () => ({ kind: "ok" }),
 }));
 vi.mock("./signer", async (orig) => {
@@ -215,4 +219,61 @@ describe("NewSessionSheet UI polish", () => {
     expect(offlineHtml).toContain('class="ns-status-dot ns-status-dot--ring"');
     expect(offlineHtml).toContain("studio is offline.");
   });
+});
+
+it("offers named excerpts only for project starts and previews just the prompt by default", () => {
+  const cwd = "/work/atlas";
+  const key = "codex:abc";
+  mockSessions.set(key, {
+    key,
+    cwd,
+    machine: "studio",
+    harness: "codex",
+    id: "abc",
+    title: "Verify refunds",
+    lastAssistant: "Amounts match.",
+    lastAt: "2026-10-28",
+    openAttentions: [],
+    counts: { turns: 1 },
+  } as unknown as SessionSummary);
+  const html = renderToStaticMarkup(
+    <Sheet
+      target={{ machine: "studio", cwd, projectKey: "cwd:/work/atlas", text: "  Check totals  " }}
+      closing={false}
+    />,
+  );
+  expect(html).toContain("Verify refunds");
+  expect(html).toContain(">Check totals</pre>");
+  expect(html).not.toContain("Related session excerpts");
+  expect(renderToStaticMarkup(<Sheet target={{ machine: "studio", cwd }} closing={false} />)).not.toContain(
+    "First message",
+  );
+});
+
+it("offers recent peer sessions before children of one family", () => {
+  const cwd = "/work/atlas";
+  for (let i = 0; i < 7; i++) {
+    const key = `codex:${i}`;
+    mockSessions.set(key, {
+      key,
+      cwd,
+      machine: "studio",
+      harness: "codex",
+      id: String(i),
+      title: i === 0 ? "Other review" : "Checks " + i,
+      lastAssistant: "Review " + i,
+      startedAt: `2026-10-2${i}`,
+      state: "idle",
+      stateSince: `2026-10-2${i}`,
+      lastAt: `2026-10-2${i}`,
+      ...(i > 1 ? { parentId: "1" } : {}),
+      openAttentions: [],
+      counts: { turns: 1 },
+    } as unknown as SessionSummary);
+  }
+  const html = renderToStaticMarkup(
+    <Sheet target={{ machine: "studio", cwd, projectKey: "cwd:/work/atlas" }} closing={false} />,
+  );
+  expect(html).toContain("Other review");
+  expect(html.match(/type="checkbox"/g)).toHaveLength(5);
 });

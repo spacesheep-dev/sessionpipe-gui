@@ -335,6 +335,7 @@ test.describe("phone", () => {
     await openBoard(page);
     await expect(page.locator("nav.rail")).toBeVisible();
     await expect(page.locator("nav.rail .stree-scroll [data-tree-row]").first()).toBeVisible();
+    await page.locator("nav.rail .stree-others").click();
     const measure = () =>
       page.evaluate(() => {
         const el = (s: string) => document.querySelector<HTMLElement>(s)!;
@@ -1880,40 +1881,41 @@ test.describe("phone: organized board", () => {
       await expect(switcher.getByRole("radio", { name: "Organized" })).toBeChecked();
 
       // Pinned section shows pinned active session.
-      const pinnedSec = page.locator("section.group--pinned");
+      const pinnedSec = page.locator('.stree-section:has([data-zone="pinned"])');
       await expect(pinnedSec).toBeVisible();
-      await expect(pinnedSec.locator(`article.card[data-flip="${pinnedSess.key}"]`)).toBeVisible();
+      await expect(pinnedSec.locator(`[data-tree-row="${pinnedSess.key}"]`)).toBeVisible();
 
       // Custom folder shows color dot, name, and its active session.
-      const folderSec = page.locator(`section.group--folder[data-board-folder="${folderId}"]`);
+      const folderSec = page.locator(`.stree-group-item:has(.stree-folder-row[data-folder-id="${folderId}"])`);
       await expect(folderSec).toBeVisible();
       await expect(folderSec.locator(".label-dot--purple")).toBeVisible();
-      await expect(folderSec.locator(`article.card[data-flip="${folderSess.key}"]`)).toBeVisible();
+      await expect(folderSec.locator(`[data-tree-row="${folderSess.key}"]`)).toBeVisible();
 
       // Disambiguated projects: alpha-<tag>/shared-app and beta-<tag>/shared-app.
-      const alphaProj = page.locator(`section.group--project[data-board-project="repo:alpha-${tag}/shared-app"]`);
-      const betaProj = page.locator(`section.group--project[data-board-project="repo:beta-${tag}/shared-app"]`);
-      await expect(alphaProj.locator(".group-org-name")).toHaveText(`alpha-${tag}/shared-app`);
-      await expect(betaProj.locator(".group-org-name")).toHaveText(`beta-${tag}/shared-app`);
-      await expect(alphaProj.locator(`article.card[data-flip="${projA.key}"]`)).toBeVisible();
-      await expect(betaProj.locator(`article.card[data-flip="${projB.key}"]`)).toBeVisible();
+      await page.locator(".board .stree-others").click();
+      const alphaProj = page.locator(`.stree-shelf:has([data-project-key="repo:alpha-${tag}/shared-app"])`);
+      const betaProj = page.locator(`.stree-shelf:has([data-project-key="repo:beta-${tag}/shared-app"])`);
+      await expect(alphaProj.locator(".stree-project-row .stree-title")).toHaveText(`alpha-${tag}/shared-app`);
+      await expect(betaProj.locator(".stree-project-row .stree-title")).toHaveText(`beta-${tag}/shared-app`);
+      await expect(alphaProj.locator(`[data-tree-row="${projA.key}"]`)).toBeVisible();
+      await expect(betaProj.locator(`[data-tree-row="${projB.key}"]`)).toBeVisible();
 
       // Folding a folder or project hides its rows and surfaces the rolled-up needs_you lamp.
-      await folderSec.locator(".group-toggle").click();
-      await expect(folderSec.locator(".group-toggle")).toHaveAttribute("aria-expanded", "false");
-      await expect(folderSec.locator(`article.card[data-flip="${folderSess.key}"]`)).toHaveCount(0);
+      await folderSec.locator("[data-group-row]").click();
+      await expect(folderSec.locator("[data-group-row]")).toHaveAttribute("aria-expanded", "false");
+      await expect(folderSec.locator(`[data-tree-row="${folderSess.key}"]`)).toHaveCount(0);
       await expect(folderSec.locator('[data-rolled="needs_you"]')).toBeVisible();
 
-      await alphaProj.locator(".group-toggle").click();
-      await expect(alphaProj.locator(".group-toggle")).toHaveAttribute("aria-expanded", "false");
-      await expect(alphaProj.locator(`article.card[data-flip="${projA.key}"]`)).toHaveCount(0);
+      await alphaProj.locator("[data-group-row]").click();
+      await expect(alphaProj.locator("[data-group-row]")).toHaveAttribute("aria-expanded", "false");
+      await expect(alphaProj.locator(`[data-tree-row="${projA.key}"]`)).toHaveCount(0);
       await expect(alphaProj.locator('[data-rolled="needs_you"]')).toBeVisible();
 
       // Re-expand both.
-      await folderSec.locator(".group-toggle").click();
-      await expect(folderSec.locator(`article.card[data-flip="${folderSess.key}"]`)).toBeVisible();
-      await alphaProj.locator(".group-toggle").click();
-      await expect(alphaProj.locator(`article.card[data-flip="${projA.key}"]`)).toBeVisible();
+      await folderSec.locator("[data-group-row]").click();
+      await expect(folderSec.locator(`[data-tree-row="${folderSess.key}"]`)).toBeVisible();
+      await alphaProj.locator("[data-group-row]").click();
+      await expect(alphaProj.locator(`[data-tree-row="${projA.key}"]`)).toBeVisible();
 
       // Zero horizontal overflow at 390px and 320px.
       await noSidewaysScroll(page);
@@ -1984,7 +1986,7 @@ test.describe("phone: organized board", () => {
       await expect(page.locator(".board-view-bar").getByRole("radio", { name: "Organized" })).toBeChecked();
 
       // Create folder via + New folder button in the Folders tier bar.
-      const newBtn = page.locator(".board-org-new");
+      const newBtn = page.locator(".board [data-tree-new-folder]");
       await expect(newBtn).toBeVisible();
       expect((await newBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await newBtn.click();
@@ -1995,13 +1997,13 @@ test.describe("phone: organized board", () => {
       await createDialog.getByRole("button", { name: "Blue" }).click();
       await createDialog.getByRole("button", { name: "Create" }).click();
 
-      const folderSec = page.locator("section.group--folder", { hasText: initialName });
+      const folderSec = page.locator(".stree-group-item:has(.stree-folder-row)", { hasText: initialName });
       await expect(folderSec).toBeVisible();
       await expect(folderSec.locator(".label-dot--blue")).toBeVisible();
-      await expect(folderSec.locator(".board-org-empty")).toHaveText("No active sessions");
+      await expect(folderSec.locator(".stree-group-empty")).toHaveText("No active sessions");
 
       // Rename via folder's ⋯ action sheet.
-      const actionBtn = folderSec.getByRole("button", { name: `Actions for ${initialName}` });
+      const actionBtn = folderSec.getByRole("button", { name: `Folder actions for ${initialName}` });
       expect((await actionBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await actionBtn.click();
       await page.locator(".menu-sheet").getByRole("menuitem", { name: "Rename…" }).click();
@@ -2010,17 +2012,17 @@ test.describe("phone: organized board", () => {
       await renameDialog.getByRole("textbox", { name: "Folder name" }).fill(renamedName);
       await renameDialog.getByRole("button", { name: "Save" }).click();
 
-      const renamedSec = page.locator("section.group--folder", { hasText: renamedName });
+      const renamedSec = page.locator(".stree-group-item:has(.stree-folder-row)", { hasText: renamedName });
       await expect(renamedSec).toBeVisible();
 
       // Recolor to Green via folder's ⋯ action sheet.
-      await renamedSec.getByRole("button", { name: `Actions for ${renamedName}` }).click();
+      await renamedSec.getByRole("button", { name: `Folder actions for ${renamedName}` }).click();
       await page.locator(".menu-sheet").getByRole("menuitem", { name: "Color" }).click();
       await page.locator(".menu-sheet").getByRole("menuitemradio", { name: "Green" }).click();
       await expect(renamedSec.locator(".label-dot--green")).toBeVisible();
 
       // Delete folder and Undo via toast.
-      await renamedSec.getByRole("button", { name: `Actions for ${renamedName}` }).click();
+      await renamedSec.getByRole("button", { name: `Folder actions for ${renamedName}` }).click();
       await page.locator(".menu-sheet").getByRole("menuitem", { name: "Delete folder" }).click();
       await expect(renamedSec).toHaveCount(0);
       const undoToast = page.locator(".toast", { hasText: `Deleted folder “${renamedName}”` });
@@ -2098,7 +2100,8 @@ test.describe("phone: organized board", () => {
       await expect(switcher).toBeVisible();
       await switcher.locator(".seg-opt", { hasText: "Organized" }).click();
 
-      const projSec = page.locator(`section.group--project[data-board-project="repo:acme/proj-${tag}"]`);
+      const projSec = page.locator(`.stree-shelf:has([data-project-key="repo:acme/proj-${tag}"])`);
+      if (!(await projSec.count())) await page.locator(".board .stree-others").click();
       await expect(projSec).toBeVisible();
       const plusBtn = projSec.getByRole("button", { name: `New session in proj-${tag}` });
       await expect(plusBtn).toBeVisible();
@@ -2116,4 +2119,31 @@ test.describe("phone: organized board", () => {
       await d.stop();
     }
   });
+});
+
+test("Organized opens the compact project list, Status returns to the cards", async ({ page }) => {
+  await openBoard(page);
+  await page.locator(".board-view-bar").getByText("Organized").tap();
+  await expect(page.locator(".board .stree-project-row").first()).toBeVisible();
+  await expect(page.locator(".board .stree-new")).toBeVisible();
+  await expect(page.locator(".board .compose-btn--phone")).not.toBeVisible();
+  const name = await page
+    .locator(".board .stree [data-tree-row] .stree-title")
+    .first()
+    .evaluate((el) => el.firstChild!.textContent!);
+  await page.locator("[data-search]").fill(name.slice(0, 6));
+  await expect(page.locator(".board .stree [data-tree-row]").first()).toBeVisible();
+  await page.locator("[data-search]").fill("");
+  await page.locator(".board-view-bar").getByText("Status").tap();
+  await expect(page.locator(".board .stree")).toHaveCount(0);
+  await expect(page.locator(".board article.card").first()).toBeVisible();
+});
+
+test("a regular tablet only has one session list when the Board is Organized", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openBoard(page);
+  await page.locator(".board-view-bar").getByText("Organized").tap();
+  await expect(page.locator(".stree")).toHaveCount(1, { timeout: 2000 });
+  await expect(page.locator("nav.rail .stree")).toBeVisible();
+  await expect(page.locator(".board article.card").first()).toBeVisible();
 });

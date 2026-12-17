@@ -123,15 +123,29 @@ const neverUnread = () => false;
 export function groupByProject(
   roots: readonly TreeNode[],
   roll: RollUp,
-  o: { unread?: (s: SessionSummary) => boolean; frozen?: FrozenRow | null } = {},
+  o: {
+    overrides?: Readonly<Record<string, string>>;
+    unread?: (s: SessionSummary) => boolean;
+    frozen?: FrozenRow | null;
+  } = {},
 ): ProjectGroup[] {
   if (roots.length === 0) return [];
   const unread = o.unread ?? neverUnread;
   const frozen = o.frozen ?? null;
 
   const byKey = new Map<string, { info: ProjectInfo; nodes: TreeNode[] }>();
-  for (const n of roots) {
-    const info = projectOf(n.s);
+  // Only display moves need a directory. In the common case derive each label once.
+  const directory = o.overrides ? new Map<string, ProjectInfo>() : undefined;
+  const native =
+    directory &&
+    roots.map(({ s }) => {
+      const info = projectOf(s);
+      directory.set(info.key, info);
+      return info;
+    });
+  for (const [i, n] of roots.entries()) {
+    const target = o.overrides?.[n.s.key];
+    const info = target ? (directory?.get(target) ?? projectFromKey(target)) : (native?.[i] ?? projectOf(n.s));
     const existing = byKey.get(info.key);
     if (existing) existing.nodes.push(n);
     else byKey.set(info.key, { info, nodes: [n] });
@@ -220,4 +234,21 @@ export function groupByProject(
   });
 
   return groups.map(({ newestAt: _n, ...g }) => g);
+}
+
+/** An assigned family can outlive the last native session in a project. */
+export function projectFromKey(key: string): ProjectInfo {
+  return projectOf(
+    key.startsWith("repo:") ? { repo: key.slice(5) } : key.startsWith("cwd:") ? { cwd: key.slice(4) } : {},
+  );
+}
+
+export function projectStart(group: ProjectGroup, eligible: (s: SessionSummary) => boolean) {
+  const canUse = (s: SessionSummary) => !!s.cwd && projectOf(s).key === group.key && eligible(s);
+  if (canUse(group.latest)) return group.latest;
+  let best: SessionSummary | undefined;
+  for (const { s } of group.roots) {
+    if (s !== group.latest && (!best || s.lastAt > best.lastAt) && canUse(s)) best = s;
+  }
+  return best;
 }

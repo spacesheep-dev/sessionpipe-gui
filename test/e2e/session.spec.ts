@@ -208,7 +208,7 @@ test.describe("session page", () => {
     const link = page.locator("section.kids a.kids-link", { hasText: first.title });
     await expect(link).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".sess-where .sess-copy")).toHaveCount(0);
-    await expect(page.getByText(/subagent/)).toHaveCount(0);
+    await expect(page.locator(".page.session").getByText(/subagent/)).toHaveCount(0);
     await link.click();
     await expect(page.locator("h1.sess-title")).toHaveText(first.title);
     await expect(page.locator(".sess-where .sess-copy a", { hasText: launcher.title })).toBeVisible();
@@ -345,9 +345,12 @@ test.describe("session page", () => {
   });
 });
 
-test("a session whose events fail to load says why and can try again", async ({ page }) => {
-  const href = await openWorking(page);
-  const [, harness, id] = href.match(/\/s\/([^/]+)\/([^/?#]+)/)!;
+test("a session whose events fail to load says why and can try again", async ({ page, request }) => {
+  // A working demo card can receive a new event and recover between the error
+  // assertion and the click. Use a quiet turn so only Try again can reload it.
+  const { harness, sessionId: id } = await postLongSession(request, 1);
+  await openPage(page, sessionUrl(harness, id));
+  await expect(page.locator("ol.timeline > li:not(.page-note)").first()).toBeVisible();
   const path = `/api/ui/sessions/${harness}/${id}`;
   let fail = true;
   await page.route(

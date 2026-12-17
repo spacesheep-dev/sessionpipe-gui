@@ -350,7 +350,7 @@ export async function sinkToken(): Promise<string> {
 /** A session on `machine` the board can show (and right-click), at tier 1. */
 export async function postSession(
   token: string,
-  o: { machine: string; harness?: string; cwd: string; title: string },
+  o: { machine: string; harness?: string; cwd: string; title: string; reply?: string },
 ): Promise<{ harness: string; id: string }> {
   const harness = o.harness ?? "claude-code";
   const id = randomUUID();
@@ -373,7 +373,20 @@ export async function postSession(
   await fetch(`${CONTROL_BASE}/api/sessionpipe/v1/events`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "sessionpipe-protocol": "1" },
-    body: JSON.stringify({ events: [ev("session.started", { source: "startup" }, "SessionStart")] }),
+    body: JSON.stringify({
+      events: [
+        ev("session.started", { source: "startup" }, "SessionStart"),
+        ...(o.reply
+          ? [
+              ev("turn.started", { turn_id: "t1", prompt_chars: 5 }, "UserPromptSubmit"),
+              {
+                ...ev("turn.progress", { turn: 1, user: "private prompt", assistant: o.reply }, "UserPromptSubmit"),
+                tier: 2,
+              },
+            ]
+          : []),
+      ],
+    }),
   });
   return { harness, id };
 }

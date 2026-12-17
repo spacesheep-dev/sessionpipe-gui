@@ -34,6 +34,27 @@ describe("ArrangementStore", () => {
     }
   });
 
+  it("broadcasts and reloads project choices without changing event placement", () => {
+    const tmp = tempDir();
+    try {
+      const store = new ArrangementStore(tmp.dir, () => true);
+      const frames: StreamMessage[] = [];
+      store.subscribe((m) => frames.push(m));
+      const patch = { starredProjects: { "repo:atlas/web": true }, projectOverrides: { "codex:b": "repo:atlas/web" } };
+      const next = store.patch(patch);
+      store.patch(patch);
+      expect(frames).toEqual([{ kind: "arrangement", arrangement: next }]);
+      expect(new ArrangementStore(tmp.dir, () => true).get()).toEqual({
+        ...next,
+        placed: {},
+        starredProjects: ["repo:atlas/web"],
+        projectOverrides: patch.projectOverrides,
+      });
+    } finally {
+      tmp.cleanup();
+    }
+  });
+
   it("sets a broken file aside and starts empty", () => {
     const tmp = tempDir();
     try {

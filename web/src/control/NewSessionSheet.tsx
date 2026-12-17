@@ -46,14 +46,20 @@ import { usePhoneLayout } from "../lib/device";
 import { useFocusTrap } from "../lib/focus";
 import "../lib/acp";
 import { UPLOAD_REFUSED, UPLOAD_WORDS } from "@shared/attachments";
-import { bytes, harnessMark } from "../lib/format";
+import { bytes, harnessMark, sessionTitle } from "../lib/format";
+import { isHidden, useHidden } from "../lib/hidden";
 import { useFieldAboveKeys } from "../lib/keyboardInset";
 import { reducedMotion, tokenMs, useSheetDrag } from "../lib/motion";
 import { accountMode, uploadProgress } from "../lib/net";
-import { navigate, sessionPath } from "../lib/router";
+import { projectOf } from "../lib/projects";
+import { hrefFor, navigate, sessionPath } from "../lib/router";
+import { childTitles } from "../lib/sessionList";
+import { useLens } from "../lib/settings";
 import { hintFor, matches, useShortcut } from "../lib/shortcuts";
 import { useNow } from "../lib/time";
+import { arrangeTree } from "../lib/tree";
 import { START, ThisPhone } from "../native/accountWords";
+import { lastReplyOf } from "../orchestrate/handoff/handoff";
 import {
   boardNow,
   markSpacesheepRefused,
@@ -101,6 +107,7 @@ import {
   saveDraft,
   uploadsAgain,
 } from "./newSessionState";
+import { firstMessage, type ProjectExcerpt } from "./projectContext";
 import { keepSentPicture } from "./sentPictures";
 import { HEIC_FILE_NOTE, pictureType, SHRINKING_WORDS, ShrinkRefused, type Shrunk, shrinkImage } from "./shrink";
 import { canSign, isCancel, setupLabel, signerKind, signHint, tapWords } from "./signer";
@@ -163,7 +170,7 @@ interface FileItem {
 export function Sheet({ target, closing }: { target: NewSessionTarget; closing: boolean }) {
   const phone = usePhoneLayout();
   const machines = useMachines();
-  const { snapshotAt } = useAppState();
+  const { snapshotAt, arrangement } = useAppState();
   // Recent folders come from the sessions the board lists, not from a harness a program
   // only started (isEmptySession).
   const sessions = useListedSessions();
@@ -199,7 +206,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
 
   // ----- the first values: an explicit target, the draft, the board's context -----
   const initial = useMemo(() => {
-    const draft = target.text !== undefined ? null : readDraft();
+    const draft = target.projectKey || target.text !== undefined ? null : readDraft();
     const explicit = target.machine ?? (target.text === undefined ? draft?.machine : undefined);
     const ctx = pickContext({
       target: { ...target, machine: explicit, harness: target.harness ?? draft?.harness },
@@ -417,8 +424,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
           }
         : {}),
     };
-    saveDraft(d);
-  }, [machine, harness, folder, text, permission, model, files]);
+    if (!target.projectKey) saveDraft(d);
+  }, [machine, harness, folder, text, permission, model, files, target.projectKey]);
 
   const close = useCallback(() => closeNewSession(), []);
   const initialFocus = unapproved
@@ -646,6 +653,44 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     addFiles(list);
   };
 
+  // Selection holds a snapshot of the reply. A new turn cannot change what is signed.
+  const lens = useLens();
+  const hidden = useHidden();
+  const [picks, setPicks] = useState<ProjectExcerpt[]>([]);
+  const project =
+    target.machine === machine && folder === first.folder && (lens === null || lens >= 2)
+      ? target.projectKey
+      : undefined;
+  const candidates = useMemo(() => {
+    const out = new Map<string, ProjectExcerpt>();
+    if (!project) return out;
+    const visible = [...sessions.values()].filter(
+      (s) => !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
+    );
+    const tree = arrangeTree({ all: visible, arrangement });
+    const families = tree.roots
+      .filter(({ s }) => (arrangement.projectOverrides?.[s.key] ?? projectOf(s).key) === project)
+      .sort((a, b) => b.s.lastAt.localeCompare(a.s.lastAt));
+    const children = families
+      .flatMap(({ s }) => tree.childrenOf.get(s.key) ?? [])
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+    for (const s of [...families.map((n) => n.s), ...children]) {
+      const text = lastReplyOf(s);
+      if (!text || /\[redacted\]|https?:\/\/[^\s]+(?:[?&](?:token|auth|key|signature)=|@)/i.test(text)) continue;
+      out.set(s.key, { key: s.key, title: sessionTitle(s), text });
+    }
+    return out;
+  }, [project, sessions, hidden, arrangement]);
+  const eligible = picks.filter((x) => candidates.has(x.key));
+  useEffect(() => {
+    setPicks((old) => (old.every((x) => candidates.has(x.key)) ? old : old.filter((x) => candidates.has(x.key))));
+  }, [candidates]);
+  const excerpts = [
+    ...eligible,
+    ...[...candidates.values()].filter((x) => !eligible.some((y) => y.key === x.key)),
+  ].slice(0, 5);
+  const excerptNames = childTitles(excerpts.map((x) => (arrangement.titles?.[x.key] ? "" : x.title)));
+  const combined = firstMessage(text, eligible);
   // ----- start -----
   const canStart =
     !!m &&
@@ -656,7 +701,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     harnesses.includes(harness) &&
     folderCheck.ok &&
     !!text.trim() &&
-    text.length <= TEXT_MAX &&
+    combined.length <= TEXT_MAX &&
     !uploading &&
     !fileErrors &&
     (takesFiles || files.length === 0) &&
@@ -673,7 +718,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       ...(s.permission ? { permission: s.permission } : {}),
       ...(s.model ? { model: s.model } : {}),
     });
-    saveDraft(null);
+    if (!target.projectKey) saveDraft(null);
     // The started moment: the sheet dissolves where it is (no lift) and the message
     // carries on from where it was typed into the new session's first turn.
     const typed = ref.current?.querySelector<HTMLElement>("[data-ns-text]");
@@ -685,7 +730,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   };
   // Everything a start is made of, as one string: a held start goes the moment any of it
   // changes (machine, agent, folder, permission, model, text, files).
-  const sheetKey = JSON.stringify([machine, harness, folder, permission, model, text, files.map((f) => f.key)]);
+  const sheetKey = JSON.stringify([machine, harness, folder, permission, model, combined, files.map((f) => f.key)]);
   // A start the receiver held for a confirm: the notice above the foot, and its button.
   const held = useHeld<ControlActivity, Sent>(
     (_r, h, s) => {
@@ -717,7 +762,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     const fields: CommandFields = {
       kind: "start",
       session: sessionKey(harness, sid),
-      text: text.trim(),
+      text: combined,
       cwd: folderCheck.path,
       // Only what this machine's hello advertised (CONTROL.md §2): an older daemon
       // ignores a field it does not know and would run at its own mode.
@@ -764,7 +809,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   };
 
   const discard = () => {
-    saveDraft(null);
+    if (!target.projectKey) saveDraft(null);
     setText("");
     for (const stop of stops.current.values()) stop.abort();
     stops.current.clear();
@@ -786,6 +831,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     if (gate?.kind === "machine") return { text: gate.long, approve: gate.approve };
     if (!harness) return { text: harnesses.length ? "Choose an agent" : `${m.name} hasn't said which agents it runs.` };
     if (!folderCheck.ok) return { text: folderCheck.reason };
+    if (combined.length > TEXT_MAX) return { text: "Shorten the message or remove an excerpt.", tone: "err" };
     if (note) return { text: note };
     const failedFile = files.find((f) => f.failed);
     if (failedFile?.failed) return { text: failedFile.failed.words, tone: "err" };
@@ -1059,14 +1105,57 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
         maxLength={TEXT_MAX}
         onChange={(e) => setText(e.target.value)}
         onPaste={onPaste}
-        rows={phone ? 6 : 5}
+        rows={phone ? 6 : target.projectKey ? 3 : 5}
         data-ns-text
       />
-      {text.length >= COUNTER_AT && (
+      {!target.projectKey && text.length >= COUNTER_AT && (
         <span className="ns-count num" aria-live="polite">
           {text.length.toLocaleString()} / {TEXT_MAX.toLocaleString()}
         </span>
       )}
+    </div>
+  );
+
+  const context = target.projectKey && (
+    <div className="ns-project">
+      {excerpts.length > 0 ? (
+        <details className="ns-context">
+          <summary>Include excerpts · {eligible.length || "None"}</summary>
+          {excerpts.map((x, i) => {
+            const source = sessions.get(x.key)!;
+            return (
+              <div key={x.key}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={eligible.some((y) => y.key === x.key)}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setPicks(e.target.checked ? [...eligible, x] : eligible.filter((y) => y.key !== x.key))
+                    }
+                  />
+                  <span>{excerptNames[i] || x.title}</span>
+                </label>
+                <a href={hrefFor(sessionPath(source.harness, source.id))} target="_blank" rel="noreferrer">
+                  Open
+                </a>
+                <small>{x.text}</small>
+              </div>
+            );
+          })}
+        </details>
+      ) : (
+        <span>No related excerpts available</span>
+      )}
+      <details className="ns-preview" open={eligible.length > 0 || undefined}>
+        <summary>
+          First message{" "}
+          <span className="num" data-over={combined.length > TEXT_MAX ? "" : undefined}>
+            {combined.length.toLocaleString()} / {TEXT_MAX.toLocaleString()}
+          </span>
+        </summary>
+        <pre data-ns-preview="">{combined}</pre>
+      </details>
     </div>
   );
 
@@ -1425,7 +1514,10 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
           ) : (
             <>
               <div className="ns-group">{rows}</div>
-              <div className="ns-group ns-group--text">{message}</div>
+              <div className="ns-group ns-group--text">
+                {message}
+                {context}
+              </div>
               {chips}
               {(showPermission || fixed || showModel || takesFiles) && (
                 <div className="ns-group">
@@ -1494,6 +1586,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
           <>
             {rows}
             {message}
+            {context}
             {chips}
             <div className="ns-opts">
               {fileButton}
