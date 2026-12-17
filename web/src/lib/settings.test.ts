@@ -86,14 +86,15 @@ describe("the sidebar's width", () => {
     expect(m.sidebarClamp(301.4)).toBe(301);
   });
 
-  it("defaults sidebarGroup to flat and persists project per device", async () => {
+  it("defaults and migrates flat lists to project shelves", async () => {
     layout(false);
     const m = await load();
-    expect(m.getSettings().sidebarGroup).toBe("flat");
+    expect(m.getSettings().sidebarGroup).toBe("project");
+    expect((await load({ sidebarGroup: "flat" })).getSettings().sidebarGroup).toBe("project");
     m.setSettings({ sidebarGroup: "project" });
     expect(kept()?.sidebarGroup).toBe("project");
     expect((await load()).getSettings().sidebarGroup).toBe("project");
-    expect((await load({ sidebarGroup: "bogus" })).getSettings().sidebarGroup).toBe("flat");
+    expect((await load({ sidebarGroup: "bogus" })).getSettings().sidebarGroup).toBe("project");
   });
 });
 
