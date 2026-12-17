@@ -2126,6 +2126,14 @@ test("Organized opens the compact project list, Status returns to the cards", as
   await page.locator(".board-view-bar").getByText("Organized").tap();
   await expect(page.locator(".board .stree-project-row").first()).toBeVisible();
   await expect(page.locator(".board .stree-new")).toBeVisible();
+  await expect(page.locator(".board .compose-btn--phone")).not.toBeVisible();
+  const name = await page
+    .locator(".board .stree [data-tree-row] .stree-title")
+    .first()
+    .evaluate((el) => el.firstChild!.textContent!);
+  await page.locator("[data-search]").fill(name.slice(0, 6));
+  await expect(page.locator(".board .stree [data-tree-row]").first()).toBeVisible();
+  await page.locator("[data-search]").fill("");
   await page.locator(".board-view-bar").getByText("Status").tap();
   await expect(page.locator(".board .stree")).toHaveCount(0);
   await expect(page.locator(".board article.card").first()).toBeVisible();

@@ -249,3 +249,28 @@ it("offers named excerpts only for project starts and previews just the prompt b
     "First message",
   );
 });
+
+it("offers recent peer sessions before children of one family", () => {
+  const cwd = "/work/atlas";
+  for (let i = 0; i < 7; i++) {
+    const key = `codex:${i}`;
+    mockSessions.set(key, {
+      key,
+      cwd,
+      machine: "studio",
+      harness: "codex",
+      id: String(i),
+      title: i === 0 ? "Other review" : "Checks " + i,
+      lastAssistant: "Review " + i,
+      lastAt: `2026-10-2${i}`,
+      ...(i > 1 ? { parentId: "1" } : {}),
+      openAttentions: [],
+      counts: { turns: 1 },
+    } as unknown as SessionSummary);
+  }
+  const html = renderToStaticMarkup(
+    <Sheet target={{ machine: "studio", cwd, projectKey: "cwd:/work/atlas" }} closing={false} />,
+  );
+  expect(html).toContain("Other review");
+  expect(html.match(/type="checkbox"/g)).toHaveLength(5);
+});
