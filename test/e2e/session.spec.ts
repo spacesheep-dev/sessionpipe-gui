@@ -345,9 +345,12 @@ test.describe("session page", () => {
   });
 });
 
-test("a session whose events fail to load says why and can try again", async ({ page }) => {
-  const href = await openWorking(page);
-  const [, harness, id] = href.match(/\/s\/([^/]+)\/([^/?#]+)/)!;
+test("a session whose events fail to load says why and can try again", async ({ page, request }) => {
+  // A working demo card can receive a new event and recover between the error
+  // assertion and the click. Use a quiet turn so only Try again can reload it.
+  const { harness, sessionId: id } = await postLongSession(request, 1);
+  await openPage(page, sessionUrl(harness, id));
+  await expect(page.locator("ol.timeline > li:not(.page-note)").first()).toBeVisible();
   const path = `/api/ui/sessions/${harness}/${id}`;
   let fail = true;
   await page.route(
