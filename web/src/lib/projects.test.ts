@@ -194,3 +194,29 @@ it("starts in a paired native folder even when a newer root moved here", () => {
   expect(projectStart(group!, (s) => s.machine === "studio-mac")).toBe(native);
   expect(projectStart(group!, () => false)).toBeUndefined();
 });
+
+it("reads each project's metadata once and stops checking start eligibility at the newest eligible root", () => {
+  let reads = 0;
+  const all = Array.from({ length: 148 }, (_, i) => {
+    const s = make("codex:s" + i, { cwd: "~/atlas" });
+    Object.defineProperty(s, "repo", {
+      get() {
+        reads++;
+        return "studio/atlas";
+      },
+    });
+    return s;
+  });
+  const tree = arrangeTree({ all, arrangement: { placed: {}, pinned: [] } });
+  reads = 0;
+  const [group] = groupByProject(tree.roots, new Map());
+  expect(reads).toBe(all.length);
+  let checks = 0;
+  expect(
+    projectStart(group!, () => {
+      checks++;
+      return true;
+    }),
+  ).toBe(all.at(-1));
+  expect(checks).toBe(1);
+});
