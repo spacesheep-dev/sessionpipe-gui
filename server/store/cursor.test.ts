@@ -10,6 +10,12 @@ const bufferDecode = (c: string): { t: number; no: number } | null => {
   return m ? { t: Number(m[1]), no: Number(m[2]) } : null;
 };
 
+test("a character above Latin-1 never reads as a cursor character, whatever its low byte", () => {
+  // U+D83D's low byte is "=" (0x3D) and U+0141's is "A" (0x41): both are skipped.
+  expect(decodeCursor("N\ud83dS45")).toEqual({ t: 5, no: 9 });
+  expect(decodeCursor("MTIzL\u0141jQ1")).toEqual(decodeCursor("MTIzLjQ1"));
+});
+
 test("a cursor is the same string Buffer made, and reads back", () => {
   for (const r of [
     { t: 0, no: 0 },
@@ -47,7 +53,10 @@ test("any string reads as Buffer read it: padding, the other alphabet, junk, a l
   }
   let matched = 0;
   for (const s of samples) {
-    const want = bufferDecode(s);
+    // Node changed how its base64 reads a character above Latin-1 (22.23 took the low
+    // byte, so U+D83D read as "="; 22.24 skips it): the cursor skips them, as 22.24 does,
+    // and is held to Buffer's reading of the same string without them on every version.
+    const want = bufferDecode([...s].filter((ch) => ch.charCodeAt(0) <= 0xff).join(""));
     expect(decodeCursor(s), JSON.stringify(s)).toEqual(want);
     if (want) matched++;
   }
