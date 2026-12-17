@@ -69,7 +69,7 @@ import type { Store } from "../data/store";
 import { agentFound } from "../lib/agents";
 import { onArranged, requestFolderPrompt } from "../lib/arrange";
 import { foldsAway, sectionOf, waitingIn } from "../lib/delegated";
-import { phoneLayout, usePhoneLayout } from "../lib/device";
+import { phoneLayout, usePhoneLayout, useRegular } from "../lib/device";
 import { useFolded } from "../lib/folded";
 import { harnessMark, repoBranch, STATE_HEADING, STATE_HINT, sessionTitle } from "../lib/format";
 import { hiddenRows, inItsPlace, isHidden, useHidden } from "../lib/hidden";
@@ -687,7 +687,8 @@ export function Board() {
     ready && !empty && visible.length === 0 && hiddenList.length === 0 && pending.length === 0 && all.length > 0;
 
   const phone = usePhoneLayout();
-  const compactProjects = phone && organized && !filtered;
+  const regular = useRegular();
+  const compactProjects = phone && !regular && organized && !filtered;
   const filterState: BoardFilter = {
     machines,
     machine,

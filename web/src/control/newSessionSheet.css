@@ -896,3 +896,25 @@
 .ns-sheet--phone .ns-context label {
   min-height: 44px;
 }
+.ns-sheet:not(.ns-sheet--phone):has(.ns-project) .ns-text {
+  min-height: 76px;
+}
+.ns-sheet:not(.ns-sheet--phone):has(.ns-project) .ns-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--bg-2);
+}
+.ns-sheet:not(.ns-sheet--phone) .ns-context > div {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  padding: 4px 0;
+}
+.ns-sheet:not(.ns-sheet--phone) .ns-context small {
+  grid-area: 1 / 2;
+  padding: 0;
+  font-size: var(--text-xs);
+}
+.ns-sheet:not(.ns-sheet--phone) .ns-context a {
+  grid-area: 1 / 3;
+}

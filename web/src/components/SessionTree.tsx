@@ -1022,7 +1022,7 @@ export const SessionTree = memo(function SessionTree({
     own,
   );
 
-  // Heading menus: Unfold all / Fold all for Pinned and Sessions, plus Group by project on Sessions.
+  // Heading menus unfold or fold families in their section.
   const onSectionTouchDown = useTouchMenu(touch);
   const sectionMenu = (nodes: readonly TreeNode[], extraGroupKeys?: readonly string[]): MenuList | null => {
     const keys = [...(extraGroupKeys ?? []), ...parentKeysIn(nodes)];
@@ -1156,7 +1156,7 @@ export const SessionTree = memo(function SessionTree({
 
   // ----- a row is never lost: opening or moving one shows it -----
   /** Unfolds `key` and every row above it (plus its custom folder or project group);
-   *  with `also`, the row under it is drawn too (past Show N more, past the thirty top rows). */
+   *  with `also`, the row under it is drawn too (past the child and project limits). */
   const reveal = (key: SessionKey, also?: SessionKey) => {
     const chain: SessionKey[] = [];
     for (let k: SessionKey | undefined = key; k; k = tree.nodes.get(k)?.parent) chain.push(k);
@@ -1662,14 +1662,15 @@ export const SessionTree = memo(function SessionTree({
                 label={`${groupId}-sessions`}
               />
             ) : (
+              // biome-ignore lint/a11y/useSemanticElements: groups project trees for keyboard navigation, not form controls.
               <div
                 className="stree-list"
-                role="tree"
+                role="group"
                 aria-labelledby={`${groupId}-sessions`}
                 onKeyDown={onKey}
                 ref={listRef}
               >
-                <StartingRows pending={starts.get("") ?? []} touch={touch} />
+                <StartingRows pending={starts.get("") ?? []} none={null} label={`${groupId}-sessions`} touch={touch} />
                 {projectGroups.map((pg, pi) => {
                   const pk = `p:${pg.key}`;
                   const isFolded = folded.has(pk);
@@ -1712,6 +1713,8 @@ export const SessionTree = memo(function SessionTree({
                               <button
                                 type="button"
                                 className="stree-more-btn shelf-more"
+                                data-tree-nav=""
+                                data-up={pk}
                                 aria-expanded={finished === pg.key}
                                 onClick={() => setFinished(finished === pg.key ? undefined : pg.key)}
                               >
@@ -1727,6 +1730,8 @@ export const SessionTree = memo(function SessionTree({
                               <button
                                 type="button"
                                 className="stree-more-btn shelf-more"
+                                data-tree-nav=""
+                                data-up={pk}
                                 aria-expanded={expanded.has(pg.key)}
                                 onClick={() => {
                                   setExpanded((prev) => {
@@ -2147,47 +2152,49 @@ function ProjectGroupRow({
         className={`stree-project-head${pairedLatest ? " stree-project-head--add" : ""}`}
         data-flip={`phead:${group.key}`}
       >
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the tree's onKey handler owns Enter, Space, and arrows */}
-        <div
-          role="treeitem"
-          aria-level={1}
-          aria-posinset={index + 1}
-          aria-setsize={total}
-          aria-expanded={!folded}
-          aria-owns={!folded ? groupId : undefined}
-          tabIndex={tab ? 0 : -1}
-          className="stree-row stree-group-row stree-project-row"
-          data-tree-nav=""
-          data-group-row={foldKey}
-          data-target={targeted ? "" : undefined}
-          data-zone="project"
-          data-project-key={group.key}
-          data-rolled={rolled}
-          data-tip={touch ? undefined : tip}
-          data-tip-wrap={touch ? undefined : ""}
-          data-tip-side={touch ? undefined : "right"}
-          onClick={onToggleFold}
-          onPointerDown={onTouchDown}
-          onFocus={onFocus}
-          {...menu}
-        >
-          <span className="stree-group-chev" data-folded={folded ? "" : undefined} aria-hidden="true">
-            <Chevron />
-          </span>
-          <span className="stree-lead">
-            <ProjectIcon />
-          </span>
-          <span className="stree-title" dir="auto">
-            {focus && pairedLatest?.cwd ? pairedLatest.cwd : group.label}
-          </span>
-          <span className="stree-group-count num" aria-hidden="true">
-            {group.count}
-          </span>
-          <span className="stree-lamp">{rolled && <GroupLamp loud={rolled} size={touch ? 12 : 10} />}</span>
-          <span className="sr-only">
-            , project, {group.count} {group.count === 1 ? "session" : "sessions"}
-            {rolled ? loudWords(rolled) : ""}
-          </span>
+        <div className="stree-project-tree" role="tree" aria-labelledby={groupId + "-label"}>
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: the tree's onKey handler owns Enter, Space, and arrows */}
+          <div
+            role="treeitem"
+            aria-level={1}
+            aria-posinset={index + 1}
+            aria-setsize={total}
+            aria-expanded={!folded}
+            aria-owns={!folded ? groupId : undefined}
+            tabIndex={tab ? 0 : -1}
+            className="stree-row stree-group-row stree-project-row"
+            data-tree-nav=""
+            data-group-row={foldKey}
+            data-target={targeted ? "" : undefined}
+            data-zone="project"
+            data-project-key={group.key}
+            data-rolled={rolled}
+            data-tip={touch ? undefined : tip}
+            data-tip-wrap={touch ? undefined : ""}
+            data-tip-side={touch ? undefined : "right"}
+            onClick={onToggleFold}
+            onPointerDown={onTouchDown}
+            onFocus={onFocus}
+            {...menu}
+          >
+            <span className="stree-group-chev" data-folded={folded ? "" : undefined} aria-hidden="true">
+              <Chevron />
+            </span>
+            <span className="stree-lead">
+              <ProjectIcon />
+            </span>
+            <span id={groupId + "-label"} className="stree-title" dir="auto">
+              {focus && pairedLatest?.cwd ? pairedLatest.cwd : group.label}
+            </span>
+            <span className="stree-group-count num" aria-hidden="true">
+              {group.count}
+            </span>
+            <span className="stree-lamp">{rolled && <GroupLamp loud={rolled} size={touch ? 12 : 10} />}</span>
+            <span className="sr-only">
+              , project, {group.count} {group.count === 1 ? "session" : "sessions"}
+              {rolled ? loudWords(rolled) : ""}
+            </span>
+          </div>
         </div>
         <button
           type="button"
@@ -2522,7 +2529,7 @@ const RowLine = memo(function RowLine({
   const desc = !away && s.machine ? `Runs on ${s.machine}` : "";
   const agent = harnessMark(s.harness).label;
   const rowName =
-    `${title}${stateWords(s, unread)}${inside}` +
+    `${title}${summary ? " " + summary : ""}${stateWords(s, unread)}${inside}` +
     `${agent ? `, ${agent}` : ""}` +
     `${placed ? ", placed by you" : ""}` +
     `${away && s.machine ? `, on ${s.machine}` : ""}`;
@@ -2636,7 +2643,7 @@ const RowLine = memo(function RowLine({
       </span>
       <span ref={titleRef} className="stree-title" dir="auto" aria-hidden="true">
         {shortTitle ?? title}
-        {summary && <span className="stree-summary">{summary}</span>}
+        {summary && <span className="stree-summary"> {summary}</span>}
       </span>
       {!touch && away && s.machine && <AwayMark />}
       {touch && disclose}

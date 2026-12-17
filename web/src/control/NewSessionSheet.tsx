@@ -53,6 +53,7 @@ import { reducedMotion, tokenMs, useSheetDrag } from "../lib/motion";
 import { accountMode, uploadProgress } from "../lib/net";
 import { projectOf } from "../lib/projects";
 import { hrefFor, navigate, sessionPath } from "../lib/router";
+import { childTitles } from "../lib/sessionList";
 import { useLens } from "../lib/settings";
 import { hintFor, matches, useShortcut } from "../lib/shortcuts";
 import { useNow } from "../lib/time";
@@ -685,6 +686,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     ...eligible,
     ...[...candidates.values()].filter((x) => !eligible.some((y) => y.key === x.key)),
   ].slice(0, 5);
+  const excerptNames = childTitles(excerpts.map((x) => (arrangement.titles?.[x.key] ? "" : x.title)));
   const combined = firstMessage(text, eligible);
   // ----- start -----
   const canStart =
@@ -1100,7 +1102,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
         maxLength={TEXT_MAX}
         onChange={(e) => setText(e.target.value)}
         onPaste={onPaste}
-        rows={phone ? 6 : 5}
+        rows={phone ? 6 : target.projectKey ? 3 : 5}
         data-ns-text
       />
       {!target.projectKey && text.length >= COUNTER_AT && (
@@ -1116,7 +1118,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       {excerpts.length > 0 ? (
         <details className="ns-context">
           <summary>Include excerpts · {eligible.length || "None"}</summary>
-          {excerpts.map((x) => {
+          {excerpts.map((x, i) => {
             const source = sessions.get(x.key)!;
             return (
               <div key={x.key}>
@@ -1129,7 +1131,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
                       setPicks(e.target.checked ? [...eligible, x] : eligible.filter((y) => y.key !== x.key))
                     }
                   />
-                  <span>{x.title}</span>
+                  <span>{excerptNames[i] || x.title}</span>
                 </label>
                 <a href={hrefFor(sessionPath(source.harness, source.id))} target="_blank" rel="noreferrer">
                   Open
