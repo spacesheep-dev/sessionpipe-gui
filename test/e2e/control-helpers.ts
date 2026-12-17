@@ -379,8 +379,13 @@ export async function postSession(
         ...(o.reply
           ? [
               ev("turn.started", { turn_id: "t1", prompt_chars: 5 }, "UserPromptSubmit"),
+              ev("turn.ended", { turn_id: "t1", reason: "stop" }, "Stop"),
               {
-                ...ev("turn.progress", { turn: 1, user: "private prompt", assistant: o.reply }, "UserPromptSubmit"),
+                ...ev(
+                  "turn.transcript",
+                  { turn: 1, user: "private prompt", assistant: o.reply, at: new Date(clock).toISOString() },
+                  "Stop",
+                ),
                 tier: 2,
               },
             ]
