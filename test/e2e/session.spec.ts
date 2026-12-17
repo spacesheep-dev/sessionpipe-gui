@@ -344,3 +344,30 @@ test.describe("session page", () => {
     expect(gone.status()).toBe(404);
   });
 });
+
+test("a session whose events fail to load says why and can try again", async ({ page }) => {
+  const href = await openWorking(page);
+  const [, harness, id] = href.match(/\/s\/([^/]+)\/([^/?#]+)/)!;
+  const path = `/api/ui/sessions/${harness}/${id}`;
+  let fail = true;
+  await page.route(
+    (u) => u.pathname === path,
+    (r) =>
+      fail
+        ? r.fulfill({
+            status: 502,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "the receiver did not answer" }),
+          })
+        : r.continue(),
+  );
+  await page.reload();
+  await expect(page.locator("h1.sess-title")).toBeVisible();
+  const note = page.locator(".sess-load-err");
+  await expect(note).toContainText("the receiver did not answer");
+  await expect(page.getByText("No events at this tier.")).toHaveCount(0);
+  fail = false;
+  await note.getByRole("button", { name: "Try again" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(page.locator("ol.timeline > li:not(.page-note)").first()).toBeVisible();
+});

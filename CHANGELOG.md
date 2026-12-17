@@ -6,6 +6,13 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A session whose events fail to load says why.** When the request for a session's
+  events failed, the page hid the error and showed "No events at this tier.", which read
+  like the tier lens hiding everything. It now says "This session's events didn't load:"
+  with the reason and a **Try again** button, and an empty session says "No events yet."
+
 ## [0.9.4] - 2026-12-17
 
 ### Changed
