@@ -538,13 +538,16 @@ export const SessionTree = memo(function SessionTree({
   const projectOptions = useMemo(() => {
     if (!focus) return [];
     const stars = new Set(arrangement.starredProjects);
-    return [...priority, ...others].map((g) => ({
+    // A new event can reorder shelves. Keep menu options still under the pointer.
+    const sorted = [...groups].sort((a, b) => a.label.localeCompare(b.label));
+    const options = stars.size ? [...priority, ...sorted.filter((g) => !stars.has(g.key))] : sorted;
+    return options.map((g) => ({
       value: g.key,
       label: g.label,
       hint: String(g.count),
       icon: stars.has(g.key) ? <StarIcon size={13} /> : undefined,
     }));
-  }, [focus, priority, others, arrangement.starredProjects]);
+  }, [focus, priority, groups, arrangement.starredProjects]);
   const chooseProject = (key: string) => {
     setSettings({ focusProject: key });
     setFinished(undefined);
