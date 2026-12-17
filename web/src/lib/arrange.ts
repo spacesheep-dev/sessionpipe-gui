@@ -679,7 +679,11 @@ export function arrangeItems(
   // Every surface (desktop, iPad, and phone Board's Organized view) can pin and arrange sessions.
   const showPin = true;
   const run = (move: Move) => () => void arrange(store, s.key, move, o?.inTree ? { source: "menu" } : undefined);
-  const projects = groupByProject(tree.roots, new Map(), { overrides: state.arrangement.projectOverrides });
+  const shelfRoots = tree.roots.filter(({ s }) => {
+    const folder = state.arrangement.inFolder?.[s.key];
+    return !hiddenNow(s) && !pins.includes(s.key) && !folders.some((f) => f.id === folder);
+  });
+  const projects = groupByProject(shelfRoots, new Map(), { overrides: state.arrangement.projectOverrides });
   const assigned = state.arrangement.projectOverrides?.[s.key];
   const home = projectOf(s);
   const projectItems = projects.map((g) => ({
