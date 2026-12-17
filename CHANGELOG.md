@@ -6,6 +6,23 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-17
+
+The first published release with project shelves: 0.9.6 was tagged and never published (its
+release build stopped on the cursor test below), so its notes are part of this release.
+
+### Fixed
+
+- **A feed cursor with a stray non-Latin-1 character reads the same on every Node.** Such a
+  character is skipped, as Node 22.24 does, instead of being read by its low byte.
+- **Project starts.** Excerpts are quoted and cleaned before they go into a new
+  session's first message. The picker shows full session titles and completed
+  replies. An ellipsis marks replies at the preview limit. Excerpts with web
+  links or recognizable access keys stay out of the picker.
+- **Project shelves.** In Focus, a dragged session lands on the starred project
+  you drop it on. Folded projects and folders stay closed after a restart,
+  even after you open hundreds of session families.
+
 ## [0.9.6] - 2026-12-17
 
 ### Added
@@ -2681,7 +2698,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...v0.9.4

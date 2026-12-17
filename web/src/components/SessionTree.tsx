@@ -91,6 +91,7 @@ import {
   LONG_PRESS_MS,
   moveFor,
   OPEN_AFTER_MS,
+  type ProjectZone,
   type RowBox,
   type Target,
   TOUCH_MOVE_PX,
@@ -2770,10 +2771,16 @@ function useDragStart(o: {
         const b = f.getBoundingClientRect();
         folders.push({ folderId: fid, top: b.top, bottom: b.bottom });
       }
-      const projects: { projectKey: string; top: number; bottom: number }[] = [];
+      const projects: ProjectZone[] = [];
       for (const p of root.querySelectorAll<HTMLElement>('[data-zone="project"]')) {
         const b = p.getBoundingClientRect();
-        projects.push({ projectKey: p.dataset.projectKey!, top: b.top, bottom: b.bottom });
+        projects.push({
+          projectKey: p.dataset.projectKey!,
+          left: b.left,
+          right: b.right,
+          top: b.top,
+          bottom: b.bottom,
+        });
       }
       // New session's row (Drop to pin) AND Pinned's own heading both accept drops to pin.
       const pinnedZones = [zone('[data-zone="pin"]'), zone('[data-zone="pinned"]')].filter(
@@ -2802,7 +2809,7 @@ function useDragStart(o: {
       const rect = root?.getBoundingClientRect();
       const inside = !!rect && at.x >= rect.left && at.x <= rect.right && at.y >= rect.top && at.y <= rect.bottom;
       const { rows, zones } = measure();
-      let t = inside ? targetAt(rows, at.y, key, descendants(tree, key), zones) : null;
+      let t = inside ? targetAt(rows, at, key, descendants(tree, key), zones) : null;
       if (t && !planMove(arrangement, tree, all, key, moveFor(t), title)) t = null;
       if (t) hadTarget = true;
       const same = JSON.stringify(t) === JSON.stringify(target);

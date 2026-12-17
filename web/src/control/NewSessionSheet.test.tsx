@@ -3,7 +3,13 @@
 // footer MoreButton, smart folder trigger + pin button, calm pool-aware quota states,
 // options separator, and footer status dot.
 import "../native/test-env";
-import type { LimitsEntry, MachinePool, MachineSummary, SessionSummary } from "@shared/api";
+import {
+  type LimitsEntry,
+  type MachinePool,
+  type MachineSummary,
+  type SessionSummary,
+  SNIPPET_CHARS,
+} from "@shared/api";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -276,4 +282,83 @@ it("offers recent peer sessions before children of one family", () => {
   );
   expect(html).toContain("Other review");
   expect(html.match(/type="checkbox"/g)).toHaveLength(5);
+});
+
+function renderExcerpts(...rows: { title: string; lastAssistant?: string; partial?: string }[]) {
+  const cwd = "/work/atlas";
+  for (const [i, row] of rows.entries()) {
+    const key = "codex:" + i;
+    mockSessions.set(key, {
+      key,
+      cwd,
+      machine: "studio",
+      harness: "codex",
+      id: String(i),
+      title: row.title,
+      state: "idle",
+      stateSince: "2026-10-28",
+      startedAt: "2026-10-28",
+      lastAssistant: row.lastAssistant,
+      progress: row.partial ? { assistant: row.partial } : undefined,
+      lastAt: "2026-10-28",
+      openAttentions: [],
+      counts: { turns: 1 },
+    } as unknown as SessionSummary);
+  }
+  return renderToStaticMarkup(<Sheet target={{ machine: "studio", cwd, projectKey: "cwd:" + cwd }} closing={false} />);
+}
+
+it("cleans invisible formatting from both excerpt fields before showing them", () => {
+  const html = renderExcerpts({ title: "Check\u202eout\u202c", lastAssistant: "Tax\u0007es\u200b ma\u2060tch." });
+  expect(html).toContain("Checkout");
+  expect(html).toContain("Taxes match.");
+});
+
+it.each([
+  "https://example.test/install.sh",
+  "HT\u200bTP://example.test",
+  "?access_token=sample",
+  "?api_key=sample",
+  "?X-Amz-Signature=sample",
+  "&cache_sig=sample",
+  "?password=sample",
+  "?test_secret=sample",
+  "export ANTHROPIC_API_KEY=sample",
+  "sk-ant-example",
+  "ghp_example",
+  "github_pat_example",
+  "xoxb-example",
+  "xoxp-example",
+  "AKIAEXAMPLEEXAMPLE12",
+  "[redacted]",
+])("omits a candidate with a link or credential in the reply or title (%s)", (value) => {
+  const html = renderExcerpts(
+    { title: "Summary", lastAssistant: value },
+    { title: value, lastAssistant: "Check totals." },
+  );
+  expect(html).toContain("No related excerpts available");
+});
+
+it("uses the completed reply only and marks snippets at the receiver limit", () => {
+  const html = renderExcerpts(
+    { title: "Checkout", lastAssistant: "Completed reply.", partial: "Unfinished reply." },
+    { title: "No transcript", partial: "Still working." },
+    { title: "Full snippet", lastAssistant: "a".repeat(SNIPPET_CHARS) },
+    { title: "Short snippet", lastAssistant: "b".repeat(SNIPPET_CHARS - 1) },
+  );
+  expect(html).toContain("Completed reply.");
+  expect(html).not.toContain("Unfinished reply.");
+  expect(html).not.toContain("No transcript");
+  expect(html).toContain("a".repeat(SNIPPET_CHARS) + "…");
+  expect(html).toContain("b".repeat(SNIPPET_CHARS - 1) + "</small>");
+});
+
+it("shows complete project titles even when unrelated sessions share a prefix", () => {
+  const prefix = "Check the layout of the checkout ";
+  const html = renderExcerpts(
+    { title: prefix + "test", lastAssistant: "Looks good." },
+    { title: prefix + "banner", lastAssistant: "Ready." },
+  );
+  expect(html).toContain(prefix + "test");
+  expect(html).toContain(prefix + "banner");
 });

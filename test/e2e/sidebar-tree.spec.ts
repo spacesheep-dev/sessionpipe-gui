@@ -1557,3 +1557,40 @@ test("star a shelf, show every root, drag a family to another shelf and undo the
   await page.reload();
   await expect(shelf.locator(".stree-star")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Focus drops a family onto the third starred chip, not its neighbor", async ({ page, request }) => {
+  const cwd = "~/code/billing-api";
+  const dest = "cwd:~/code/mobile-app";
+  const [parent] = await sessions(request, [
+    { title: "Check invoices", cwd },
+    { title: "Read receipts", cwd: "~/code/mobile-app" },
+    { title: "Review tree" },
+  ]);
+  await sessions(request, [{ title: "Check rounding", cwd, asks: parent!.key }]);
+  expect(
+    (await request.patch(ARRANGEMENT, { data: { starredProjects: { ["cwd:" + cwd]: true, [dest]: true } } })).status(),
+  ).toBe(200);
+  await page.addInitScript((cwd) => {
+    const k = "sessionpipe-gui.settings";
+    localStorage.setItem(
+      k,
+      JSON.stringify({
+        ...JSON.parse(localStorage.getItem(k) ?? "{}"),
+        sidebarGroup: "focus",
+        focusProject: "cwd:" + cwd,
+        sidebarWidth: 410,
+      }),
+    );
+  }, cwd);
+  await openPage(page, "/");
+  const chips = page.locator(".stree-favorites button");
+  await expect(chips).toHaveCount(3);
+  const third = chips.nth(2);
+  await expect(third).toHaveAttribute("data-project-key", dest);
+  await drag(page, row(page, parent!.key), third, "on");
+  await expect
+    .poll(async () => (await arrangement(request)).projectOverrides?.[parent!.key], { timeout: 3000 })
+    .toBe(dest);
+  await expect(page.locator(".stree-project-row")).toHaveAttribute("data-project-key", dest);
+  await expect(row(page, parent!.key)).toContainText("1 subagent");
+});

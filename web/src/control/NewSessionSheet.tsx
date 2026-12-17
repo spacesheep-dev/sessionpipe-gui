@@ -53,13 +53,11 @@ import { reducedMotion, tokenMs, useSheetDrag } from "../lib/motion";
 import { accountMode, uploadProgress } from "../lib/net";
 import { projectOf } from "../lib/projects";
 import { hrefFor, navigate, sessionPath } from "../lib/router";
-import { childTitles } from "../lib/sessionList";
 import { useLens } from "../lib/settings";
 import { hintFor, matches, useShortcut } from "../lib/shortcuts";
 import { useNow } from "../lib/time";
 import { arrangeTree } from "../lib/tree";
 import { START, ThisPhone } from "../native/accountWords";
-import { lastReplyOf } from "../orchestrate/handoff/handoff";
 import {
   boardNow,
   markSpacesheepRefused,
@@ -107,7 +105,7 @@ import {
   saveDraft,
   uploadsAgain,
 } from "./newSessionState";
-import { firstMessage, type ProjectExcerpt } from "./projectContext";
+import { firstMessage, type ProjectExcerpt, projectExcerpt } from "./projectContext";
 import { keepSentPicture } from "./sentPictures";
 import { HEIC_FILE_NOTE, pictureType, SHRINKING_WORDS, ShrinkRefused, type Shrunk, shrinkImage } from "./shrink";
 import { canSign, isCancel, setupLabel, signerKind, signHint, tapWords } from "./signer";
@@ -675,9 +673,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       .flatMap(({ s }) => tree.childrenOf.get(s.key) ?? [])
       .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
     for (const s of [...families.map((n) => n.s), ...children]) {
-      const text = lastReplyOf(s);
-      if (!text || /\[redacted\]|https?:\/\/[^\s]+(?:[?&](?:token|auth|key|signature)=|@)/i.test(text)) continue;
-      out.set(s.key, { key: s.key, title: sessionTitle(s), text });
+      const excerpt = projectExcerpt(s, sessionTitle(s));
+      if (excerpt) out.set(s.key, excerpt);
     }
     return out;
   }, [project, sessions, hidden, arrangement]);
@@ -689,7 +686,6 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     ...eligible,
     ...[...candidates.values()].filter((x) => !eligible.some((y) => y.key === x.key)),
   ].slice(0, 5);
-  const excerptNames = childTitles(excerpts.map((x) => (arrangement.titles?.[x.key] ? "" : x.title)));
   const combined = firstMessage(text, eligible);
   // ----- start -----
   const canStart =
@@ -1121,7 +1117,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       {excerpts.length > 0 ? (
         <details className="ns-context">
           <summary>Include excerpts · {eligible.length || "None"}</summary>
-          {excerpts.map((x, i) => {
+          {excerpts.map((x) => {
             const source = sessions.get(x.key)!;
             return (
               <div key={x.key}>
@@ -1134,7 +1130,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
                       setPicks(e.target.checked ? [...eligible, x] : eligible.filter((y) => y.key !== x.key))
                     }
                   />
-                  <span>{excerptNames[i] || x.title}</span>
+                  <span>{x.title}</span>
                 </label>
                 <a href={hrefFor(sessionPath(source.harness, source.id))} target="_blank" rel="noreferrer">
                   Open
