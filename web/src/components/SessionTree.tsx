@@ -228,9 +228,11 @@ export const SessionTree = memo(function SessionTree({
   open,
   touch,
   between,
+  filter,
   foot,
 }: {
   open: SessionKey | null;
+  filter?: (s: SessionSummary) => boolean;
   touch: boolean;
   /** Drawn between New session and the list, outside its scroll (the touch sidebar's pages). */
   between?: ReactNode;
@@ -250,7 +252,10 @@ export const SessionTree = memo(function SessionTree({
     (s: SessionSummary) => isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
     [hidden],
   );
-  const all = useMemo(() => [...sessions.values()].filter((s) => !isEmptySession(s)), [sessions]);
+  const all = useMemo(
+    () => [...sessions.values()].filter((s) => !isEmptySession(s) && (!filter || filter(s))),
+    [sessions, filter],
+  );
   // Loaded as the Board is: the first snapshot is in, and an account's history is not
   // still coming into an empty list. Before that the headings stand with no rows and no
   // "None yet"; a reconnect keeps the rows it has (the store keeps them until the next
@@ -528,7 +533,6 @@ export const SessionTree = memo(function SessionTree({
   const active = groups.find((g) => g.key === focusProject) ?? priority[0];
   const chooseProject = (key: string) => {
     setSettings({ focusProject: key });
-    setFolded("p:" + key, false);
     setFinished(undefined);
   };
   const visibleGroups = focus && active ? [active] : moreProjects ? [...priority, ...others] : priority;
@@ -556,7 +560,7 @@ export const SessionTree = memo(function SessionTree({
       a.cwd &&
       projectGroups.find(
         (g) =>
-          !folded.has("p:" + g.key) &&
+          (focus || !folded.has("p:" + g.key)) &&
           g.roots.some(
             ({ s }) =>
               s.machine === name &&
@@ -667,11 +671,11 @@ export const SessionTree = memo(function SessionTree({
     }
     for (const pg of projectGroups) {
       const pk = `p:${pg.key}`;
-      if (folded.has(pk)) continue;
+      if (!focus && folded.has(pk)) continue;
       for (const n of pg.shown) walk(n, "sessions", pk, undefined, pg.key);
     }
     return out;
-  }, [pinned, folders, folderRoots, projectGroups, kidsOf, folded, allKids]);
+  }, [pinned, folders, folderRoots, projectGroups, kidsOf, folded, allKids, focus]);
 
   // ----- focus: one row in the tab order, the arrows walk the rest -----
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -757,6 +761,7 @@ export const SessionTree = memo(function SessionTree({
     const i = items.indexOf(here);
     const key = here.dataset.treeRow;
     const groupKey = here.dataset.groupRow;
+    if (focus && groupKey?.startsWith("p:") && ["Enter", " ", "ArrowLeft"].includes(e.key)) return;
     const kids = here.hasAttribute("data-has-kids");
     const isFolded = here.getAttribute("aria-expanded") === "false";
     let to: HTMLElement | undefined;
@@ -1161,11 +1166,12 @@ export const SessionTree = memo(function SessionTree({
     const chain: SessionKey[] = [];
     for (let k: SessionKey | undefined = key; k; k = tree.nodes.get(k)?.parent) chain.push(k);
     for (const k of chain.slice(also ? 0 : 1)) setFolded(k, false);
-    const target = also ?? key;
-    const parent = tree.nodes.get(target)?.parent;
-    if (parent) {
-      const at = (tree.nodes.get(parent)?.kids ?? []).findIndex((x) => x.s.key === target);
-      if (at >= KIDS_SHOWN) setAllKids((was) => new Set(was).add(parent));
+    const path = also ? [also, ...chain] : chain;
+    for (const [i, parent] of path.slice(1).entries()) {
+      const node = tree.nodes.get(parent);
+      if (node && kidsOf(node).findIndex((x) => x.s.key === path[i]) >= KIDS_SHOWN) {
+        setAllKids((was) => (was.has(parent) ? was : new Set(was).add(parent)));
+      }
     }
     const top = chain[chain.length - 1] ?? key;
     const fid = inFolder[top];
@@ -1180,7 +1186,7 @@ export const SessionTree = memo(function SessionTree({
           const root = tree.nodes.get(top);
           if (root && tree.sectionOf(root.s) === "done") setFinished(group.key);
         }
-        setFolded("p:" + group.key, false);
+        if (!focus) setFolded("p:" + group.key, false);
         if (others.includes(group)) setMoreProjects(true);
       }
     }
@@ -1407,6 +1413,7 @@ export const SessionTree = memo(function SessionTree({
     <button
       type="button"
       className="stree-others"
+      data-tree-nav=""
       aria-expanded={moreProjects}
       onClick={() => setMoreProjects((v) => !v)}
     >
@@ -1673,7 +1680,7 @@ export const SessionTree = memo(function SessionTree({
                 <StartingRows pending={starts.get("") ?? []} none={null} label={`${groupId}-sessions`} touch={touch} />
                 {projectGroups.map((pg, pi) => {
                   const pk = `p:${pg.key}`;
-                  const isFolded = folded.has(pk);
+                  const isFolded = !focus && folded.has(pk);
                   const pGroupId = `${groupId}-proj-${pi}`;
                   return (
                     <Fragment key={pg.key}>
@@ -1718,7 +1725,14 @@ export const SessionTree = memo(function SessionTree({
                                 aria-expanded={finished === pg.key}
                                 onClick={() => setFinished(finished === pg.key ? undefined : pg.key)}
                               >
-                                {finished === pg.key ? "Hide finished" : "Finished"} · {pg.done.length}
+                                <span
+                                  className="stree-group-chev"
+                                  data-folded={finished === pg.key ? undefined : ""}
+                                  aria-hidden="true"
+                                >
+                                  <Chevron />
+                                </span>
+                                Finished · {pg.done.length}
                               </button>
                             )}
                             {pg.shown
@@ -2159,7 +2173,7 @@ function ProjectGroupRow({
             aria-level={1}
             aria-posinset={index + 1}
             aria-setsize={total}
-            aria-expanded={!folded}
+            aria-expanded={focus ? undefined : !folded}
             aria-owns={!folded ? groupId : undefined}
             tabIndex={tab ? 0 : -1}
             className="stree-row stree-group-row stree-project-row"
@@ -2172,19 +2186,21 @@ function ProjectGroupRow({
             data-tip={touch ? undefined : tip}
             data-tip-wrap={touch ? undefined : ""}
             data-tip-side={touch ? undefined : "right"}
-            onClick={onToggleFold}
+            onClick={focus ? undefined : onToggleFold}
             onPointerDown={onTouchDown}
             onFocus={onFocus}
             {...menu}
           >
-            <span className="stree-group-chev" data-folded={folded ? "" : undefined} aria-hidden="true">
-              <Chevron />
-            </span>
+            {!focus && (
+              <span className="stree-group-chev" data-folded={folded ? "" : undefined} aria-hidden="true">
+                <Chevron />
+              </span>
+            )}
             <span className="stree-lead">
               <ProjectIcon />
             </span>
             <span id={groupId + "-label"} className="stree-title" dir="auto">
-              {focus && pairedLatest?.cwd ? pairedLatest.cwd : group.label}
+              {group.label}
             </span>
             <span className="stree-group-count num" aria-hidden="true">
               {group.count}
@@ -2222,6 +2238,11 @@ function ProjectGroupRow({
           </button>
         )}
       </div>
+      {focus && pairedLatest?.cwd && (
+        <div className="stree-path" dir="auto">
+          {pairedLatest.cwd}
+        </div>
+      )}
       {children}
     </div>
   );
@@ -2648,6 +2669,9 @@ const RowLine = memo(function RowLine({
       {!touch && away && s.machine && <AwayMark />}
       {touch && disclose}
       <span className="stree-lamp">
+        {summary && rolled === "needs_you" && s.state === "working" && (
+          <StateDot state="working" size={touch ? 12 : 10} decorative />
+        )}
         <Lamp s={s} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
       </span>
     </a>

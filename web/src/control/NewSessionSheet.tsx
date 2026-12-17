@@ -668,10 +668,13 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       (s) => !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
     );
     const tree = arrangeTree({ all: visible, arrangement });
-    const related = tree.roots
+    const families = tree.roots
       .filter(({ s }) => (arrangement.projectOverrides?.[s.key] ?? projectOf(s).key) === project)
-      .flatMap(({ s }) => [s, ...(tree.childrenOf.get(s.key) ?? [])]);
-    for (const s of related.sort((a, b) => b.lastAt.localeCompare(a.lastAt))) {
+      .sort((a, b) => b.s.lastAt.localeCompare(a.s.lastAt));
+    const children = families
+      .flatMap(({ s }) => tree.childrenOf.get(s.key) ?? [])
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+    for (const s of [...families.map((n) => n.s), ...children]) {
       const text = lastReplyOf(s);
       if (!text || /\[redacted\]|https?:\/\/[^\s]+(?:[?&](?:token|auth|key|signature)=|@)/i.test(text)) continue;
       out.set(s.key, { key: s.key, title: sessionTitle(s), text });

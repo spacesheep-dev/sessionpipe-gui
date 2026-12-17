@@ -688,7 +688,7 @@ export function Board() {
 
   const phone = usePhoneLayout();
   const regular = useRegular();
-  const compactProjects = phone && !regular && organized && !filtered;
+  const compactProjects = phone && !regular && organized;
   const filterState: BoardFilter = {
     machines,
     machine,
@@ -833,7 +833,7 @@ export function Board() {
         actions={
           <>
             <MoreButton build={view} label="View options" title={() => "Board"} />
-            <ComposeButton className="compose-btn--phone" />
+            {(!compactProjects || noMatch || !ready) && <ComposeButton className="compose-btn--phone" />}
           </>
         }
       />
@@ -890,7 +890,7 @@ export function Board() {
       <div className="board-list" ref={listRef} hidden={!ready || noMatch || undefined}>
         {ready && <OfflineLine machine={machine} hold={hold} />}
         {ready && compactProjects ? (
-          <SessionTree touch open={null} />
+          <SessionTree touch open={null} filter={filtered ? passes : undefined} />
         ) : ready && organized ? (
           <>
             {unmatchedPending.length > 0 && (

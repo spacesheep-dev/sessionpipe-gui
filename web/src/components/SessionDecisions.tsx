@@ -9,6 +9,7 @@ import { childTitles } from "../lib/sessionList";
 import { useLens } from "../lib/settings";
 import { openSession } from "../lib/split";
 import type { Tree } from "../lib/tree";
+import { ChevronIcon } from "./Icons";
 
 export function SessionDecisions({ tree, groups }: { tree: Tree; groups: ProjectGroup[] }) {
   const [expanded, setExpanded] = useState(false);
@@ -37,7 +38,9 @@ export function SessionDecisions({ tree, groups }: { tree: Tree; groups: Project
       >
         <span aria-hidden="true" className="stree-needs-dot" />
         {rows.length} {rows.length === 1 ? "decision" : "decisions"}
-        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+        <span className="stree-group-chev" data-folded={expanded ? undefined : ""} aria-hidden="true">
+          <ChevronIcon size={12} />
+        </span>
       </button>
       {expanded && (
         <div className="stree-questions">

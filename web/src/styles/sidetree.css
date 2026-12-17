@@ -1124,6 +1124,9 @@
   overflow: auto;
   overscroll-behavior: contain;
   margin: 0 8px 6px;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
 }
 .stree-decision {
   width: 100%;
@@ -1181,8 +1184,9 @@
   flex: none;
 }
 .stree-favorites [aria-pressed="true"] {
-  background: var(--bg-3);
-  color: var(--fg);
+  background: color-mix(in oklch, var(--tint) 12%, var(--bg-2));
+  box-shadow: inset 0 0 0 1px var(--tint);
+  color: var(--tint);
   font-weight: 600;
 }
 .stree-favorites [data-target] {
@@ -1204,4 +1208,26 @@
 }
 .board-list > .stree .stree-questions {
   max-height: 32dvh;
+}
+
+.stree-path {
+  padding: 0 10px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  color: var(--fg-2);
+}
+.stree:not(.stree--touch) .stree-row[data-has-kids] .stree-disc {
+  opacity: 1;
+}
+.stree:not(.stree--touch) .stree-row[data-has-kids] .stree-lead .glyph-wrap {
+  opacity: 0;
+}
+.stree-decision:last-child {
+  border-bottom: none;
+}
+.stree-lamp:has(> :nth-child(2)) {
+  height: auto;
+  gap: 4px;
 }
