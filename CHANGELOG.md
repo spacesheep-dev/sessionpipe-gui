@@ -8,6 +8,8 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ### Fixed
 
+- **A feed cursor with a stray non-Latin-1 character reads the same on every Node.** Such a
+  character is skipped, as Node 22.24 does, instead of being read by its low byte.
 - **Project starts.** Excerpts are quoted and cleaned before they go into a new
   session's first message. The picker shows full session titles and completed
   replies. An ellipsis marks replies at the preview limit. Excerpts with web

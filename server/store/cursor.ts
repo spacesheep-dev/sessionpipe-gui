@@ -12,13 +12,15 @@ export const encodeCursor = (r: { t: number; no: number }): string =>
   btoa(`${r.t}.${r.no}`).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /** base64 or base64url to a byte string, the way Node's Buffer decodes it: a character
- *  outside both alphabets is skipped (Node reads only a character's low byte, so it is
- *  taken the same way here), the first `=` ends the text, and a lone last character is
- *  dropped. atob alone throws on all three. */
+ *  outside both alphabets is skipped (one above Latin-1 too, as Node 22.24 does: never
+ *  its low byte, which could read as "=" or a letter), the first `=` ends the text, and a
+ *  lone last character is dropped. atob alone throws on all three. */
 function decodeBase64url(c: string): string {
   let s = "";
   for (let i = 0; i < c.length; i++) {
-    const ch = String.fromCharCode(c.charCodeAt(i) & 0xff);
+    const code = c.charCodeAt(i);
+    if (code > 0xff) continue;
+    const ch = String.fromCharCode(code);
     if (ch === "=") break;
     if (!ALPHABET.test(ch)) continue;
     s += ch === "-" ? "+" : ch === "_" ? "/" : ch;
