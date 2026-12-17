@@ -37,7 +37,7 @@ import {
 import { createPortal } from "react-dom";
 import { useBehind } from "../account/current";
 import { usePendingStarts } from "../control/hooks";
-import { openNewSession } from "../control/newSessionState";
+import { canStartHere, openNewSession } from "../control/newSessionState";
 import { useHideKeys, useStore, useUnreadKeys } from "../data/hooks";
 import {
   type ArrangeSource,
@@ -60,7 +60,7 @@ import { isHidden, useHidden } from "../lib/hidden";
 import { isUnread } from "../lib/marks";
 import { sessionItems, sessionMenuSubtitle, sessionMenuTitle, sessionRowTip } from "../lib/menus";
 import { calmNextCommit, reducedMotion, useFlip, useHeldOrder, useListHold } from "../lib/motion";
-import { groupByProject, type ProjectGroup, projectOf } from "../lib/projects";
+import { groupByProject, type ProjectGroup, projectOf, projectStart } from "../lib/projects";
 import { hrefFor, sessionPath } from "../lib/router";
 import { childTitles, SHELF_SIZE, shelfRows, shelves } from "../lib/sessionList";
 import { hintFor, useShortcut } from "../lib/shortcuts";
@@ -531,6 +531,28 @@ export const SessionTree = memo(function SessionTree({
       return { ...g, shown: shelfRows(ordered, expanded.has(g.key), revealed) };
     });
   }, [visibleGroups, heldRoots, hold, expanded, revealed]);
+  const { pending, paired } = usePendingStarts();
+  const starts = new Map<string, ControlActivity[]>();
+  for (const a of pending) {
+    const name = paired.find((m) => m.control?.machineId === a.machineId)?.name;
+    const pg =
+      a.cwd &&
+      projectGroups.find(
+        (g) =>
+          !folded.has("p:" + g.key) &&
+          g.roots.some(
+            ({ s }) =>
+              s.machine === name &&
+              projectOf(s).key === g.key &&
+              s.cwd &&
+              projectOf({ cwd: s.cwd }).key === projectOf({ cwd: a.cwd }).key,
+          ),
+      );
+    const id = pg ? pg.key : "";
+    const list = starts.get(id) ?? [];
+    list.push(a);
+    starts.set(id, list);
+  }
   const toggleStar = (g: ProjectGroup, on: boolean) => {
     calmNextCommit();
     if (on) setFolded("p:" + g.key, false);
@@ -1573,6 +1595,7 @@ export const SessionTree = memo(function SessionTree({
             </h2>
             {empty ? (
               <StartingRows
+                pending={pending}
                 touch={touch}
                 none={loaded ? (all.length > 0 ? "All hidden on this device" : "None yet") : null}
                 label={`${groupId}-sessions`}
@@ -1585,7 +1608,7 @@ export const SessionTree = memo(function SessionTree({
                 onKeyDown={onKey}
                 ref={listRef}
               >
-                <StartingRows touch={touch} />
+                <StartingRows pending={starts.get("") ?? []} touch={touch} />
                 {projectGroups.map((pg, pi) => {
                   const pk = `p:${pg.key}`;
                   const isFolded = folded.has(pk);
@@ -1618,6 +1641,7 @@ export const SessionTree = memo(function SessionTree({
                         {!isFolded && (
                           // biome-ignore lint/a11y/useSemanticElements: a tree's group of treeitems (WAI-ARIA tree pattern), not a form's fieldset
                           <div className="stree-group-body" role="group" id={pGroupId} aria-label={pg.label}>
+                            <StartingRows pending={starts.get(pg.key) ?? []} touch={touch} />
                             {pg.shown.map((n, i) =>
                               row(n, "sessions", i + 1, pg.shown.length, undefined, undefined, pk),
                             )}
@@ -1995,20 +2019,11 @@ function ProjectGroupRow({
 }) {
   const onTouchDown = useTouchMenu(touch);
   // Only offer "New session in …" when at least one session in the project runs on a paired machine.
-  let pairedLatest: SessionSummary | undefined;
-  let pairedTime = -1;
-  for (const n of group.roots) {
-    const s = n.s;
-    if (projectOf(s).key !== group.key || !s.cwd || !s.machine || !machines.get(s.machine)?.control) continue;
-    const t = Date.parse(s.lastAt || s.startedAt) || 0;
-    if (!pairedLatest || t > pairedTime) {
-      pairedLatest = s;
-      pairedTime = t;
-    }
-  }
+  const pairedLatest = projectStart(group, (s) => canStartHere(s, machines.get(s.machine ?? "")));
   const startInProject = () => {
     if (!pairedLatest) return;
     openNewSession({
+      projectKey: group.key,
       machine: pairedLatest.machine,
       ...(pairedLatest.harness ? { harness: pairedLatest.harness } : {}),
       ...(pairedLatest.cwd ? { cwd: pairedLatest.cwd } : {}),
@@ -2038,7 +2053,13 @@ function ProjectGroupRow({
     { title: () => group.label, subtitle: () => group.subtitle ?? "" },
   );
   const rolled = folded && group.loud !== "none" ? group.loud : undefined;
-  const tip = group.subtitle ? `${group.label}\n${group.subtitle}` : group.label;
+  const tip = [
+    group.label,
+    group.subtitle,
+    pairedLatest ? null : "Pair a computer with a permitted project folder to start here.",
+  ]
+    .filter(Boolean)
+    .join("\n");
   return (
     <div role="none" className="stree-item stree-group-item stree-shelf">
       <div
@@ -2124,9 +2145,18 @@ function ProjectGroupRow({
  *  opening its session, never dragged. Keyed by the session's key, as its real row will
  *  be (data-flip), so that row takes the same place with nothing sliding. With no rows to
  *  stand among (`none` set or null), it is the list itself, or the words for an empty one.
- *  Its own component: the control activity it reads redraws only these rows. */
-function StartingRows({ touch, none, label }: { touch: boolean; none?: string | null; label?: string }) {
-  const { pending } = usePendingStarts();
+ *  A start without a visible destination stays at the top until it arrives. */
+function StartingRows({
+  touch,
+  none,
+  label,
+  pending,
+}: {
+  touch: boolean;
+  none?: string | null;
+  label?: string;
+  pending: ControlActivity[];
+}) {
   const rows = pending.map((a) => <StartingRow key={a.session} a={a} touch={touch} />);
   if (none === undefined) return rows;
   if (pending.length === 0) return none ? <p className="stree-none">{none}</p> : null;

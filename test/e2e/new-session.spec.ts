@@ -607,7 +607,7 @@ test("the shelf signs the exact preview including only chosen reply excerpts", a
   await expect(preview).toHaveText("Review invoices");
   await d.locator(".ns-context summary").click();
   await d.getByRole("checkbox", { name: "Check totals" }).check();
-  const expected = "Review invoices\n\nRelated session excerpts\n\nCheck totals\nAmounts match.";
+  const expected = "Review invoices\n\nRelated session excerpts\nCheck totals\nAmounts match.";
   expect(await preview.textContent()).toBe(expected);
   await d.locator("[data-ns-text]").fill("x".repeat(20000));
   await expect(d.locator("[data-ns-start]")).toBeDisabled();

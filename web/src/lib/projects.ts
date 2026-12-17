@@ -239,3 +239,10 @@ export function projectFromKey(key: string): ProjectInfo {
     key.startsWith("repo:") ? { repo: key.slice(5) } : key.startsWith("cwd:") ? { cwd: key.slice(4) } : {},
   );
 }
+
+export function projectStart(group: ProjectGroup, eligible: (s: SessionSummary) => boolean) {
+  return group.roots
+    .map((n) => n.s)
+    .filter((s) => !!s.cwd && projectOf(s).key === group.key && eligible(s))
+    .sort((a, b) => b.lastAt.localeCompare(a.lastAt))[0];
+}

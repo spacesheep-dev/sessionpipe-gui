@@ -838,3 +838,61 @@
 .ns-mode-err {
   color: var(--needs-fg);
 }
+.ns-project {
+  padding: 10px 20px;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  border-top: var(--hairline) solid var(--line);
+}
+.ns-project summary {
+  cursor: pointer;
+  color: var(--fg);
+  padding: 6px 0;
+}
+.ns-project summary span {
+  float: right;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.ns-project summary [data-over] {
+  color: var(--needs);
+}
+.ns-context > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 6px 0;
+}
+.ns-context label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.ns-context label span,
+.ns-context small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-context small {
+  grid-column: 1 / -1;
+  padding-left: 23px;
+  color: var(--fg-2);
+}
+.ns-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20vh;
+  overflow: auto;
+  margin: 4px 0;
+  padding: 10px;
+  background: var(--bg-3);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--fg);
+}
+.ns-sheet--phone .ns-project summary,
+.ns-sheet--phone .ns-context label {
+  min-height: 44px;
+}

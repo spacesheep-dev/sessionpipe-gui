@@ -48,7 +48,7 @@ import {
 import { machineHome, tildify } from "../control/folders";
 import { useAnswersOut, usePendingStarts } from "../control/hooks";
 import { ComposeButton } from "../control/NewSession";
-import { aliasHidden, openNewSession, setBoardFilter } from "../control/newSessionState";
+import { aliasHidden, canStartHere, openNewSession, setBoardFilter } from "../control/newSessionState";
 import { useStartTitles } from "../control/Starting";
 import { cliCommand } from "../control/words";
 import {
@@ -77,7 +77,7 @@ import { type LabelFilter, labelName, labelPasses, labelQuery, requestLabelRenam
 import { isUnread, setUnread } from "../lib/marks";
 import { calmNextCommit, type Held, useFlip, useHeldOrder, useListHold, usePresence } from "../lib/motion";
 import { accountMode, apiFetch } from "../lib/net";
-import { groupByProject, type ProjectGroup, projectOf } from "../lib/projects";
+import { groupByProject, type ProjectGroup, projectOf, projectStart } from "../lib/projects";
 import { pageBarBottom, useResizeAnchor } from "../lib/resizeAnchor";
 import { Link, navigate, searchAll, sessionPath } from "../lib/router";
 import { type BoardGroup, type Lens, setMode, setSettings, useAppSettings, useLens } from "../lib/settings";
@@ -436,7 +436,7 @@ export function Board() {
   );
 
   const unreadOf = useCallback((s: SessionSummary) => isUnread(s, marks), [marks]);
-  const pairedNames = useMemo(() => new Set(paired.map((m) => m.name)), [paired]);
+
   const activeHeld = useMemo(() => {
     const list: Held<SessionSummary>[] = [];
     for (const st of SESSION_STATES) if (st !== "done") list.push(...groups.get(st)!);
@@ -958,17 +958,12 @@ export function Board() {
               const isFolded = folded.has(foldKey);
               const starting = projectStarts.get(pg.key) ?? [];
               const items = pg.roots.map((n) => activeByKey.get(n.s.key)).filter((h): h is Held<SessionSummary> => !!h);
-              let pairedLatest: SessionSummary | undefined;
-              let pairedTime = -1;
-              for (const n of pg.roots) {
-                const s = n.s;
-                if (projectOf(s).key !== pg.key || !s.cwd || !s.machine || !pairedNames.has(s.machine)) continue;
-                const t = Date.parse(s.lastAt || s.startedAt) || 0;
-                if (!pairedLatest || t > pairedTime) {
-                  pairedLatest = s;
-                  pairedTime = t;
-                }
-              }
+              const pairedLatest = projectStart(pg, (s) =>
+                canStartHere(
+                  s,
+                  paired.find((m) => m.name === s.machine),
+                ),
+              );
               const loud = starting.length > 0 ? louder(pg.loud, "working") : pg.loud;
               return (
                 <OrgProjectGroup
@@ -1464,6 +1459,7 @@ function OrgProjectGroup({
   const startInProject = () => {
     if (!pairedLatest) return;
     openNewSession({
+      projectKey: group.key,
       machine: pairedLatest.machine,
       ...(pairedLatest.harness ? { harness: pairedLatest.harness } : {}),
       ...(pairedLatest.cwd ? { cwd: pairedLatest.cwd } : {}),

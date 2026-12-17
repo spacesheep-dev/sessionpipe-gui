@@ -15,13 +15,15 @@ let mockLimits: LimitsEntry[] = [];
 let mockSessions = new Map<string, SessionSummary>();
 let mockPhone = false;
 
-vi.mock("../data/hooks", () => ({
+vi.mock("../data/hooks", async (original) => ({
+  ...(await original<typeof import("../data/hooks")>()),
   useMachines: () => mockMachines,
   useLimits: () => mockLimits,
   useListedSessions: () => mockSessions,
-  useAppState: () => ({ snapshotAt: NOW }),
+  useAppState: () => ({ snapshotAt: NOW, arrangement: { pinned: [], placed: {} } }),
 }));
-vi.mock("../lib/device", () => ({
+vi.mock("../lib/device", async (original) => ({
+  ...(await original<typeof import("../lib/device")>()),
   usePhoneLayout: () => mockPhone,
   useSelectSheet: () => false,
   safeSides: () => ({ left: 0, right: 0 }),
@@ -30,11 +32,13 @@ vi.mock("../lib/time", async (orig) => {
   const actual = await orig<typeof import("../lib/time")>();
   return { ...actual, useNow: () => NOW };
 });
-vi.mock("./hooks", () => ({
+vi.mock("./hooks", async (original) => ({
+  ...(await original<typeof import("./hooks")>()),
   useRpId: () => "localhost",
   useGrant: () => ({ exp: NOW + H, refresh: () => {} }),
 }));
-vi.mock("../account/sendable", () => ({
+vi.mock("../account/sendable", async (original) => ({
+  ...(await original<typeof import("../account/sendable")>()),
   useSendStates: () => () => ({ kind: "ok" }),
 }));
 vi.mock("./signer", async (orig) => {
