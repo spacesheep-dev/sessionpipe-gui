@@ -5,8 +5,20 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 export const FOLDED_KEY = "sessionpipe-gui.sidebar.folded";
-/** Folded parents / groups remembered at most (the oldest go first). */
+/** Non-group fold entries remembered at most (the oldest go first); p:/f: group folds stay outside this cap. */
 const FOLDED_MAX = 500;
+
+const isGroupFold = (key: string): boolean => key.startsWith("p:") || key.startsWith("f:");
+
+function bound(next: ReadonlySet<string>): ReadonlySet<string> {
+  const groups: string[] = [];
+  const rest: string[] = [];
+  for (const k of next) {
+    if (isGroupFold(k)) groups.push(k);
+    else rest.push(k);
+  }
+  return rest.length <= FOLDED_MAX ? next : new Set([...groups, ...rest.slice(-FOLDED_MAX)]);
+}
 
 function readFolded(): ReadonlySet<string> {
   try {
@@ -22,15 +34,16 @@ const listeners = new Set<() => void>();
 
 function persist(next: ReadonlySet<string>): void {
   try {
-    localStorage.setItem(FOLDED_KEY, JSON.stringify([...next].slice(-FOLDED_MAX)));
+    localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]));
   } catch {
     // a private window: folded for this visit
   }
 }
 
 function commit(next: ReadonlySet<string>): void {
-  current = next;
-  persist(next);
+  const bounded = bound(next);
+  current = bounded;
+  persist(bounded);
   for (const l of listeners) l();
 }
 
@@ -87,7 +100,7 @@ export function useTreeFolds(parents: readonly string[]) {
   const many = useCallback((keys: readonly string[], fold: boolean) => {
     const next = new Set(current);
     for (const k of keys) {
-      if (k.startsWith("p:") || k.startsWith("f:")) {
+      if (isGroupFold(k)) {
         if (fold) next.add(k);
         else next.delete(k);
       } else {
