@@ -9,6 +9,7 @@ import { CommandWell, EmptyState } from "../components/bits";
 import { NEW_WORDS } from "./accountWords.new";
 import { channel, invoke } from "./bridge";
 import { type StartState, startStep } from "./logic";
+import { keepLooking } from "./shell";
 import "./native.css";
 
 interface Receiver {
@@ -132,6 +133,11 @@ export function StartDetails({ detail }: { detail: string }) {
  *  both), and Return on "Try again" would then do nothing. */
 export function StartRow({ here }: { here: string }) {
   const { start, busy, begin } = useStartHere();
+  // This Mac's service may be coming up right now (the app restarts it after an update):
+  // the welcome keeps looking in every state, and opens the board the moment it answers.
+  // `busy` has its own look, with its two-minute limit.
+  const looking = start.kind !== "busy";
+  useEffect(() => (looking ? keepLooking() : undefined), [looking]);
   // A start that failed has a line to show; one still loading is no error.
   const error = start.kind === "failed" && start.detail !== undefined;
   return (

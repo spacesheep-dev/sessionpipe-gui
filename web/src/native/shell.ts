@@ -134,6 +134,32 @@ export async function useLocalReceiver(): Promise<boolean> {
   }
 }
 
+/** How often the welcome looks for this machine's receiver (keepLooking). */
+export const LOOK_MS = 2000;
+
+/** The welcome, while this machine's service may still be coming up: looks for its
+ *  receiver every LOOK_MS and selects the first one that answers (the shell then opens the
+ *  board on it). After an update the app restarts its service, and a big board takes a
+ *  minute to load: one look at launch can land inside that minute and leave the welcome up
+ *  on a Mac whose sessionpipe is fine. Returns a stop. */
+export function keepLooking(): () => void {
+  let on = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const look = async () => {
+    if (!on) return;
+    if (await useLocalReceiver()) {
+      on = false;
+      return;
+    }
+    if (on) timer = setTimeout(() => void look(), LOOK_MS);
+  };
+  timer = setTimeout(() => void look(), LOOK_MS);
+  return () => {
+    on = false;
+    clearTimeout(timer);
+  };
+}
+
 /** Android's WebView has no env(safe-area-inset-*) for the system bars, so the shell's
  *  `spInsets` (MainActivity.kt) says them, "top right bottom left" in CSS px, and fires
  *  `sp-insets` when they change. The stylesheets read them as --safe-*. */

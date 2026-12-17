@@ -6,6 +6,21 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-17
+
+### Fixed
+
+- **A session whose events fail to load says why.** When the request for a session's
+  events failed, the page hid the error and showed "No events at this tier.", which read
+  like the tier lens hiding everything. It now says "This session's events didn't load:"
+  with the reason and a **Try again** button, and an empty session says "No events yet."
+- **The desktop welcome no longer sticks after an update.** On a new version's first
+  launch the app restarts its background service, and a big board takes about a minute
+  to load. The welcome looked for the service once, so a launch inside that minute showed
+  "Where are your sessions?" on a Mac whose sessionpipe was fine, and Start then waited
+  on a fresh install. The welcome now keeps looking every two seconds and opens the board
+  as soon as the service answers.
+
 ## [0.9.4] - 2026-12-17
 
 ### Changed
@@ -2650,7 +2665,9 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.4...v0.9.5
+[0.9.4]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.0...v0.9.1

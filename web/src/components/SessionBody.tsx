@@ -1513,6 +1513,16 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
             </p>
           )}
           {error && s && events.length > 0 && <p className="page-note is-err">{error}</p>}
+          {/* Nothing came back because the request failed: say why, rather than an empty
+              timeline that reads like a lens hiding everything. */}
+          {error && s && events.length === 0 && !loading && (
+            <p className="page-note is-err sess-load-err" role="alert">
+              This session&rsquo;s events didn&rsquo;t load: {error}{" "}
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setReload((n) => n + 1)}>
+                Try again
+              </button>
+            </p>
+          )}
           {waiting && (
             <p className="page-note sess-waiting">
               {waiting.replace(/^w/, "W")}; each one wakes the session when it finishes.
@@ -1560,8 +1570,8 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
               />
             ))}
             {s && <AskRows sent={askedFromHere} delegations={s.delegations ?? []} chat={chat} />}
-            {!loading && s && visible.length === 0 && rows.length === 0 && (
-              <li className="page-note">No events at this tier.</li>
+            {!loading && !error && s && visible.length === 0 && rows.length === 0 && (
+              <li className="page-note">{events.length > 0 ? "No events at this tier." : "No events yet."}</li>
             )}
             {/* A chat with nothing said yet (only the session's start): say so where the
                 first message will land, rather than leave the column blank. */}
