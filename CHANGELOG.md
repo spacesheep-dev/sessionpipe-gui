@@ -6,6 +6,16 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Project starts.** Excerpts are quoted and cleaned before they go into a new
+  session's first message. The picker shows full session titles and completed
+  replies. An ellipsis marks replies at the preview limit. Excerpts with web
+  links or recognizable access keys stay out of the picker.
+- **Project shelves.** In Focus, a dragged session lands on the starred project
+  you drop it on. Folded projects and folders stay closed after a restart,
+  even after you open hundreds of session families.
+
 ## [0.9.6] - 2026-12-17
 
 ### Added
