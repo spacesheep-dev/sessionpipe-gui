@@ -71,7 +71,7 @@ describe("targetAt", () => {
     expect(targetAt(rows, 170, "c:a", none, zones)).toBeNull();
   });
 
-  it("targets custom folder headers, root edges inside folders, and returns to top on project headings", () => {
+  it("targets custom folder headers, root edges inside folders, and keeps the drop project", () => {
     const folderRows: RowBox[] = [
       { key: "c:f1", top: 130, bottom: 158, level: 0, group: "folder", folderId: "f_work" },
       { key: "c:a", top: 230, bottom: 258, level: 0, group: "sessions" },
@@ -79,7 +79,7 @@ describe("targetAt", () => {
     const folderZones = {
       folders: [{ folderId: "f_work", top: 100, bottom: 128 }],
       sessions: { top: 170, bottom: 194 },
-      projects: [{ top: 198, bottom: 226 }],
+      projects: [{ projectKey: "cwd:~/atlas", top: 198, bottom: 226 }],
       bottom: 400,
     };
     // On folder header -> folder target.
@@ -88,8 +88,10 @@ describe("targetAt", () => {
     expect(targetAt(folderRows, 132, "c:a", none, folderZones)).toEqual({ kind: "folder", folderId: "f_work" });
     // Middle of a row inside a folder -> nests under that row.
     expect(targetAt(folderRows, 144, "c:a", none, folderZones)).toEqual({ kind: "on", key: "c:f1" });
-    // Project header -> returns foldered session to unfoldered Sessions (top).
-    expect(targetAt(folderRows, 212, "c:f1", none, folderZones)).toEqual({ kind: "top" });
+    expect(targetAt(folderRows, 212, "c:f1", none, folderZones)).toEqual({
+      kind: "project",
+      projectKey: "cwd:~/atlas",
+    });
   });
 });
 

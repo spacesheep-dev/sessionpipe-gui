@@ -393,3 +393,26 @@ describe("folder CRUD and atomic Undo", () => {
     rememberCustomTitles(undefined);
   });
 });
+
+it("moves a child to a project, then restores its override on Undo after attaching, filing or pinning", () => {
+  const dest = "cwd:~/atlas";
+  const first = plan(NONE, B.key, { kind: "project", projectKey: dest })!;
+  expect(first?.patch).toEqual({ placed: { [B.key]: null }, projectOverrides: { [B.key]: dest } });
+  const original = { ...EMPTY_ARRANGEMENT, folders: [{ id: "f_work", name: "Work" }] };
+  const apply = (arr: Arrangement, p: Parameters<typeof applyArrangement>[1]) => applyArrangement(arr, p, () => true);
+  const moved = apply(original, first.patch);
+  expect(apply(moved, first.undo)).toMatchObject({ placed: {} });
+  for (const move of [
+    { kind: "pin" },
+    { kind: "folder", folderId: "f_work" },
+    { kind: "under", parent: C.key },
+    { kind: "top" },
+  ] as const) {
+    const step = plan(moved, B.key, move)!;
+    const next = apply(moved, step.patch);
+    expect(next.projectOverrides).toBeUndefined();
+    const back = apply(next, step.undo);
+    expect(back.projectOverrides).toEqual(moved.projectOverrides);
+    expect(back.placed).toEqual(moved.placed);
+  }
+});
