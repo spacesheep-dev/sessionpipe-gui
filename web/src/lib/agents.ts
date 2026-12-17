@@ -14,7 +14,7 @@ import { dur } from "./time";
 
 export { AGENT_TAB_SEP, agentTabKey, parseTab } from "./split";
 
-/** The §5.1 glyph an agent draws: running turns, stale is dashed, done is a check. */
+/** The §5.1 glyph an agent draws: running turns, stale shows a clock, done is a check. */
 export const agentGlyph = (a: Pick<AgentRun, "state">): SessionState =>
   a.state === "running" ? "working" : a.state === "stale" ? "stale" : "done";
 

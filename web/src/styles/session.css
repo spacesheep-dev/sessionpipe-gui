@@ -37,15 +37,14 @@ html:has(.main > .session),
    message waits for it), so its own rings, a press under way and the prompt's disc, are
    left as they are. */
 [data-stream="down"] .session :is(.dot, .spinner),
+[data-stream="down"] .panel :is(.panel-head, .tab) > .dot,
 .session[data-machine="offline"] :is(.dot, .spinner):not(.sess-ctl *) {
-  animation-play-state: paused;
   opacity: 0.55;
 }
-/* A session's events keep coming while its computer is offline (lib/offline.ts), so a
-   glyph that changes still settles in or draws its check, its first animation (shared.css
-   `.dot--arrive`); only a ring's turn stands. */
-.session[data-machine="offline"] .dot--arrive:not(.sess-ctl *) {
-  animation-play-state: running, paused;
+[data-stream="down"] .session :is(.dot--working, .spinner),
+[data-stream="down"] .panel :is(.panel-head, .tab) > .dot--working,
+.session[data-machine="offline"] :is(.dot--working, .spinner):not(.sess-ctl *) {
+  animation-play-state: paused;
 }
 .session {
   /* Where a row's text starts: a 16 px glyph, then 8 px. When a row happened is its turn
@@ -129,9 +128,6 @@ html:has(.main > .session),
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-.sess-title > .dot {
-  flex: none;
 }
 .sess-title-text {
   min-width: 0;

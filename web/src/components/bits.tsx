@@ -21,10 +21,29 @@ import { copyText } from "../lib/clipboard";
 import { endCuts, harnessMark, leadMidCut, STATE_HINT, STATE_LABEL } from "../lib/format";
 import { MEASURE_EVENT } from "../lib/giveWay";
 import { HARNESS_ICONS } from "../lib/harnessIcons";
-import { syncSpins } from "../lib/spin";
+import { syncSpin } from "../lib/spin";
 import { ago, durCoarse, ms, since, tickFor, useNow } from "../lib/time";
 import { CheckIcon, CopyIcon, SearchIcon } from "./Icons";
 import { Select } from "./Select";
+
+const statusMarks = {
+  needs_you: null,
+  working: (
+    <>
+      <circle cx="5" cy="5" r="4.1" opacity="0.22" />
+      <path d="M9.1 5A4.1 4.1 0 1 1 2.1 2.1" strokeWidth="1.8" />
+    </>
+  ),
+  stale: (
+    <>
+      <circle cx="5" cy="5" r="4.3" />
+      <path d="M5 2.6V5h1.9" />
+    </>
+  ),
+  idle: <circle cx="5" cy="5" r="3.5" />,
+  done: <path d="M1.5 5.3 4 7.7 8.6 2.6" strokeWidth="1.65" />,
+  unread: <circle cx="5" cy="5" r="2.5" fill="currentColor" stroke="none" />,
+} satisfies Record<SessionState | "unread", ReactNode>;
 
 /** The status glyph (styles/shared.css `.dot`): the one signal a row shows for its state.
  *  `decorative` when the state's word is already said beside it (visibly or sr-only). */
@@ -50,26 +69,44 @@ export function StateDot({
     prev.current = state;
     setChanges((n) => n + 1);
   }, [state]);
-  // A ring that starts turns on the one clock every other ring keeps (lib/motion.ts).
-  useLayoutEffect(() => {
-    if (state === "working") syncSpins();
-  }, [state, changes]);
   // Needs-you discs step up to 12 px visually on standard 10 px rows (negative 1 px margin
   // preserves the 10 px layout slot so adjacent words never shift on state transitions).
   const grown = state === "needs_you" && size === 10;
   const style = grown ? { width: 12, height: 12, margin: -1 } : { width: size, height: size };
   const filled = unread && (state === "idle" || state === "done");
   const cls = `dot dot--${state}${filled ? " dot--unread" : ""}${changes ? " dot--arrive" : ""}`;
-  if (decorative) return <span key={changes} className={cls} style={style} aria-hidden="true" />;
+  const mark = statusMarks[filled ? "unread" : state];
+  const accessible = decorative
+    ? { "aria-hidden": true }
+    : {
+        role: "img",
+        "aria-label": filled ? "Unread" : STATE_LABEL[state],
+        title: filled ? "Unread" : STATE_HINT[state],
+      };
   return (
     <span
       key={changes}
       className={cls}
       style={style}
-      role="img"
-      aria-label={STATE_LABEL[state]}
-      title={STATE_HINT[state]}
-    />
+      {...accessible}
+      onAnimationStart={(event) => {
+        if (event.animationName === "spin" && event.target === event.currentTarget) syncSpin(event.currentTarget);
+      }}
+    >
+      {mark && (
+        <svg
+          viewBox="0 0 10 10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          {mark}
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -728,7 +765,7 @@ export function CommandWell({
 export function Listening({ children, label = "Listening" }: { children?: ReactNode; label?: string }) {
   return (
     <p className="listening" role="status">
-      <span className="dot dot--working" style={{ width: 10, height: 10 }} aria-hidden="true" />
+      <StateDot state="working" decorative />
       <span className="listening-text">
         {label}
         {children ? <span className="listening-detail"> · {children}</span> : null}

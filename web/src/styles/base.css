@@ -310,8 +310,7 @@ kbd {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .spinner,
-  .dot--working {
+  .spinner {
     animation-duration: 1.6s !important;
     animation-iteration-count: infinite !important;
   }

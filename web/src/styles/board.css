@@ -216,9 +216,9 @@
 .card-unread-tab {
   display: inline-block;
   flex: none;
-  width: 3px;
+  width: 2px;
   height: 8px;
-  border-radius: 1.5px;
+  border-radius: 1px;
   background: var(--tint);
 }
 .card--done .card-title {
@@ -898,7 +898,7 @@
   color: var(--fg-3);
 }
 /* What it is doing is not known while nothing arrives: the rings stop where they are. */
-.board--down .dot {
+.board--down .dot--working {
   animation-play-state: paused;
 }
 .board--down .card-state,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // A subagent as one row, the grammar every list shares (ORGANIZE-SPEC.md §4.1): the agent
-// glyph (the status glyph at 8 px: turning while it runs, dashed when it went quiet, a
+// glyph (the status glyph at 8 px: turning while it runs, a clock when quiet, a
 // check once done), "Type · description", then what it is doing now or how long it ran.
 // On the board it hangs off its parent on the tree guide; a click or Enter opens it beside.
 // Nothing it shows is guessed: no tools for a harness that does not mark them, no

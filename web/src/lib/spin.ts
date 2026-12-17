@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// Owned by: web. One clock for every working ring: StateDot (components/bits.tsx) calls it
-// when a ring starts, the stream mark (data/hooks.ts) when the stream comes back. It
-// imports nothing, so the glyphs can use it anywhere.
 
-let queued = false;
+/** Offset the orbit to the document clock. CSS owns playback, including pause and resume. */
+export function syncSpin(element: HTMLElement): void {
+  if (typeof CSSAnimation === "undefined" || !element.classList.contains("dot--working")) return;
+  const spin = element.getAnimations?.().find((a) => a instanceof CSSAnimation && a.animationName === "spin");
+  if (spin?.playState !== "running") return;
+  // Resuming a paused orbit gives it a new start time once the browser commits the frame.
+  spin.ready.then(
+    () => {
+      if (!element.isConnected || spin.playState !== "running") return;
+      const start = spin.startTime;
+      const duration = spin.effect?.getComputedTiming().duration;
+      if (typeof start === "number" && typeof duration === "number" && duration > 0)
+        element.style.setProperty("--spin-delay", `${-(start % duration)}ms`);
+    },
+    () => {
+      // A state change can cancel a pending orbit.
+    },
+  );
+}
 
-/** Every turning ring in the window on one phase: each running `spin` animation (the
- *  working glyph, the spinner) starts at the document clock's origin, so a column of them
- *  turns as one instead of rippling. Coalesced within a turn so a snapshot mounting many
- *  rings scans `document.getAnimations()` once. */
-export function syncSpins(): void {
-  if (typeof document === "undefined" || typeof document.getAnimations !== "function") return;
-  if (queued) return;
-  queued = true;
-  queueMicrotask(() => {
-    queued = false;
-    for (const a of document.getAnimations())
-      if ((a as CSSAnimation).animationName === "spin" && a.playState === "running") a.startTime = 0;
-  });
+/** Rejoin the other orbits after a connection comes back. */
+export function syncSpins(root: ParentNode = document): void {
+  for (const dot of root.querySelectorAll<HTMLElement>(".dot--working")) syncSpin(dot);
 }

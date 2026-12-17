@@ -28,8 +28,9 @@ const stock = { light, dark: { ...light, ...forced } };
 const def = BUILTIN_SKINS.find((s) => s.id === DEFAULT_SKIN_ID)!;
 
 /** sRGB → OKLab, with optional Machado (2009) severity 1.0 CVD matrix in linear sRGB. */
-const CVD: Record<"normal" | "deutan" | "tritan", readonly number[]> = {
+const CVD: Record<"normal" | "protan" | "deutan" | "tritan", readonly number[]> = {
   normal: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  protan: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
   deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
   tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039],
 };
@@ -100,7 +101,12 @@ describe("the brand's colour rules, in every shipped skin and scheme", () => {
       expect(dist(t["--err"]!, t["--needs"]!, "deutan"), "error vs accent, deutan").toBeGreaterThanOrEqual(0.1);
       expect(dist(t["--err"]!, t["--needs"]!, "tritan"), "error vs accent, tritan").toBeGreaterThanOrEqual(0.1);
       expect(dist(t["--tint"]!, t["--needs"]!), "phone control tint vs accent, OKLab").toBeGreaterThanOrEqual(0.25);
-      expect(dist(t["--stale"]!, t["--needs"]!), "caution vs accent, OKLab").toBeGreaterThanOrEqual(0.1);
+      for (const mode of ["normal", "deutan", "tritan"] as const) {
+        expect(dist(t["--stale"]!, t["--needs"]!, mode), `caution vs accent, ${mode}`).toBeGreaterThanOrEqual(0.1);
+      }
+      for (const mode of ["normal", "protan", "deutan", "tritan"] as const) {
+        expect(dist(t["--stale"]!, t["--work-fg"]!, mode), `clock vs arc, ${mode}`).toBeGreaterThanOrEqual(0.1);
+      }
       // The ring never says needs you: far from the orange, or a neutral (ink or a grey).
       const [, fa, fb] = oklab(t["--focus"]!);
       expect(

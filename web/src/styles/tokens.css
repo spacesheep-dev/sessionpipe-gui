@@ -157,9 +157,9 @@
   --work-bg: var(--bg-3);
   --work-line: var(--line-2);
 
-  /* Caution tier (stale sessions, low quota headroom): burnished amber-gold ring on honey
+  /* Caution tier (stale sessions, low quota headroom): burnished amber-gold clock on honey
      track in light, warm gold on amber well in dark. */
-  --stale: #9e6700;
+  --stale: #945f00;
   --stale-fg: var(--stale);
   --stale-bg: #edd080;
 

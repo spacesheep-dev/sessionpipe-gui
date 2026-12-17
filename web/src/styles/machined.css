@@ -94,12 +94,11 @@
 
 /* Domed enameled signal-orange jewel LED in a precision recessed collar. */
 :root[data-skin="machined"][data-skin-scheme="light"] .dot--needs_you {
-  background: radial-gradient(circle at 35% 28%, #ff965e 0%, #ff5a1f 48%, #c83303 100%);
+  background: radial-gradient(circle at 40% 32%, #ff874d, #ff5a1f 48%, #cf3908);
   box-shadow:
-    0 0 0 1.5px var(--bg),
-    0 0 0 2.5px rgba(88, 99, 117, 0.22),
-    0 1.5px 3px rgba(107, 30, 2, 0.36),
-    inset 0 1px 1px rgba(255, 255, 255, 0.52);
+    inset 0 0 0 1px rgba(143, 39, 0, 0.48),
+    0 0 0 1px var(--bg),
+    0 1px 2px rgba(107, 30, 2, 0.28);
 }
 
 :root[data-skin="machined"][data-skin-scheme="light"] .nav-badge {
@@ -203,11 +202,11 @@
 }
 
 :root[data-skin="machined"][data-skin-scheme="dark"] .dot--needs_you {
-  background: radial-gradient(circle at 35% 28%, #ff9b66 0%, #ff5a1f 52%, #c43202 100%);
+  background: radial-gradient(circle at 40% 32%, #ff945c, #ff5a1f 52%, #db3e08);
   box-shadow:
-    0 0 0 1.5px var(--bg),
-    0 0 9px rgba(255, 90, 31, 0.46),
-    inset 0 1px 1px rgba(255, 255, 255, 0.42);
+    inset 0 1px 1px rgba(255, 255, 255, 0.36),
+    0 0 0 1px var(--bg),
+    0 0 4px rgba(255, 90, 31, 0.32);
 }
 
 :root[data-skin="machined"][data-skin-scheme="dark"] .nav-badge {
@@ -235,6 +234,10 @@
 }
 
 @media (prefers-contrast: more) {
+  :root[data-skin="machined"][data-skin-scheme] .dot--needs_you {
+    background: var(--needs-fg);
+    box-shadow: 0 0 0 1px var(--bg);
+  }
   :root[data-skin="machined"] .rail,
   :root[data-skin="machined"] .tree-col,
   :root[data-skin="machined"] .settings-nav,
