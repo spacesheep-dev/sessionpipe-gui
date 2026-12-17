@@ -21,12 +21,19 @@ export function decisionRows(
   outgoing: Readonly<Record<string, AnswerOut>>,
   lens: Lens,
 ) {
-  const rows = all.filter(
-    ({ session: s, attention: a }) =>
-      !outgoing[a.attentionId] &&
-      !isHidden(hidden, s.key, s.stateSince, true) &&
-      !isHidden(hidden, attentionKey(s.key, a.attentionId), a.at),
-  );
+  const seen = new Set<string>();
+  const rows = all.filter(({ session: s, attention: a }) => {
+    const key = attentionKey(s.key, a.attentionId);
+    if (
+      seen.has(key) ||
+      Object.hasOwn(outgoing, a.attentionId) ||
+      isHidden(hidden, s.key, s.stateSince, true) ||
+      isHidden(hidden, key, a.at)
+    )
+      return false;
+    seen.add(key);
+    return true;
+  });
   return rows.map((r) => ({
     ...r,
     question: (lens !== 0 && attentionMessage(r.attention)?.trim()) || ATTENTION_LABEL[r.attention.kind],
