@@ -52,11 +52,17 @@ export interface RectY {
   bottom: number;
 }
 
+export interface ProjectZone extends RectY {
+  projectKey: string;
+  left: number;
+  right: number;
+}
+
 export interface DropZones {
   pinned?: RectY | readonly RectY[];
   sessions?: RectY;
   folders?: readonly FolderZone[];
-  projects?: readonly (RectY & { projectKey: string })[];
+  projects?: readonly ProjectZone[];
   bottom?: number;
 }
 
@@ -74,13 +80,13 @@ export type Target =
   /** A custom folder header (or edge between root rows inside that folder). */
   | { kind: "folder"; folderId: string };
 
-/** The place under `y`, or null (outside the rows: a drop there cancels). `zones` are the
+/** The place under the pointer, or null (outside the rows: a drop there cancels). `zones` are the
  *  group headings, folder rows, project headers and the scroll list's bottom edge, when
  *  drawn. A row the dragged one may not go on (itself, the sessions under it) is no place;
  *  nor is the line inside its own gap. */
 export function targetAt(
   rows: readonly RowBox[],
-  y: number,
+  { x, y }: { x: number; y: number },
   dragged: SessionKey,
   refused: ReadonlySet<SessionKey>,
   zones: DropZones = {},
@@ -99,7 +105,8 @@ export function targetAt(
   if (zones.sessions && y >= zones.sessions.top && y < zones.sessions.bottom) return { kind: "top" };
   if (zones.projects) {
     for (const p of zones.projects) {
-      if (y >= p.top && y < p.bottom) return { kind: "project", projectKey: p.projectKey };
+      if (x >= p.left && x < p.right && y >= p.top && y < p.bottom)
+        return { kind: "project", projectKey: p.projectKey };
     }
   }
   const i = rows.findIndex((r) => y >= r.top && y < r.bottom);
