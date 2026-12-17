@@ -212,6 +212,21 @@ describe("arrangeItems", () => {
   const labels = (arrangement: Arrangement, x: SessionSummary) =>
     tidy(arrangeItems(x, store(arrangement))).map((i) => ("label" in i ? i.label : "─"));
 
+  it("offers only projects that have a shelf as move destinations", () => {
+    const pinned = { ...A, cwd: "/code/elsewhere" };
+    const st = {
+      get: () => ({
+        sessions: new Map([
+          [A.key, pinned],
+          [C.key, C],
+        ]),
+        arrangement: { ...EMPTY_ARRANGEMENT, pinned: [A.key] },
+      }),
+    } as never;
+    const labels = tidy(arrangeItems(C, st)).map((i) => ("label" in i ? i.label : ""));
+    expect(labels).not.toContain("Move to project");
+  });
+
   it("Rename…, Pin, Move to folder, Move under…; Move to top level only where it is under a session", () => {
     expect(labels(EMPTY_ARRANGEMENT, C)).toEqual(["Rename…", "Pin", "Move to folder", "Move under…"]);
     expect(labels(EMPTY_ARRANGEMENT, B)).toEqual([
