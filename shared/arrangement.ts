@@ -35,7 +35,16 @@ export class ArrangementError extends Error {
   }
 }
 
-const FIELDS = new Set<string>(["placed", "follow", "pinned", "folders", "inFolder", "titles"]);
+const FIELDS = new Set<string>([
+  "placed",
+  "follow",
+  "pinned",
+  "folders",
+  "inFolder",
+  "titles",
+  "starredProjects",
+  "projectOverrides",
+]);
 const FOLDER_FIELDS = new Set<string>(["id", "name", "color"]);
 const COLORS = new Set<string>(LABEL_COLORS);
 const BAD_FOLDER_CHARS =
@@ -74,6 +83,15 @@ const sameStringRecord = (
   return bk.every((k) => !!a && has(a, k) && a[k] === b[k]);
 };
 
+export function isProjectKey(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 4096 &&
+    (value === "other" || /^(repo|cwd):.+$/u.test(value)) &&
+    sanitizeFolderName(value) === value
+  );
+}
+
 function buildDoc(
   rev: number,
   placed: Record<SessionKey, SessionKey | null>,
@@ -81,11 +99,15 @@ function buildDoc(
   folders: ArrangementFolder[],
   inFolder: Record<SessionKey, string>,
   titles: Record<SessionKey, string>,
+  starredProjects: string[],
+  projectOverrides: Record<SessionKey, string>,
 ): Arrangement {
   const out: Arrangement = { rev, placed, pinned };
   if (folders.length > 0) out.folders = folders;
   if (Object.keys(inFolder).length > 0) out.inFolder = inFolder;
   if (Object.keys(titles).length > 0) out.titles = titles;
+  if (starredProjects.length) out.starredProjects = starredProjects;
+  if (Object.keys(projectOverrides).length) out.projectOverrides = projectOverrides;
   return out;
 }
 
@@ -234,7 +256,36 @@ export function applyArrangement(
     if (Object.keys(titles).length > ARRANGEMENT_TITLES_MAX) throw new ArrangementError(413, "too_many");
   }
   if (!sameStringRecord(doc.titles, titles)) changed = true;
-  return changed ? buildDoc(doc.rev + 1, placed, pinned, folders, inFolder, titles) : doc;
+  const stars = new Set(doc.starredProjects);
+  if (p.starredProjects !== undefined) {
+    if (!isObject(p.starredProjects)) throw new ArrangementError(400, "malformed");
+    for (const [key, on] of Object.entries(p.starredProjects)) {
+      if (!isProjectKey(key) || typeof on !== "boolean") throw new ArrangementError(400, "malformed");
+      if (stars.has(key) === on) continue;
+      if (on) stars.add(key);
+      else stars.delete(key);
+      changed = true;
+    }
+    if (stars.size > ARRANGEMENT_PLACED_MAX) throw new ArrangementError(413, "too_many");
+  }
+  const overrides = { ...doc.projectOverrides };
+  if (p.projectOverrides !== undefined) {
+    if (!isObject(p.projectOverrides)) throw new ArrangementError(400, "malformed");
+    for (const [key, id] of Object.entries(p.projectOverrides)) {
+      if (!isSessionKey(key) || (id !== null && !isProjectKey(id))) throw new ArrangementError(400, "malformed");
+      if (id === null) delete overrides[key];
+      else {
+        if (!known(key)) throw new ArrangementError(404, "not_found");
+        overrides[key] = id;
+      }
+    }
+  }
+  for (const key of Object.keys(overrides)) {
+    if (pinSet.has(key) || inFolder[key] || placed[key]) delete overrides[key];
+  }
+  if (Object.keys(overrides).length > ARRANGEMENT_PLACED_MAX) throw new ArrangementError(413, "too_many");
+  if (!sameStringRecord(doc.projectOverrides, overrides)) changed = true;
+  return changed ? buildDoc(doc.rev + 1, placed, pinned, folders, inFolder, titles, [...stars], overrides) : doc;
 }
 
 /** The arrangement once the store forgot `key`: its own placement, its pin, its folder
@@ -244,13 +295,15 @@ export function forgetInArrangement(doc: Arrangement, key: SessionKey): Arrangem
   const pinnedHere = doc.pinned.includes(key);
   const inFolderHere = !!doc.inFolder && has(doc.inFolder, key);
   const titleHere = !!doc.titles && has(doc.titles, key);
-  if (!has(doc.placed, key) && !pinnedHere && !inFolderHere && !titleHere) return doc;
+  if (!has(doc.placed, key) && !pinnedHere && !inFolderHere && !titleHere && !doc.projectOverrides?.[key]) return doc;
   const placed = { ...doc.placed };
   delete placed[key];
   const inFolder = { ...(doc.inFolder ?? {}) };
   delete inFolder[key];
   const titles = { ...(doc.titles ?? {}) };
   delete titles[key];
+  const overrides = { ...doc.projectOverrides };
+  delete overrides[key];
   return buildDoc(
     doc.rev + 1,
     placed,
@@ -258,6 +311,8 @@ export function forgetInArrangement(doc: Arrangement, key: SessionKey): Arrangem
     doc.folders ? doc.folders.map((f) => ({ ...f })) : [],
     inFolder,
     titles,
+    doc.starredProjects ?? [],
+    overrides,
   );
 }
 
@@ -313,5 +368,16 @@ export function cleanArrangement(raw: unknown): Arrangement {
       titles[key] = title;
     }
   }
-  return buildDoc(rev, placed, pinned, folders, inFolder, titles);
+  const stars = Array.isArray(r.starredProjects)
+    ? [...new Set(r.starredProjects.filter(isProjectKey))].slice(0, ARRANGEMENT_PLACED_MAX)
+    : [];
+  const overrides: Record<string, string> = {};
+  if (isObject(r.projectOverrides)) {
+    for (const [key, id] of Object.entries(r.projectOverrides)) {
+      if (Object.keys(overrides).length >= ARRANGEMENT_PLACED_MAX) break;
+      if (isSessionKey(key) && isProjectKey(id) && !pinSet.has(key) && !inFolder[key] && !placed[key])
+        overrides[key] = id;
+    }
+  }
+  return buildDoc(rev, placed, pinned, folders, inFolder, titles, stars, overrides);
 }
