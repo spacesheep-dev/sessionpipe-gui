@@ -14,6 +14,12 @@ All notable changes to `sessionpipe-gui`. The format follows
   events failed, the page hid the error and showed "No events at this tier.", which read
   like the tier lens hiding everything. It now says "This session's events didn't load:"
   with the reason and a **Try again** button, and an empty session says "No events yet."
+- **The desktop welcome no longer sticks after an update.** On a new version's first
+  launch the app restarts its background service, and a big board takes about a minute
+  to load. The welcome looked for the service once, so a launch inside that minute showed
+  "Where are your sessions?" on a Mac whose sessionpipe was fine, and Start then waited
+  on a fresh install. The welcome now keeps looking every two seconds and opens the board
+  as soon as the service answers.
 
 ## [0.9.4] - 2026-12-17
 

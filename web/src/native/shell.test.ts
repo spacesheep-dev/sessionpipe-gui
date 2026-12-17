@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import "./test-env";
 import { describe, expect, it, vi } from "vitest";
-import { followInsets, parseShell, safePath, useLocalReceiver } from "./shell";
+import { followInsets, keepLooking, LOOK_MS, parseShell, safePath, useLocalReceiver } from "./shell";
 
 vi.mock("../lib/router", () => ({ navigate: vi.fn(), back: vi.fn() }));
 // The navigate event's way in (it reads the router and the panel when it loads).
@@ -104,6 +104,62 @@ describe("useLocalReceiver", () => {
     invoke.mockRejectedValueOnce(new Error("no shell"));
     expect(await useLocalReceiver()).toBe(false);
     expect(invoke.mock.calls.every(([cmd]) => cmd === "rx_discover")).toBe(true);
+  });
+});
+
+describe("keepLooking: the welcome while this machine's service is still coming up", () => {
+  it("selects the receiver the first time it answers, then stops looking", async () => {
+    vi.useFakeTimers();
+    invoke.mockReset();
+    let looks = 0;
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd !== "rx_discover") return undefined;
+      looks += 1;
+      return { local: looks >= 3 ? { id: "abcdefghij" } : null };
+    });
+    try {
+      const stop = keepLooking();
+      await vi.advanceTimersByTimeAsync(LOOK_MS * 3);
+      expect(invoke.mock.calls.filter(([c]) => c === "rx_select")).toEqual([["rx_select", { id: "abcdefghij" }]]);
+      await vi.advanceTimersByTimeAsync(LOOK_MS * 5);
+      expect(looks).toBe(3);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps looking past the two minutes a start waits, and stops when asked", async () => {
+    vi.useFakeTimers();
+    invoke.mockReset();
+    invoke.mockImplementation(async (cmd: string) => (cmd === "rx_discover" ? { local: null } : undefined));
+    try {
+      const stop = keepLooking();
+      await vi.advanceTimersByTimeAsync(130_000);
+      const looks = invoke.mock.calls.length;
+      expect(looks).toBeGreaterThanOrEqual(60);
+      expect(invoke.mock.calls.every(([c]) => c === "rx_discover")).toBe(true);
+      stop();
+      await vi.advanceTimersByTimeAsync(LOOK_MS * 5);
+      expect(invoke.mock.calls.length).toBe(looks);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("a shell that can't say is asked again, not given up on", async () => {
+    vi.useFakeTimers();
+    invoke.mockReset();
+    invoke.mockRejectedValueOnce(new Error("no shell"));
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === "rx_discover" ? { local: { id: "abcdefghij" } } : undefined,
+    );
+    try {
+      const stop = keepLooking();
+      await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+      expect(invoke.mock.calls.map(([c]) => c)).toEqual(["rx_discover", "rx_discover", "rx_select"]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
