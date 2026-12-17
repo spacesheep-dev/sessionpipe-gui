@@ -729,12 +729,25 @@ test.describe("a row is never lost", () => {
   test("a folded parent carries what needs you under it, in its glyph and its name", async ({ page, request }) => {
     const tag = randomUUID().slice(0, 6);
     const [p] = await sessions(request, [{ title: `Lost ${tag} parent` }]);
-    await sessions(request, [{ title: `Lost ${tag} child`, asks: p!.key, state: "needs" }]);
+    await sessions(request, [
+      { title: `Lost ${tag} child`, asks: p!.key, state: "needs" },
+      { title: `Lost ${tag} running`, asks: p!.key },
+    ]);
+    await page.addInitScript(() => {
+      const key = "sessionpipe-gui.settings";
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), boardGroup: "organized" }),
+      );
+    });
     await openPage(page, "/");
     await fold(page, p!.key);
     await expect(row(page, p!.key)).toHaveAttribute("data-rolled", "needs_you");
     await expect(row(page, p!.key).locator(".stree-lamp .dot--needs_you")).toHaveCount(1);
-    await expect(row(page, p!.key).locator(".stree-lamp .dot--working")).toHaveCount(1);
+    await expect(row(page, p!.key).locator(".stree-lamp .dot")).toHaveCount(1, { timeout: 1500 });
+    const card = page.locator(`article.card[data-flip="${p!.key}"] .card-state`);
+    await expect(card.locator(".dot--needs_you")).toHaveCount(1);
+    await expect(card.locator(".dot")).toHaveCount(1);
     await expect(row(page, p!.key)).toHaveAccessibleName(/1 needs you/);
   });
 

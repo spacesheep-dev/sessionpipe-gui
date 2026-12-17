@@ -590,10 +590,14 @@ test("General switches the session list to one project and remembers the picker"
   await page.keyboard.press("Escape");
   await expect(page.locator(".stree-shelf")).toHaveCount(1);
   const picker = page.getByLabel("Focused project", { exact: true });
-  await picker.selectOption({ index: 1 });
-  const chosen = await picker.inputValue();
+  await expect(picker).toHaveClass(/\bsel\b/);
+  await expect(page.locator(".stree-focus select")).toHaveCount(0);
+  await picker.click();
+  const option = page.locator(".sel-opt").nth(1);
+  const chosen = (await option.getAttribute("data-value"))!;
+  await option.click();
   await page.reload();
-  await expect(picker).toHaveValue(chosen);
+  await expect(picker).toHaveAttribute("data-value", chosen);
   await expect(page.locator(".stree-shelf .stree-project-row")).toHaveAttribute("data-project-key", chosen);
   await expect(page.locator(".stree-new")).toBeVisible();
 });
