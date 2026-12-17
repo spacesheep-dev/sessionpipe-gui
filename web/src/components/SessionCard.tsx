@@ -403,8 +403,7 @@ export const SessionCard = memo(function SessionCard({
               row's two lines (the glyph in the lead, the time at line 1's end). */}
           <span className="card-status">
             <span className="card-state" data-jump={jump}>
-              {/* With an answer out the orange glyph is the working ring, or a still hollow
-                  one while the computer is offline (as the Inbox's row has it). */}
+              {/* An answer spins while sending and shows pause bars while held offline. */}
               {out === "held" ? (
                 <span className="dot dot--held" style={{ width: 10, height: 10 }} aria-hidden="true" />
               ) : (

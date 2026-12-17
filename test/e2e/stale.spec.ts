@@ -327,6 +327,54 @@ async function takenMessage(context: BrowserContext, page: Page) {
 test.describe("a session page across a dropped stream", () => {
   test.use({ baseURL: BASE });
 
+  test("a newly working glyph turns, holds offline and respects reduced motion", async ({ page, context }) => {
+    await tapStreams(context);
+    const s = new Feed(BASE, await demoToken(), "lab-mac", "Watch the build");
+    await s.post(s.ev("session.started", { source: "startup" }, "SessionStart"));
+    await page.goto(s.url);
+    await live(page);
+    const dot = ring(page);
+    await expect(dot).toHaveClass(/dot--idle/);
+    await s.post(
+      s.ev("turn.started", { turn_id: "p0", prompt_chars: 7, submitted_by: "user" }, "UserPromptSubmit", { ago: 100 }),
+    );
+    await expect(dot).toHaveClass(/dot--arrive/);
+    await expect(dot).toHaveCSS("animation-name", "spin");
+    // A running CSS animation can still paint a fixed angle when another transform wins.
+    const angle = () => dot.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).b);
+    const turns = async () => {
+      const before = await angle();
+      await expect.poll(async () => Math.abs((await angle()) - before)).toBeGreaterThan(0.1);
+    };
+    await turns();
+    await offline(context, page);
+    await expect(dot).toHaveCSS("animation-play-state", "paused");
+    await context.setOffline(false);
+    await up(page);
+    await turns();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(dot).toHaveCSS("animation-name", "none");
+    await expect(dot.locator("svg")).toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await turns();
+  });
+
+  test("the panel header and both tabs hold with the session while disconnected", async ({ page, context }) => {
+    await tapStreams(context);
+    const first = await runningSession();
+    const second = await runningSession();
+    await page.goto(`/?s=claude-code:${first.id},claude-code:${second.id}`);
+    await live(page);
+    const dots = page.locator(".panel-head .dot--working, .tab .dot--working");
+    await expect(dots).toHaveCount(3);
+    const playback = () => dots.evaluateAll((els) => els.map((el) => getComputedStyle(el).animationPlayState));
+    await offline(context, page);
+    await expect.poll(playback).toEqual(["paused", "paused", "paused"]);
+    await context.setOffline(false);
+    await up(page);
+    await expect.poll(playback).toEqual(["running", "running", "running"]);
+  });
+
   test("mid-turn, the device offline: stopped and said while down; back, the turn that ended, read once, the draft and the scroll kept", async ({
     context,
     page,
@@ -626,6 +674,8 @@ test.describe("a session page across a dropped stream", () => {
     const asked = reads(page, s.id);
     await page.goto(s.url);
     await live(page);
+    // The stream can be live before the initial timeline read. That read must miss Build 0 too.
+    await expect(page.locator(".page.session .sess-where")).toHaveAttribute("data-events", "1");
     const turns = page.locator(".page.session .turn");
     /** Frames stop arriving with nobody told, and a turn starts that the page never hears of. */
     const missed = async (n: number) => {

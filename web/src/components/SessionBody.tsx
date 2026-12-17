@@ -109,6 +109,7 @@ import { AGENT_PARAM, back, hrefFor, Link, navigate, sessionPath, setSearchParam
 import { backgroundFact, submittedLabel } from "../lib/runs";
 import { setTierLens, useAppSettings, useLens } from "../lib/settings";
 import { useShortcut } from "../lib/shortcuts";
+import { syncSpins } from "../lib/spin";
 import { JUMP_EVENT, openSplit, takeJump } from "../lib/split";
 import { agentTabKey } from "../lib/splitState";
 import { atTier, TIER_HINT, TIER_LABEL } from "../lib/tier";
@@ -1295,6 +1296,11 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   // long a quiet one has been quiet still counts; an idle or done one has nothing to stop.
   // A machine with no control has no heartbeat to miss: never so.
   const machineOff = control?.online === false && (isLive || s?.state === "stale");
+  const wasOffline = useRef(machineOff);
+  useEffect(() => {
+    if (wasOffline.current && !machineOff && rootRef.current) syncSpins(rootRef.current);
+    wasOffline.current = machineOff;
+  }, [machineOff]);
   const downAt = useContext(ClockHold);
   const heardAt = machineOff && isLive ? Math.max(ms(lastHeard(control)) || 0, ms(s?.lastAt) || 0) : 0;
   const standAt = downAt ?? (heardAt > 0 ? heardAt : null);
@@ -3089,7 +3095,7 @@ function ToolRow({
     ];
   });
   // One 10 px glyph in the 16 px column, the same box as a subagent's: the spinner, the
-  // needs-you disc, the dashed ring, the drawn check, or the red ✕.
+  // needs-you disc, the clock, the drawn check, or the red ✕.
   const head = (
     <>
       <span className={`tool-status is-${status}`} role="img" aria-label={TOOL_SAID[status]}>

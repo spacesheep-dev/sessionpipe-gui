@@ -6,6 +6,27 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-17
+
+### Changed
+
+- **Redesigned status glyph family (`StateDot`).** Replaced the raw CSS horseshoe
+  working arc with a crisp 225° rounded-cap orbital arc over a faint 22% track, replaced
+  the unclear dashed yellow `stale` ring with a 3 o'clock amber clock dial (`#945f00` in
+  Machined Light, raising sidebar contrast from 3.87:1 to 4.37:1), gave `held` clean
+  vertical pause bars, and refined `idle`, `done`, `unread` (5 px sidebar point / 2x8 px
+  board tab), and the Machined `needs_you` jewel collar.
+
+### Fixed
+
+- **Fixed working icon animations freezing, pausing, or jumping.** Split outer wrapper
+  rotation (`span`) from inner arrival settle (`svg`) so `dot-arrive` and `spin` no
+  longer fight over `transform`, replaced global `CSSAnimation.startTime = 0` resets
+  with negative CSS `--spin-delay` phase alignment for rock-solid WKWebView/WebKit
+  playback, fixed split-panel header and tab dots to pause and resync cleanly on stream
+  loss, and restored slow 1.6 s reduced-motion playback on generic `.spinner` loaders
+  while keeping working status arcs static.
+
 ## [0.9.3] - 2026-12-16
 
 ### Changed

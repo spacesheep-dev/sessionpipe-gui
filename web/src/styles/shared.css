@@ -50,88 +50,74 @@
   color: var(--needs-fg);
 }
 
-/* The status glyph (StateDot): reads the public state tokens so skins and views share
-   the same semantic vocabulary. Needs you is the 12 px orange disc with a canvas halo;
-   working is a calm cerulean-steel open arc that spins in sync across sidebar, board and
-   session header; stale is a burnished amber caution dashed ring; idle a hollow ring one
-   tier above done's check. */
+/* StateDot keeps the same slot across states. All line work shares a 10-unit grid. */
 .dot {
   display: inline-block;
   flex: none;
   position: relative;
-  border-radius: 50%;
-  border: 1.5px solid var(--idle);
-  background: transparent;
+  color: var(--idle);
+}
+.dot > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .dot--needs_you {
-  border-color: var(--needs);
+  border-radius: 50%;
   background: var(--needs);
-  box-shadow: 0 0 0 1.5px var(--bg);
+  box-shadow: 0 0 0 1px var(--bg);
 }
 .dot--working {
-  border-color: var(--work-fg);
-  border-top-color: transparent;
-  animation: spin 1.1s linear infinite;
+  color: var(--work-fg);
 }
 .dot--stale {
-  border-color: var(--stale);
-  border-style: dashed;
-}
-/* A prompt whose answer waits for its computer to come back online: a hollow ring that
-   holds still, a tier above idle's. */
-.dot--held {
-  border-color: var(--fg-3);
-}
-/* A state change seen on screen, drawn once (bits.tsx StateDot): the new glyph settles
-   from 0.6 in --dur; working draws on in 180 ms while spinning; a finish draws its check
-   left to right in 240 ms. */
-.dot--arrive {
-  animation: dot-arrive var(--dur) var(--ease-out);
-}
-.dot--working.dot--arrive {
-  animation:
-    dot-arrive 180ms var(--ease-out),
-    spin 1.1s linear infinite;
-}
-.dot--done.dot--arrive {
-  animation: check-draw 240ms var(--ease-out) both;
+  color: var(--stale);
 }
 .dot--done {
-  border: 0;
-  border-radius: 0;
-  background: var(--done);
-  -webkit-mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 5.3 4 7.5 8.2 2.8' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.8 5.3 4 7.5 8.2 2.8' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+  color: var(--done);
+}
+.dot--unread:not(.card-unread-tab) {
+  color: var(--tint);
 }
 
-/* Increase contrast: boost bare light-mode needs dots to the 5.4:1 text cut without
-   darkening badge backgrounds that carry dark ink numerals. */
-@media (prefers-contrast: more) {
-  :root:not([data-theme="dark"]) .dot--needs_you {
-    border-color: var(--needs-fg);
-    background: var(--needs-fg);
+/* An answer waiting for its computer to come online. */
+.dot--held::before,
+.dot--held::after {
+  content: "";
+  position: absolute;
+  inset: 10% 60% 10% 20%;
+  border-radius: 1px;
+  background: var(--fg-3);
+}
+.dot--held::after {
+  inset: 10% 20% 10% 60%;
+}
+
+/* Rotation and arrival must never replace each other's transform. Only the wrapper
+   turns, so the stream and machine pause rules leave the finite arrival alone. */
+@media (prefers-reduced-motion: no-preference) {
+  .dot--working {
+    animation: spin 1.1s linear var(--spin-delay, 0ms) infinite;
+  }
+  .dot--arrive:not(.dot--working),
+  .dot--working.dot--arrive > svg {
+    animation: dot-arrive var(--dur) var(--ease-out);
+  }
+  .dot--done.dot--arrive:not(.dot--unread) {
+    animation: check-draw 240ms var(--ease-out) both;
   }
 }
 
-/* Unread (lib/marks.ts): on board cards unread sits as a 3x8 px blued-steel tab after the
-   title (.card-unread-tab), leaving the orange disc as the only full-size filled disc in
-   the lead slot. In the sidebar tree and group lamps, unread draws as a petite 6 px
-   blued-steel dot (transparent 2 px outer ring keeps the 10 px layout box without turning
-   settled sessions into heavy black bullseyes). */
-.dot--unread:not(.card-unread-tab) {
-  border: 2px solid transparent;
-  border-radius: 50%;
-  background: var(--tint);
-  background-clip: content-box;
-  -webkit-mask: none;
-  mask: none;
-}
-.dot--unread.dot--arrive {
-  animation: dot-arrive var(--dur) var(--ease-out);
+@media (prefers-contrast: more) {
+  .dot--needs_you {
+    background: var(--needs-fg);
+  }
+  .dot--working {
+    color: color-mix(in oklab, var(--work-fg) 75%, var(--fg));
+  }
+  .dot--stale {
+    color: color-mix(in oklab, var(--stale) 75%, var(--fg));
+  }
 }
 
 /* Kept for the pages that still use them until their owners move off (setup's ring, the
@@ -167,6 +153,9 @@
   }
 }
 @keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
   to {
     transform: rotate(360deg);
   }

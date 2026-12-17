@@ -467,8 +467,7 @@ function InboxRow({
     return p ? sessionTitle(p) : null;
   }, [store, s]);
   const parent = useSyncExternalStore(store.subscribe, readParent, readParent);
-  // With an answer out the orange glyph is the working ring, or a still hollow one while
-  // the computer is offline (Answer says which).
+  // An answer spins while sending and shows pause bars while held offline.
   const [out, setOut] = useState<"going" | "held" | null>(null);
   // A phone's swipes: trailing hides this prompt here (Undo), leading labels its session.
   // Allow and Deny are never a swipe: they are signed, and final.

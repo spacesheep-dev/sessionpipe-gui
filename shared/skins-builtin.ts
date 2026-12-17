@@ -104,7 +104,7 @@ const MACHINED_LIGHT: SkinTokens = {
   "--tint": "#355e9b",
   "--tint-fg": "#2c528c",
   "--work-fg": "#2f6ea8",
-  "--stale": "#9e6700",
+  "--stale": "#945f00",
   "--stale-bg": "#edd080",
   "--ok": "#1e7a5c",
   "--err": "#a81c5a",

@@ -1021,7 +1021,7 @@
 
 /* The stream is down: nothing arrives, so the rings stop where they are, one quiet tier,
    as the Board's do (board.css .board--down); the foot's connection dot says why. */
-[data-stream="down"] .stree .dot {
+[data-stream="down"] .stree .dot--working {
   animation-play-state: paused;
 }
 [data-stream="down"] .stree-lamp {
