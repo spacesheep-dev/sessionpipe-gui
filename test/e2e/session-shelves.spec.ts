@@ -12,8 +12,13 @@ test("a suggested shelf keeps four roots before Show more and remembers a fold",
   const head = shelf.locator(".stree-project-row");
   await expect(head).toHaveAttribute("aria-expanded", "true");
   expect(await shelf.locator("[data-tree-row]").count()).toBeLessThanOrEqual(4);
+  const key = await head.getAttribute("data-project-key");
   await head.click();
   await expect(head).toHaveAttribute("aria-expanded", "false");
   await page.reload();
-  await expect(head).toHaveAttribute("aria-expanded", "false");
+  // Live updates can suggest another project on a fresh load. Check the one we folded.
+  await expect(tree.locator(".stree-project-row").first()).toBeVisible();
+  const same = tree.locator(`[data-project-key="${key}"]`);
+  if (!(await same.count())) await tree.locator(".stree-others").click();
+  await expect(same).toHaveAttribute("aria-expanded", "false");
 });

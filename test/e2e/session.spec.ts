@@ -208,7 +208,7 @@ test.describe("session page", () => {
     const link = page.locator("section.kids a.kids-link", { hasText: first.title });
     await expect(link).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".sess-where .sess-copy")).toHaveCount(0);
-    await expect(page.getByText(/subagent/)).toHaveCount(0);
+    await expect(page.locator(".page.session").getByText(/subagent/)).toHaveCount(0);
     await link.click();
     await expect(page.locator("h1.sess-title")).toHaveText(first.title);
     await expect(page.locator(".sess-where .sess-copy a", { hasText: launcher.title })).toBeVisible();

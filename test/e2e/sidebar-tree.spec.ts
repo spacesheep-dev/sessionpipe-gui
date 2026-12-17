@@ -1509,3 +1509,37 @@ test("decisions reach a waiting child even behind a folded project", async ({ pa
   await choice.click();
   await expect(row(page, kid!.key)).toBeVisible();
 });
+
+test("star a shelf, show every root, drag a family to another shelf and undo the move", async ({ page, request }) => {
+  const tag = randomUUID().slice(0, 6);
+  const cwd = `~/code/atlas-${tag}`;
+  const dest = `cwd:${cwd}`;
+  const [source] = await sessions(request, [{ title: "Release checks" }]);
+  const prefix = "Check all invoices against the release plan and report on ";
+  await sessions(request, [
+    { title: prefix + "Amounts", asks: source!.key },
+    { title: prefix + "Taxes", asks: source!.key },
+  ]);
+  await sessions(
+    request,
+    Array.from({ length: 7 }, (_, i) => ({ title: "Invoice " + i, cwd })),
+  );
+  await openPage(page, "/");
+  await page.locator(".stree-others").click();
+  const shelf = page.locator(`.stree-shelf:has([data-project-key="${dest}"])`);
+  await shelf.locator(".stree-star").click();
+  await expect.poll(async () => (await arrangement(request)).starredProjects).toContain(dest);
+  await expect(shelf.locator("[data-tree-row]")).toHaveCount(4);
+  await shelf.getByText("Show 3 more").click();
+  await expect(shelf.locator("[data-tree-row]")).toHaveCount(7);
+  await shelf.getByText("Show fewer").click();
+  await row(page, source!.key).press("ArrowRight");
+  await expect(page.locator(".stree").getByText("Amounts", { exact: true })).toBeVisible();
+  await drag(page, row(page, source!.key), shelf.locator(".stree-project-row"), "on");
+  await expect.poll(async () => (await arrangement(request)).projectOverrides?.[source!.key]).toBe(dest);
+  await expect(shelf.locator(`[data-tree-row="${source!.key}"]`)).toBeVisible();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await arrangement(request)).projectOverrides?.[source!.key]).toBeUndefined();
+  await page.reload();
+  await expect(shelf.locator(".stree-star")).toHaveAttribute("aria-pressed", "true");
+});
