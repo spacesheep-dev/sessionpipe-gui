@@ -616,3 +616,48 @@ test("the shelf signs the exact preview including only chosen reply excerpts", a
   await expect.poll(() => m.seen.find((c) => c.kind === "start")?.text).toBe(expected);
   expect(m.seen.find((c) => c.kind === "start")?.cwd).toBe(cwd);
 });
+
+test("Focus starts without excerpts and replaces its pending row with the selected session", async ({ page }) => {
+  const name = `ns-focus-${tag()}`;
+  const cwd = `/Users/e2e/code/${name}`;
+  const m = await fakeDaemon(key, advertising(name), {
+    sinkToken: sink,
+    script: (c) => ({
+      pauseMs: 1200,
+      events: true,
+      acks: [
+        { outcome: "taken", mode: "sdk" },
+        { outcome: "delivered", mode: "sdk", session: c.session },
+      ],
+    }),
+  });
+  daemons.push(m);
+  await postSession(sink, { machine: name, cwd, title: "Check totals", reply: "Amounts match." });
+  await page.evaluate((cwd) => {
+    const k = "sessionpipe-gui.settings";
+    localStorage.setItem(
+      k,
+      JSON.stringify({
+        ...JSON.parse(localStorage.getItem(k) ?? "{}"),
+        sidebarGroup: "focus",
+        focusProject: "cwd:" + cwd,
+      }),
+    );
+  }, cwd);
+  await page.goto(`${CONTROL_BASE}/`);
+  const shelf = page.locator(".stree-shelf");
+  await expect(shelf).toHaveCount(1);
+  await expect(shelf.locator(".stree-project-row")).toHaveAttribute("data-project-key", "cwd:" + cwd);
+  await shelf.locator(".stree-project-add").click();
+  const d = sheet(page);
+  const text = "Review invoices.";
+  await d.locator("[data-ns-text]").fill(text);
+  await expect(d.locator("[data-ns-preview]")).toHaveText(text);
+  await d.locator("[data-ns-start]").click();
+  await expect(shelf.locator("[data-starting]")).toContainText(text);
+  await expect(page.locator(".page.session:not(.starting)")).toBeVisible({ timeout: 15_000 });
+  const cmd = m.seen.find((c) => c.kind === "start");
+  expect(cmd).toMatchObject({ text, cwd });
+  await expect(shelf.locator("[data-starting]")).toHaveCount(0);
+  await expect(shelf.locator(`[data-tree-row="${cmd?.session}"]`)).toHaveAttribute("aria-selected", "true");
+});
