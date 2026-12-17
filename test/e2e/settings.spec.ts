@@ -582,3 +582,18 @@ test.describe("settings on a phone", () => {
     await expect(page).toHaveURL(/\/machines$/);
   });
 });
+
+test("General switches the session list to one project and remembers the picker", async ({ page }) => {
+  await openPage(page, "/settings");
+  await dialog(page).getByRole("button", { name: "Session list" }).click();
+  await page.locator(".sel-opt", { hasText: "One project at a time" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".stree-shelf")).toHaveCount(1);
+  const picker = page.getByLabel("Focused project", { exact: true });
+  await picker.selectOption({ index: 1 });
+  const chosen = await picker.inputValue();
+  await page.reload();
+  await expect(picker).toHaveValue(chosen);
+  await expect(page.locator(".stree-shelf .stree-project-row")).toHaveAttribute("data-project-key", chosen);
+  await expect(page.locator(".stree-new")).toBeVisible();
+});

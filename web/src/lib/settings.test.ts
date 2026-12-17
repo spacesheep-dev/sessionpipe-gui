@@ -125,3 +125,10 @@ describe("the sessions column beside the rail", () => {
     expect(at(1200, 288, 528)).toMatchObject({ fits: true, width: 288, covers: true });
   });
 });
+
+it("keeps the chosen Focus project on this device across layout changes", async () => {
+  const s = await load({ sidebarGroup: "focus", focusProject: "cwd:~/atlas" });
+  expect(s.getSettings().focusProject).toBe("cwd:~/atlas");
+  s.setSettings({ sidebarGroup: "project" });
+  expect((await load()).getSettings().focusProject).toBe("cwd:~/atlas");
+});

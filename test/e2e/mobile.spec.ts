@@ -2117,3 +2117,13 @@ test.describe("phone: organized board", () => {
     }
   });
 });
+
+test("Organized opens the compact project list, Status returns to the cards", async ({ page }) => {
+  await openBoard(page);
+  await page.locator(".board-view-bar").getByText("Organized").tap();
+  await expect(page.locator(".board .stree-project-row").first()).toBeVisible();
+  await expect(page.locator(".board .stree-new")).toBeVisible();
+  await page.locator(".board-view-bar").getByText("Status").tap();
+  await expect(page.locator(".board .stree")).toHaveCount(0);
+  await expect(page.locator(".board article.card").first()).toBeVisible();
+});
