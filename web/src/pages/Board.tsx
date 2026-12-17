@@ -494,8 +494,8 @@ export function Board() {
   const projectGroups = useMemo(() => {
     if (!organized) return [];
     const nodes = unassignedActive.map((h) => treeNodes.get(h.key) ?? { s: h.item, level: 0, kids: [], placed: false });
-    return groupByProject(nodes, orgRoll, { unread: unreadOf });
-  }, [organized, unassignedActive, treeNodes, orgRoll, unreadOf]);
+    return groupByProject(nodes, orgRoll, { unread: unreadOf, overrides: arrangement.projectOverrides });
+  }, [organized, unassignedActive, treeNodes, orgRoll, unreadOf, arrangement.projectOverrides]);
   const { projectStarts, unmatchedPending } = useMemo(() => {
     const byProject = new Map<string, ControlActivity[]>();
     const unmatched: ControlActivity[] = [];
@@ -962,7 +962,7 @@ export function Board() {
               let pairedTime = -1;
               for (const n of pg.roots) {
                 const s = n.s;
-                if (!s.machine || !pairedNames.has(s.machine)) continue;
+                if (projectOf(s).key !== pg.key || !s.cwd || !s.machine || !pairedNames.has(s.machine)) continue;
                 const t = Date.parse(s.lastAt || s.startedAt) || 0;
                 if (!pairedLatest || t > pairedTime) {
                   pairedLatest = s;

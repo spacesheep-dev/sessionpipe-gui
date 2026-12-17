@@ -525,8 +525,8 @@ export const SessionTree = memo(function SessionTree({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [revealed, setRevealed] = useState<string>();
   const groups = useMemo(
-    () => groupByProject(roots, roll, { unread: unreadOf, frozen }),
-    [roots, roll, unreadOf, frozen],
+    () => groupByProject(roots, roll, { unread: unreadOf, frozen, overrides: arrangement.projectOverrides }),
+    [roots, roll, unreadOf, frozen, arrangement.projectOverrides],
   );
   const suggestion = useRef<string | undefined>(undefined);
   const { priority, others } = shelves(groups, arrangement.starredProjects ?? [], suggestion.current);
@@ -545,18 +545,16 @@ export const SessionTree = memo(function SessionTree({
     calmNextCommit();
     if (on) setFolded("p:" + g.key, false);
     else setMoreProjects(true);
-    void store
-      .patchArrangement({ starredProjects: { [g.key]: on } })
-      .catch(() =>
-        pushToast({
-          id: "star-project",
-          kind: "error",
-          sticky: false,
-          title: "Couldn’t save project priority",
-          label: "error",
-          at: Date.now(),
-        }),
-      );
+    void store.patchArrangement({ starredProjects: { [g.key]: on } }).catch(() =>
+      pushToast({
+        id: "star-project",
+        kind: "error",
+        sticky: false,
+        title: "Couldn’t save project priority",
+        label: "error",
+        at: Date.now(),
+      }),
+    );
   };
   const latestFolds = useRef(folded);
   latestFolds.current = folded;
@@ -1083,6 +1081,7 @@ export const SessionTree = memo(function SessionTree({
   useLayoutEffect(() => {
     const land = pendingLand.current;
     if (!land) return;
+    if (!rowEl(land.key)) revealRef.current(land.key);
     const el = rowEl(land.key);
     if (!el) return;
     pendingLand.current = null;
@@ -1633,6 +1632,7 @@ export const SessionTree = memo(function SessionTree({
                     <Fragment key={pg.key}>
                       {pi === priority.length && otherButton}
                       <ProjectGroupRow
+                        targeted={drag?.target?.kind === "project" && drag.target.projectKey === pg.key}
                         starred={arrangement.starredProjects?.includes(pg.key) ?? false}
                         onStar={(on) => toggleStar(pg, on)}
                         group={pg}
@@ -1673,8 +1673,7 @@ export const SessionTree = memo(function SessionTree({
                                   });
                                 }}
                               >
-                                {expanded.has(pg.key) ? "Show fewer" : "Show more"}
-                                <span className="num">{expanded.has(pg.key) ? "" : pg.count - SHELF_SIZE}</span>
+                                {expanded.has(pg.key) ? "Show fewer" : `Show ${pg.count - SHELF_SIZE} more`}
                               </button>
                             )}
                           </div>
@@ -2007,6 +2006,7 @@ function FolderGroupRow({
 
 /** One auto-grouped project header + hover `+` new-session button + its expanded sessions. */
 function ProjectGroupRow({
+  targeted,
   starred,
   onStar,
   group,
@@ -2026,6 +2026,7 @@ function ProjectGroupRow({
   children,
 }: {
   group: ProjectGroup;
+  targeted: boolean;
   starred: boolean;
   onStar: (on: boolean) => void;
   machines: ReadonlyMap<string, MachineSummary>;
@@ -2049,7 +2050,7 @@ function ProjectGroupRow({
   let pairedTime = -1;
   for (const n of group.roots) {
     const s = n.s;
-    if (!s.machine || !machines.get(s.machine)?.control) continue;
+    if (projectOf(s).key !== group.key || !s.cwd || !s.machine || !machines.get(s.machine)?.control) continue;
     const t = Date.parse(s.lastAt || s.startedAt) || 0;
     if (!pairedLatest || t > pairedTime) {
       pairedLatest = s;
@@ -2108,6 +2109,7 @@ function ProjectGroupRow({
           className="stree-row stree-group-row stree-project-row"
           data-tree-nav=""
           data-group-row={foldKey}
+          data-target={targeted ? "" : undefined}
           data-zone="project"
           data-project-key={group.key}
           data-rolled={rolled}
@@ -2748,10 +2750,10 @@ function useDragStart(o: {
         const b = f.getBoundingClientRect();
         folders.push({ folderId: fid, top: b.top, bottom: b.bottom });
       }
-      const projects: { top: number; bottom: number }[] = [];
+      const projects: { projectKey: string; top: number; bottom: number }[] = [];
       for (const p of root.querySelectorAll<HTMLElement>('[data-zone="project"]')) {
         const b = p.getBoundingClientRect();
-        projects.push({ top: b.top, bottom: b.bottom });
+        projects.push({ projectKey: p.dataset.projectKey!, top: b.top, bottom: b.bottom });
       }
       // New session's row (Drop to pin) AND Pinned's own heading both accept drops to pin.
       const pinnedZones = [zone('[data-zone="pin"]'), zone('[data-zone="pinned"]')].filter(
@@ -2802,8 +2804,8 @@ function useDragStart(o: {
       if (t?.kind === "on") {
         const row = ref.current.live.current!.drawn.find((d) => d.node.s.key === t.key);
         if (row?.folded) openTimer = window.setTimeout(() => ref.current.unfold(t.key), OPEN_AFTER_MS);
-      } else if (t?.kind === "folder") {
-        const fk = `f:${t.folderId}`;
+      } else if (t?.kind === "folder" || t?.kind === "project") {
+        const fk = t.kind === "project" ? "p:" + t.projectKey : `f:${t.folderId}`;
         if (ref.current.live.current!.folded.has(fk))
           openTimer = window.setTimeout(() => ref.current.unfold(fk), OPEN_AFTER_MS);
       }

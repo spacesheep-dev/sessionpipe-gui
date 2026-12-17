@@ -123,15 +123,26 @@ const neverUnread = () => false;
 export function groupByProject(
   roots: readonly TreeNode[],
   roll: RollUp,
-  o: { unread?: (s: SessionSummary) => boolean; frozen?: FrozenRow | null } = {},
+  o: {
+    overrides?: Readonly<Record<string, string>>;
+    unread?: (s: SessionSummary) => boolean;
+    frozen?: FrozenRow | null;
+  } = {},
 ): ProjectGroup[] {
   if (roots.length === 0) return [];
   const unread = o.unread ?? neverUnread;
   const frozen = o.frozen ?? null;
 
   const byKey = new Map<string, { info: ProjectInfo; nodes: TreeNode[] }>();
+  const directory = new Map(
+    roots.map((n) => {
+      const info = projectOf(n.s);
+      return [info.key, info];
+    }),
+  );
   for (const n of roots) {
-    const info = projectOf(n.s);
+    const target = o.overrides?.[n.s.key];
+    const info = target ? (directory.get(target) ?? projectFromKey(target)) : projectOf(n.s);
     const existing = byKey.get(info.key);
     if (existing) existing.nodes.push(n);
     else byKey.set(info.key, { info, nodes: [n] });
@@ -220,4 +231,11 @@ export function groupByProject(
   });
 
   return groups.map(({ newestAt: _n, ...g }) => g);
+}
+
+/** An assigned family can outlive the last native session in a project. */
+export function projectFromKey(key: string): ProjectInfo {
+  return projectOf(
+    key.startsWith("repo:") ? { repo: key.slice(5) } : key.startsWith("cwd:") ? { cwd: key.slice(4) } : {},
+  );
 }
