@@ -1221,7 +1221,3 @@
 .stree-decision:last-child {
   border-bottom: none;
 }
-.stree-lamp:has(> :nth-child(2)) {
-  height: auto;
-  gap: 4px;
-}

@@ -1318,11 +1318,11 @@ export const SessionTree = memo(function SessionTree({
       ? childTitles(kids.map((k) => (arrangement.titles?.[k.s.key] ? "" : sessionTitle(k.s))))
       : [];
     const hiddenKids = kids.length - (isFolded ? kids.length : shown.length);
-    // What the row stands for that is not drawn: all under it when folded, the rows past
-    // Show N more when not. Its glyph is the loudest of that and itself.
+    // A family keeps a single activity mark even when expanded. For quieter
+    // states, only roll up the children that are out of sight.
     const r = roll.get(key);
     let below: Loud = "none";
-    if (isFolded) below = r?.loud ?? "none";
+    if (isFolded || r?.loud === "needs_you" || r?.loud === "working") below = r?.loud ?? "none";
     else
       for (const k of kids.slice(shown.length))
         below = louder(louder(below, loudOf(k.s, unreadOf)), roll.get(k.s.key)?.loud ?? "none");
@@ -2683,9 +2683,6 @@ const RowLine = memo(function RowLine({
       {!touch && away && s.machine && <AwayMark />}
       {touch && disclose}
       <span className="stree-lamp">
-        {summary && rolled === "needs_you" && s.state === "working" && (
-          <StateDot state="working" size={touch ? 12 : 10} decorative />
-        )}
         <Lamp s={s} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
       </span>
     </a>

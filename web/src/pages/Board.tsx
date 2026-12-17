@@ -477,8 +477,11 @@ export function Board() {
   const orgRoll = useMemo(() => {
     if (!organized) return new Map<string, Rolled>();
     const nodes = activeHeld.map((h) => treeNodes.get(h.key) ?? { s: h.item, level: 0, kids: [], placed: false });
-    return rollUp(nodes, { unread: unreadOf });
-  }, [organized, activeHeld, treeNodes, unreadOf]);
+    return rollUp(nodes, {
+      unread: unreadOf,
+      drawn: (s) => !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
+    });
+  }, [organized, activeHeld, treeNodes, unreadOf, hidden]);
   const folderLoud = useMemo(() => {
     const out = new Map<string, Loud>();
     if (!organized) return out;
@@ -653,11 +656,13 @@ export function Board() {
 
   const row = (h: Held<SessionSummary>, i: number, hiddenRow?: boolean) => {
     const s = h.item;
+    const below = orgRoll.get(s.key)?.loud;
     return (
       <SessionCard
         key={h.key}
         s={s}
         children={childrenOf.get(s.key)}
+        familyActivity={below === "needs_you" || below === "working" ? below : undefined}
         cursor={s.key === cursorKey ? cursor : undefined}
         lens={lens}
         simple={simple}
