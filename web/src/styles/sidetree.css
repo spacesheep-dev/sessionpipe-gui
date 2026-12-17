@@ -1186,7 +1186,7 @@
 .stree-favorites [aria-pressed="true"] {
   background: color-mix(in oklch, var(--tint) 12%, var(--bg-2));
   box-shadow: inset 0 0 0 1px var(--tint);
-  color: var(--tint);
+  color: var(--tint-fg);
   font-weight: 600;
 }
 .stree-favorites [data-target] {
