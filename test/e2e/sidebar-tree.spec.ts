@@ -734,6 +734,7 @@ test.describe("a row is never lost", () => {
     await fold(page, p!.key);
     await expect(row(page, p!.key)).toHaveAttribute("data-rolled", "needs_you");
     await expect(row(page, p!.key).locator(".stree-lamp .dot--needs_you")).toHaveCount(1);
+    await expect(row(page, p!.key).locator(".stree-lamp .dot--working")).toHaveCount(1);
     await expect(row(page, p!.key)).toHaveAccessibleName(/1 needs you/);
   });
 

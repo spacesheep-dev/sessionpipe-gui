@@ -386,7 +386,7 @@ test.describe("no pose swaps the app: through an unfold, a turn and Split View",
     const draft = "Started on the outer screen.";
     try {
       await approved(b);
-      await page.getByRole("button", { name: "New session" }).click();
+      await page.getByRole("button", { name: "New session", exact: true }).click();
       const field = page.locator(NODES.field);
       await field.click();
       await field.fill(draft);
@@ -429,7 +429,7 @@ test.describe("no pose swaps the app: through an unfold, a turn and Split View",
     const NODES = { sheet: "[data-new-session]", picker: "[data-ns-row=machine] button" };
     try {
       await approved(b);
-      await page.getByRole("button", { name: "New session" }).click();
+      await page.getByRole("button", { name: "New session", exact: true }).click();
       await page.locator(NODES.picker).click();
       const list = page.getByRole("listbox");
       await expect(list).toBeVisible();
