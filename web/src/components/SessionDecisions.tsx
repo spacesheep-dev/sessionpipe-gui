@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useMemo, useRef, useState } from "react";
+import { useAnswersOut } from "../control/hooks";
+import { useArrangement, useOpenAttentions } from "../data/hooks";
+import { ATTENTION_LABEL, attentionMessage, sessionTitle } from "../lib/format";
+import { attentionKey, isHidden, useHidden } from "../lib/hidden";
+import { type ProjectGroup, projectOf } from "../lib/projects";
+import { childTitles } from "../lib/sessionList";
+import { useLens } from "../lib/settings";
+import { openSession } from "../lib/split";
+import type { Tree } from "../lib/tree";
+
+export function SessionDecisions({ tree, groups }: { tree: Tree; groups: ProjectGroup[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const all = useOpenAttentions();
+  const asked = useMemo(() => all.map((r) => r.attention), [all]);
+  const outgoing = useAnswersOut(asked);
+  const hidden = useHidden();
+  const lens = useLens();
+  const arrangement = useArrangement();
+  const rows = all.filter(
+    ({ session: s, attention: a }) =>
+      !outgoing[a.attentionId] &&
+      !isHidden(hidden, s.key, s.stateSince, true) &&
+      !isHidden(hidden, attentionKey(s.key, a.attentionId), a.at),
+  );
+  if (!rows.length) return null;
+  return (
+    <>
+      <button
+        ref={toggle}
+        type="button"
+        className="stree-decisions"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <span aria-hidden="true" className="stree-needs-dot" />
+        {rows.length} {rows.length === 1 ? "decision" : "decisions"}
+        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+      </button>
+      {expanded && (
+        <div className="stree-questions">
+          {rows.map(({ session: s, attention: a }) => {
+            let node = tree.nodes.get(s.key);
+            let title = sessionTitle(s);
+            if (node?.parent && !arrangement.titles?.[s.key]) {
+              const kids = tree.nodes.get(node.parent)?.kids ?? [];
+              title =
+                childTitles(kids.map((k) => (arrangement.titles?.[k.s.key] ? "" : sessionTitle(k.s))))[
+                  kids.indexOf(node)
+                ] || title;
+            }
+            while (node?.parent) node = tree.nodes.get(node.parent);
+            const project = groups.find((g) => g.roots.some((n) => n === node))?.label ?? projectOf(node?.s ?? s).label;
+            const question = (lens !== 0 && attentionMessage(a)?.trim()) || ATTENTION_LABEL[a.kind];
+            return (
+              <button
+                type="button"
+                className="stree-decision"
+                key={attentionKey(s.key, a.attentionId)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setExpanded(false);
+                    toggle.current?.focus();
+                  }
+                }}
+                onClick={() => {
+                  setExpanded(false);
+                  openSession(s.key, "primary");
+                }}
+              >
+                <span>{question}</span>
+                <small>
+                  {project} · {title}
+                </small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}

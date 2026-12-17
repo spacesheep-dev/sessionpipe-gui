@@ -1,19 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Owned by: web. The sidebar's sessions, under its pages: New session (with Group by
-// project toggle and New folder button), then Pinned (only while something is pinned),
-// Custom Folders (when any exist or while creating one), and Sessions (flat or grouped
-// by project), as one tree each (lib/tree.ts, the Board's own tree and order, less what
-// this device hid). A row is one line: the agent's mark, the title cut at its end, a
-// small computer mark where the session runs on another computer than the session it
-// hangs under (a top-level row has its computer in its tooltip), and the state's lamp at
-// the end. A parent, folder, or project group has a disclosure whose fold state is
-// remembered on this device, and collapsed groups roll up the loudest status lamp.
-//
-// A row is dragged to arrange the tree: past 4 px with a pointer, after 500 ms held still
-// with a finger. On a row it goes under it; on a folder header it moves into that folder
-// (auto-expanding a collapsed folder after 600 ms hover); on the line between top-level
-// rows in Pinned it reorders pins; on the Pinned heading or Drop to pin zone it pins; on
-// the Sessions heading or a Project heading it returns to unfoldered Sessions.
+// Owned by: web. One keyboard and drag order across pins, folders and project shelves.
+// Moves affect display only. Project headers accept families, rows attach children,
+// and the Sessions heading returns a session to its original project.
+
 import {
   ARRANGEMENT_FOLDER_NAME_MAX,
   ARRANGEMENT_TITLE_MAX,
@@ -112,6 +101,7 @@ import { closeMenu, type MenuList, openMenu, useContextMenu } from "./ContextMen
 import { FolderIcon, folderMenuItems, PlusSmallIcon, ProjectIcon } from "./GroupBits";
 import { ChevronIcon, MachineIcon, MoreDotsIcon, NewFolderIcon, PinIcon, PlusCircleIcon, StarIcon } from "./Icons";
 import { useLabelKeys } from "./LabelDot";
+import { SessionDecisions } from "./SessionDecisions";
 import "../styles/sidetree.css";
 
 /** Rows under one parent shown before Show N more. */
@@ -1384,35 +1374,6 @@ export const SessionTree = memo(function SessionTree({
   );
   const pinZone = !!drag;
   const fades = useScrollFades(scroller);
-  // Signature of drawn rows (and folded folders/projects) that need you, so the needs-pill refreshes.
-  const needsSig = useMemo(() => {
-    const keys: string[] = [];
-    for (const d of drawn) {
-      if (d.node.s.state === "needs_you" || (d.folded && roll.get(d.node.s.key)?.loud === "needs_you")) {
-        keys.push(d.node.s.key);
-      }
-    }
-    for (const f of folders) {
-      const fk = `f:${f.id}`;
-      if (folded.has(fk) && folderLoud.get(f.id) === "needs_you") keys.push(fk);
-    }
-    for (const pg of projectGroups) {
-      const pk = `p:${pg.key}`;
-      if (folded.has(pk) && pg.loud === "needs_you") keys.push(pk);
-    }
-    return keys.join(",");
-  }, [drawn, roll, folders, folded, folderLoud, projectGroups]);
-  const needsPill = useNeedsPill(scroller, needsSig);
-  const jumpToNeeds = () => {
-    if (!needsPill) return;
-    const el = rowEl(needsPill.targetKey);
-    if (!el) return;
-    el.scrollIntoView({ block: "center" });
-    hadFocus.current = true;
-    focusedEl.current = el;
-    setFocusKey(needsPill.targetKey);
-    el.focus({ preventScroll: true });
-  };
   return (
     <div
       className={`stree${touch ? " stree--touch" : ""}`}
@@ -1460,6 +1421,7 @@ export const SessionTree = memo(function SessionTree({
         )}
       </div>
       {between}
+      <SessionDecisions tree={tree} groups={groups} />
       <div className="stree-body">
         <div
           className="stree-scroll"
@@ -1688,19 +1650,6 @@ export const SessionTree = memo(function SessionTree({
           </section>
           <div className="stree-line" ref={line} aria-hidden="true" hidden />
         </div>
-        {needsPill && !drag && (
-          <button
-            type="button"
-            className={`stree-needs-pill stree-needs-pill--${needsPill.edge}`}
-            onClick={jumpToNeeds}
-          >
-            <span className="stree-needs-dot" aria-hidden="true" />
-            <span>{needsPill.count === 1 ? "1 needs you" : `${needsPill.count} need you`}</span>
-            <span className="stree-needs-arrow" aria-hidden="true">
-              {needsPill.edge === "top" ? "↑" : "↓"}
-            </span>
-          </button>
-        )}
       </div>
       {foot}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-tree-said="">
@@ -2232,90 +2181,6 @@ function StartingRow({ a, touch }: { a: ControlActivity; touch: boolean }) {
       </a>
     </div>
   );
-}
-
-/** Floating pill when every needs-you row (own or rolled, including folded groups) is scrolled out of view. */
-interface NeedsPillState {
-  count: number;
-  edge: "top" | "bottom";
-  targetKey: string;
-}
-function useNeedsPill(ref: RefObject<HTMLElement | null>, sig: string): NeedsPillState | null {
-  const [pill, setPill] = useState<NeedsPillState | null>(null);
-  useEffect(() => {
-    const sc = ref.current;
-    if (!sc || !sig || typeof IntersectionObserver !== "function") {
-      setPill(null);
-      return;
-    }
-    const rows = Array.from(
-      sc.querySelectorAll<HTMLElement>(
-        '[data-tree-row]:is([data-state="needs_you"], [data-rolled="needs_you"]), [data-group-row][data-rolled="needs_you"]',
-      ),
-    );
-    if (rows.length === 0) {
-      setPill(null);
-      return;
-    }
-    const visible = new Set<Element>();
-    const update = () => {
-      if (visible.size > 0) {
-        setPill((p) => (p ? null : p));
-        return;
-      }
-      const sr = sc.getBoundingClientRect();
-      const above: HTMLElement[] = [];
-      const below: HTMLElement[] = [];
-      for (const r of rows) {
-        const rr = r.getBoundingClientRect();
-        if (rr.bottom <= sr.top + 1) above.push(r);
-        else if (rr.top >= sr.bottom - 1) below.push(r);
-      }
-      if (above.length === 0 && below.length === 0) {
-        setPill((p) => (p ? null : p));
-        return;
-      }
-      let edge: "top" | "bottom";
-      let target: HTMLElement;
-      if (above.length > 0 && below.length === 0) {
-        edge = "top";
-        target = above[above.length - 1]!;
-      } else if (below.length > 0 && above.length === 0) {
-        edge = "bottom";
-        target = below[0]!;
-      } else {
-        const lastAbove = above[above.length - 1]!;
-        const firstBelow = below[0]!;
-        const dTop = sr.top - lastAbove.getBoundingClientRect().bottom;
-        const dBot = firstBelow.getBoundingClientRect().top - sr.bottom;
-        if (dTop <= dBot) {
-          edge = "top";
-          target = lastAbove;
-        } else {
-          edge = "bottom";
-          target = firstBelow;
-        }
-      }
-      const targetKey = target.dataset.treeRow ?? target.dataset.groupRow!;
-      const count = rows.length;
-      setPill((p) =>
-        p && p.count === count && p.edge === edge && p.targetKey === targetKey ? p : { count, edge, targetKey },
-      );
-    };
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) visible.add(e.target);
-          else visible.delete(e.target);
-        }
-        update();
-      },
-      { root: sc, threshold: 0.1 },
-    );
-    for (const r of rows) io.observe(r);
-    return () => io.disconnect();
-  }, [ref, sig]);
-  return pill;
 }
 
 /** Whether the list goes on above and below what is in view: its ends fade only where it does. */
