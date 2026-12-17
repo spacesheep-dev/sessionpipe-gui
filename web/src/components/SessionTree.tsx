@@ -63,6 +63,7 @@ import { calmNextCommit, reducedMotion, useFlip, useHeldOrder, useListHold } fro
 import { groupByProject, type ProjectGroup, projectOf, projectStart } from "../lib/projects";
 import { hrefFor, sessionPath } from "../lib/router";
 import { childTitles, SHELF_SIZE, shelfRows, shelves } from "../lib/sessionList";
+import { setSettings, useAppSettings } from "../lib/settings";
 import { hintFor, useShortcut } from "../lib/shortcuts";
 import { howOf, openSession, openSplit } from "../lib/split";
 import { pushToast } from "../lib/toasts";
@@ -521,16 +522,32 @@ export const SessionTree = memo(function SessionTree({
   const suggestion = useRef<string | undefined>(undefined);
   const { priority, others } = shelves(groups, arrangement.starredProjects ?? [], suggestion.current);
   if (!suggestion.current || !groups.some((g) => g.key === suggestion.current)) suggestion.current = priority[0]?.key;
-  const visibleGroups = moreProjects ? [...priority, ...others] : priority;
+  const { sidebarGroup, focusProject } = useAppSettings();
+  const focus = sidebarGroup === "focus";
+  const [finished, setFinished] = useState<string>();
+  const active = groups.find((g) => g.key === focusProject) ?? priority[0];
+  const chooseProject = (key: string) => {
+    setSettings({ focusProject: key });
+    setFolded("p:" + key, false);
+    setFinished(undefined);
+  };
+  const visibleGroups = focus && active ? [active] : moreProjects ? [...priority, ...others] : priority;
   const projectGroups = useMemo(() => {
     const order = new Map(heldRoots.map((h, i) => [h.key, i]));
     return visibleGroups.map((g) => {
       const ordered = hold
         ? [...g.roots].sort((a, b) => (order.get(a.s.key) ?? 0) - (order.get(b.s.key) ?? 0))
         : g.roots;
-      return { ...g, shown: shelfRows(ordered, expanded.has(g.key), revealed) };
+      const done = focus ? ordered.filter((n) => tree.sectionOf(n.s) === "done") : [];
+      const current = focus ? ordered.filter((n) => tree.sectionOf(n.s) !== "done") : ordered;
+      const visible = focus
+        ? finished === g.key
+          ? [...current, ...done]
+          : current
+        : shelfRows(current, expanded.has(g.key), revealed);
+      return { ...g, shown: visible, done, openCount: current.length };
     });
-  }, [visibleGroups, heldRoots, hold, expanded, revealed]);
+  }, [visibleGroups, heldRoots, hold, expanded, revealed, focus, finished, tree]);
   const { pending, paired } = usePendingStarts();
   const starts = new Map<string, ControlActivity[]>();
   for (const a of pending) {
@@ -1158,6 +1175,11 @@ export const SessionTree = memo(function SessionTree({
       const group = groups.find((g) => g.roots.some((n) => n.s.key === top));
       if (group) {
         setRevealed(top);
+        if (focus) {
+          if (focusProject !== group.key) setSettings({ focusProject: group.key });
+          const root = tree.nodes.get(top);
+          if (root && tree.sectionOf(root.s) === "done") setFinished(group.key);
+        }
         setFolded("p:" + group.key, false);
         if (others.includes(group)) setMoreProjects(true);
       }
@@ -1173,7 +1195,7 @@ export const SessionTree = memo(function SessionTree({
     if (!open || !openKnown) return;
     revealRef.current(open);
     toShow.current = open;
-  }, [open, openKnown]);
+  }, [open, openKnown, focus]);
   useEffect(() => {
     if (!toShow.current || hold) return;
     const el = rowEl(toShow.current);
@@ -1381,7 +1403,7 @@ export const SessionTree = memo(function SessionTree({
   const empty = drawn.length === 0 && heldRoots.length === 0 && pinned.length === 0 && !anyFolderSessions;
   // While a row is held up, New session's row (fixed, always in view) is where it is pinned:
   // the same height, so nothing in the list moves when a drag starts.
-  const otherButton = others.length > 0 && (
+  const otherButton = !focus && others.length > 0 && (
     <button
       type="button"
       className="stree-others"
@@ -1591,8 +1613,47 @@ export const SessionTree = memo(function SessionTree({
               onPointerDown={onSectionTouchDown}
               {...sessionsHeadingMenu}
             >
-              {priority.length && arrangement.starredProjects?.length ? "Priority projects" : "Sessions"}
+              {focus
+                ? "Project"
+                : priority.length && arrangement.starredProjects?.length
+                  ? "Priority projects"
+                  : "Sessions"}
             </h2>
+            {focus && active && (
+              <div className="stree-focus">
+                <select
+                  aria-label="Focused project"
+                  value={active.key}
+                  onChange={(e) => chooseProject(e.currentTarget.value)}
+                >
+                  {[...priority, ...others].map((g) => (
+                    <option value={g.key} key={g.key}>
+                      {arrangement.starredProjects?.includes(g.key) ? "★ " : ""}
+                      {g.label} · {g.count}
+                    </option>
+                  ))}
+                </select>
+                {arrangement.starredProjects?.length && priority.length > 1 ? (
+                  <div className="stree-favorites">
+                    {priority.map((g) => (
+                      <button
+                        key={g.key}
+                        data-project-key={g.key}
+                        data-zone="project"
+                        type="button"
+                        aria-pressed={active.key === g.key}
+                        data-target={
+                          drag?.target?.kind === "project" && drag.target.projectKey === g.key ? "" : undefined
+                        }
+                        onClick={() => chooseProject(g.key)}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            )}
             {empty ? (
               <StartingRows
                 pending={pending}
@@ -1617,6 +1678,7 @@ export const SessionTree = memo(function SessionTree({
                     <Fragment key={pg.key}>
                       {pi === priority.length && otherButton}
                       <ProjectGroupRow
+                        focus={focus}
                         targeted={drag?.target?.kind === "project" && drag.target.projectKey === pg.key}
                         starred={arrangement.starredProjects?.includes(pg.key) ?? false}
                         onStar={(on) => toggleStar(pg, on)}
@@ -1642,10 +1704,26 @@ export const SessionTree = memo(function SessionTree({
                           // biome-ignore lint/a11y/useSemanticElements: a tree's group of treeitems (WAI-ARIA tree pattern), not a form's fieldset
                           <div className="stree-group-body" role="group" id={pGroupId} aria-label={pg.label}>
                             <StartingRows pending={starts.get(pg.key) ?? []} touch={touch} />
-                            {pg.shown.map((n, i) =>
-                              row(n, "sessions", i + 1, pg.shown.length, undefined, undefined, pk),
+                            {focus && <div className="stree-focus-count">Open · {pg.openCount}</div>}
+                            {pg.shown
+                              .slice(0, pg.openCount)
+                              .map((n, i) => row(n, "sessions", i + 1, pg.shown.length, undefined, undefined, pk))}
+                            {focus && pg.done.length > 0 && (
+                              <button
+                                type="button"
+                                className="stree-more-btn shelf-more"
+                                aria-expanded={finished === pg.key}
+                                onClick={() => setFinished(finished === pg.key ? undefined : pg.key)}
+                              >
+                                {finished === pg.key ? "Hide finished" : "Finished"} · {pg.done.length}
+                              </button>
                             )}
-                            {pg.count > SHELF_SIZE && (
+                            {pg.shown
+                              .slice(pg.openCount)
+                              .map((n, i) =>
+                                row(n, "sessions", pg.openCount + i + 1, pg.shown.length, undefined, undefined, pk),
+                              )}
+                            {!focus && pg.count > SHELF_SIZE && (
                               <button
                                 type="button"
                                 className="stree-more-btn shelf-more"
@@ -1979,6 +2057,7 @@ function FolderGroupRow({
 
 /** One auto-grouped project header + hover `+` new-session button + its expanded sessions. */
 function ProjectGroupRow({
+  focus,
   targeted,
   starred,
   onStar,
@@ -1999,6 +2078,7 @@ function ProjectGroupRow({
   children,
 }: {
   group: ProjectGroup;
+  focus: boolean;
   targeted: boolean;
   starred: boolean;
   onStar: (on: boolean) => void;
@@ -2098,7 +2178,7 @@ function ProjectGroupRow({
             <ProjectIcon />
           </span>
           <span className="stree-title" dir="auto">
-            {group.label}
+            {focus && pairedLatest?.cwd ? pairedLatest.cwd : group.label}
           </span>
           <span className="stree-group-count num" aria-hidden="true">
             {group.count}

@@ -585,7 +585,7 @@ test.describe("settings on a phone", () => {
 
 test("General switches the session list to one project and remembers the picker", async ({ page }) => {
   await openPage(page, "/settings");
-  await dialog(page).getByRole("button", { name: "Session list" }).click();
+  await dialog(page).getByRole("combobox", { name: "Session list" }).click();
   await page.locator(".sel-opt", { hasText: "One project at a time" }).click();
   await page.keyboard.press("Escape");
   await expect(page.locator(".stree-shelf")).toHaveCount(1);

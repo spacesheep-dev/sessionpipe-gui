@@ -544,6 +544,27 @@ function General() {
             label="Confirm before Forget"
           />
         </Row>
+        <Row
+          label="Session list"
+          hint={
+            accountMode()
+              ? "Layout, stars and moves stay on this device."
+              : "Layout is local. Stars and moves are shared on this receiver."
+          }
+        >
+          <Select<"project" | "focus">
+            className="settings-select"
+            size="sm"
+            align="end"
+            value={s.sidebarGroup}
+            onChange={(sidebarGroup) => setSettings({ sidebarGroup })}
+            aria-label="Session list"
+            options={[
+              { value: "project", label: "Projects (shelves)" },
+              { value: "focus", label: "One project at a time (focus)" },
+            ]}
+          />
+        </Row>
         <Row label="Usage in the sidebar" hint="This device only.">
           <Toggle
             on={s.usageInSidebar}

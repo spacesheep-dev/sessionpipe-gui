@@ -45,6 +45,7 @@ import {
   useShowCounts,
   useStickyTop,
 } from "../components/SessionCard";
+import { SessionTree } from "../components/SessionTree";
 import { machineHome, tildify } from "../control/folders";
 import { useAnswersOut, usePendingStarts } from "../control/hooks";
 import { ComposeButton } from "../control/NewSession";
@@ -686,6 +687,7 @@ export function Board() {
     ready && !empty && visible.length === 0 && hiddenList.length === 0 && pending.length === 0 && all.length > 0;
 
   const phone = usePhoneLayout();
+  const compactProjects = phone && organized && !filtered;
   const filterState: BoardFilter = {
     machines,
     machine,
@@ -886,7 +888,9 @@ export function Board() {
           first row of all is a new row to useFlip (its entrance). */}
       <div className="board-list" ref={listRef} hidden={!ready || noMatch || undefined}>
         {ready && <OfflineLine machine={machine} hold={hold} />}
-        {ready && organized ? (
+        {ready && compactProjects ? (
+          <SessionTree touch open={null} />
+        ) : ready && organized ? (
           <>
             {unmatchedPending.length > 0 && (
               <section className="group group--working" aria-label={`${unmatchedPending.length} starting`}>
@@ -1036,7 +1040,7 @@ export function Board() {
           })
         )}
 
-        {ready && doneCount > 0 && (
+        {ready && !compactProjects && doneCount > 0 && (
           <section className="group group--done" aria-label={`${doneCount} done`}>
             <h2 className="group-head" {...doneMenu}>
               <button

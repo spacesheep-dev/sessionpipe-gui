@@ -35,6 +35,7 @@ export interface AppSettings {
   treeHidden: boolean;
   /** How the sidebar's Sessions section groups unfoldered roots on this device. */
   sidebarGroup: SidebarGroup;
+  focusProject?: string;
   /** How the Board groups active sessions: by status (default) or inside Pinned, Custom Folders & Projects. */
   boardGroup: BoardGroup;
 }
@@ -148,6 +149,7 @@ function resolve(p: Stored, d: AppSettings): AppSettings {
     usageInSidebar: typeof p.usageInSidebar === "boolean" ? p.usageInSidebar : d.usageInSidebar,
     sidebarWidth: typeof p.sidebarWidth === "number" ? sidebarClamp(p.sidebarWidth) : d.sidebarWidth,
     treeHidden: typeof p.treeHidden === "boolean" ? p.treeHidden : d.treeHidden,
+    ...(typeof p.focusProject === "string" && p.focusProject.length <= 2048 ? { focusProject: p.focusProject } : {}),
     sidebarGroup: p.sidebarGroup === "project" || p.sidebarGroup === "focus" ? p.sidebarGroup : d.sidebarGroup,
     boardGroup: p.boardGroup === "organized" || p.boardGroup === "status" ? p.boardGroup : d.boardGroup,
   };
