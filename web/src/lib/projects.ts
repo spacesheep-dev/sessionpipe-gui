@@ -134,15 +134,18 @@ export function groupByProject(
   const frozen = o.frozen ?? null;
 
   const byKey = new Map<string, { info: ProjectInfo; nodes: TreeNode[] }>();
-  const directory = new Map(
-    roots.map((n) => {
-      const info = projectOf(n.s);
-      return [info.key, info];
-    }),
-  );
-  for (const n of roots) {
+  // Only display moves need a directory. In the common case derive each label once.
+  const directory = o.overrides ? new Map<string, ProjectInfo>() : undefined;
+  const native =
+    directory &&
+    roots.map(({ s }) => {
+      const info = projectOf(s);
+      directory.set(info.key, info);
+      return info;
+    });
+  for (const [i, n] of roots.entries()) {
     const target = o.overrides?.[n.s.key];
-    const info = target ? (directory.get(target) ?? projectFromKey(target)) : projectOf(n.s);
+    const info = target ? (directory?.get(target) ?? projectFromKey(target)) : (native?.[i] ?? projectOf(n.s));
     const existing = byKey.get(info.key);
     if (existing) existing.nodes.push(n);
     else byKey.set(info.key, { info, nodes: [n] });
@@ -241,8 +244,11 @@ export function projectFromKey(key: string): ProjectInfo {
 }
 
 export function projectStart(group: ProjectGroup, eligible: (s: SessionSummary) => boolean) {
-  return group.roots
-    .map((n) => n.s)
-    .filter((s) => !!s.cwd && projectOf(s).key === group.key && eligible(s))
-    .sort((a, b) => b.lastAt.localeCompare(a.lastAt))[0];
+  const canUse = (s: SessionSummary) => !!s.cwd && projectOf(s).key === group.key && eligible(s);
+  if (canUse(group.latest)) return group.latest;
+  let best: SessionSummary | undefined;
+  for (const { s } of group.roots) {
+    if (s !== group.latest && (!best || s.lastAt > best.lastAt) && canUse(s)) best = s;
+  }
+  return best;
 }

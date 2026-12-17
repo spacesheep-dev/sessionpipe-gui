@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useMemo, useRef, useState } from "react";
-import type { AnswerOut } from "../control/answers";
-import { useAnswersOut } from "../control/hooks";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type AnswerOut, answersOut } from "../control/answers";
 import type { OpenAttention } from "../data/hooks";
-import { useArrangement, useOpenAttentions } from "../data/hooks";
+import { openAttentions, useStore } from "../data/hooks";
 import { ATTENTION_LABEL, attentionMessage, sessionTitle } from "../lib/format";
 import type { Hidden } from "../lib/hidden";
 import { attentionKey, isHidden, useHidden } from "../lib/hidden";
@@ -14,6 +13,8 @@ import { useLens } from "../lib/settings";
 import { openSession } from "../lib/split";
 import type { Tree } from "../lib/tree";
 import { ChevronIcon } from "./Icons";
+
+const EMPTY_OUTGOING: Readonly<Record<string, AnswerOut>> = {};
 
 export function decisionRows(
   all: readonly OpenAttention[],
@@ -39,16 +40,38 @@ export function decisionRows(
     question: (lens !== 0 && attentionMessage(r.attention)?.trim()) || ATTENTION_LABEL[r.attention.kind],
   }));
 }
-export function SessionDecisions({ tree, groups }: { tree: Tree; groups: ProjectGroup[] }) {
+
+export const SessionDecisions = memo(function SessionDecisions({
+  tree,
+  groups,
+}: {
+  tree: Tree;
+  groups: ProjectGroup[];
+}) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
-  const all = useOpenAttentions();
-  const asked = useMemo(() => all.map((r) => r.attention), [all]);
-  const outgoing = useAnswersOut(asked);
+  const store = useStore();
+  const readSessions = useCallback(() => store.get().sessions, [store]);
+  const readControl = useCallback(() => store.get().control, [store]);
+  const readTitles = useCallback(() => (expanded ? store.get().arrangement.titles : undefined), [store, expanded]);
+  const sessions = useSyncExternalStore(store.subscribe, readSessions, readSessions);
+  const control = useSyncExternalStore(store.subscribe, readControl, readControl);
+  const titles = useSyncExternalStore(store.subscribe, readTitles, readTitles);
+  useEffect(() => store.loadControl(), [store]);
+  const all = useMemo(() => openAttentions(sessions), [sessions]);
+  const outgoing = useMemo(
+    () =>
+      all.length
+        ? answersOut(
+            control,
+            all.map((r) => r.attention),
+          )
+        : EMPTY_OUTGOING,
+    [control, all],
+  );
   const hidden = useHidden();
   const lens = useLens();
-  const arrangement = useArrangement();
-  const rows = decisionRows(all, hidden, outgoing, lens);
+  const rows = useMemo(() => decisionRows(all, hidden, outgoing, lens), [all, hidden, outgoing, lens]);
   if (!rows.length) return null;
   return (
     <>
@@ -70,12 +93,10 @@ export function SessionDecisions({ tree, groups }: { tree: Tree; groups: Project
           {rows.map(({ session: s, attention: a, question }) => {
             let node = tree.nodes.get(s.key);
             let title = sessionTitle(s);
-            if (node?.parent && !arrangement.titles?.[s.key]) {
+            if (node?.parent && !titles?.[s.key]) {
               const kids = tree.nodes.get(node.parent)?.kids ?? [];
               title =
-                childTitles(kids.map((k) => (arrangement.titles?.[k.s.key] ? "" : sessionTitle(k.s))))[
-                  kids.indexOf(node)
-                ] || title;
+                childTitles(kids.map((k) => (titles?.[k.s.key] ? "" : sessionTitle(k.s))))[kids.indexOf(node)] || title;
             }
             while (node?.parent) node = tree.nodes.get(node.parent);
             const project = groups.find((g) => g.roots.some((n) => n === node))?.label ?? projectOf(node?.s ?? s).label;
@@ -108,4 +129,4 @@ export function SessionDecisions({ tree, groups }: { tree: Tree; groups: Project
       )}
     </>
   );
-}
+});

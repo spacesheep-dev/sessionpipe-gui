@@ -525,8 +525,11 @@ export const SessionTree = memo(function SessionTree({
     [roots, roll, unreadOf, frozen, arrangement.projectOverrides],
   );
   const suggestion = useRef<string | undefined>(undefined);
-  const { priority, others } = shelves(groups, arrangement.starredProjects ?? [], suggestion.current);
-  if (!suggestion.current || !groups.some((g) => g.key === suggestion.current)) suggestion.current = priority[0]?.key;
+  const { priority, others } = useMemo(
+    () => shelves(groups, arrangement.starredProjects ?? [], suggestion.current),
+    [groups, arrangement.starredProjects],
+  );
+  if (!arrangement.starredProjects?.length) suggestion.current = priority[0]?.key;
   const { sidebarGroup, focusProject } = useAppSettings();
   const focus = sidebarGroup === "focus";
   const [finished, setFinished] = useState<string>();
@@ -535,11 +538,14 @@ export const SessionTree = memo(function SessionTree({
     setSettings({ focusProject: key });
     setFinished(undefined);
   };
-  const visibleGroups = focus && active ? [active] : moreProjects ? [...priority, ...others] : priority;
+  const visibleGroups = useMemo(
+    () => (focus && active ? [active] : moreProjects ? [...priority, ...others] : priority),
+    [focus, active, moreProjects, priority, others],
+  );
   const projectGroups = useMemo(() => {
-    const order = new Map(heldRoots.map((h, i) => [h.key, i]));
+    const order = hold ? new Map(heldRoots.map((h, i) => [h.key, i])) : null;
     return visibleGroups.map((g) => {
-      const ordered = hold
+      const ordered = order
         ? [...g.roots].sort((a, b) => (order.get(a.s.key) ?? 0) - (order.get(b.s.key) ?? 0))
         : g.roots;
       const done = focus ? ordered.filter((n) => tree.sectionOf(n.s) === "done") : [];
@@ -1297,7 +1303,9 @@ export const SessionTree = memo(function SessionTree({
     const kids = kidsOf(n);
     const isFolded = kids.length > 0 && folded.has(key);
     const shown = isFolded ? [] : allKids.has(key) ? kids : kids.slice(0, KIDS_SHOWN);
-    const titles = childTitles(kids.map((k) => (arrangement.titles?.[k.s.key] ? "" : sessionTitle(k.s))));
+    const titles = shown.length
+      ? childTitles(kids.map((k) => (arrangement.titles?.[k.s.key] ? "" : sessionTitle(k.s))))
+      : [];
     const hiddenKids = kids.length - (isFolded ? kids.length : shown.length);
     // What the row stands for that is not drawn: all under it when folded, the rows past
     // Show N more when not. Its glyph is the loudest of that and itself.
@@ -1337,7 +1345,7 @@ export const SessionTree = memo(function SessionTree({
             : undefined
         }
         inside={inside}
-        under={isFolded ? underOf(key) : NO_ROWS}
+        under={isFolded ? underOf : undefined}
         away={away}
         hasKids={kids.length > 0}
         folded={isFolded}
@@ -2414,7 +2422,7 @@ interface RowProps {
   shortTitle?: string;
   summary?: string;
   /** The sessions a folded row stands for (Mark as read reads them too). */
-  under: readonly SessionSummary[];
+  under?: (key: SessionKey) => readonly SessionSummary[];
   away: boolean;
   hasKids: boolean;
   folded: boolean;
@@ -2508,7 +2516,7 @@ const RowLine = memo(function RowLine({
       sessionItems(s, {
         store,
         surface: "list",
-        under,
+        under: under?.(s.key) ?? NO_ROWS,
         inTree: true,
         onRename: touch ? undefined : () => actions.startRename(s),
       }),

@@ -372,7 +372,9 @@ export function useSessionTree(): {
 }
 
 export function useMachines(): MachineSummary[] {
-  const { machines } = useAppState();
+  const store = useStore();
+  const read = useCallback(() => store.get().machines, [store]);
+  const machines = useSyncExternalStore(store.subscribe, read, read);
   return useMemo(() => [...machines.values()].sort((a, b) => a.name.localeCompare(b.name)), [machines]);
 }
 

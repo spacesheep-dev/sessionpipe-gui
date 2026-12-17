@@ -4,7 +4,7 @@
 // GET /activity, so a reload still shows this morning's messages, and a page that
 // dropped reads what it missed; data/store.ts `loadControl`).
 import { type Attention, type ControlActivity, isEmptySession, splitKey } from "@shared/api";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAppState, useMachines, useStore } from "../data/hooks";
 import { useNow } from "../lib/time";
 import { type AnswerOut, answersOut } from "./answers";
@@ -54,7 +54,8 @@ export function useGrant(rp: string | null): { exp: number | null | undefined; r
  *  back. */
 export function useControlActivity(filter?: (a: ControlActivity) => boolean): ControlActivity[] {
   const store = useStore();
-  const known = useAppState().control;
+  const read = useCallback(() => store.get().control, [store]);
+  const known = useSyncExternalStore(store.subscribe, read, read);
   useEffect(() => store.loadControl(), [store]);
   return useMemo(() => {
     const all = [...known].sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
@@ -89,9 +90,12 @@ const isStart = (a: ControlActivity) => a.kind === "start";
  *  newSessionState.ts) and the paired computers, for the Board's alias check. */
 export function usePendingStarts(o: { machine?: string; harness?: string } = {}) {
   const { machine, harness } = o;
-  const paired = useMachines().filter((m) => m.control);
+  const store = useStore();
+  const machines = useMachines();
+  const paired = useMemo(() => machines.filter((m) => m.control), [machines]);
   const starts = useControlActivity(isStart);
-  const { sessions } = useAppState();
+  const read = useCallback(() => store.get().sessions, [store]);
+  const sessions = useSyncExternalStore(store.subscribe, read, read);
   const recentStart = starts.some((a) => Date.now() - Date.parse(a.at) < ALIAS_WINDOW_MS);
   const now = useNow(recentStart ? "fine" : "coarse");
   const listed = useCallback(
