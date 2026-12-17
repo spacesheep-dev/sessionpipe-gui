@@ -1,16 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useRef, useState } from "react";
+import type { AnswerOut } from "../control/answers";
 import { useAnswersOut } from "../control/hooks";
+import type { OpenAttention } from "../data/hooks";
 import { useArrangement, useOpenAttentions } from "../data/hooks";
 import { ATTENTION_LABEL, attentionMessage, sessionTitle } from "../lib/format";
+import type { Hidden } from "../lib/hidden";
 import { attentionKey, isHidden, useHidden } from "../lib/hidden";
 import { type ProjectGroup, projectOf } from "../lib/projects";
 import { childTitles } from "../lib/sessionList";
+import type { Lens } from "../lib/settings";
 import { useLens } from "../lib/settings";
 import { openSession } from "../lib/split";
 import type { Tree } from "../lib/tree";
 import { ChevronIcon } from "./Icons";
 
+export function decisionRows(
+  all: readonly OpenAttention[],
+  hidden: Readonly<Hidden>,
+  outgoing: Readonly<Record<string, AnswerOut>>,
+  lens: Lens,
+) {
+  const rows = all.filter(
+    ({ session: s, attention: a }) =>
+      !outgoing[a.attentionId] &&
+      !isHidden(hidden, s.key, s.stateSince, true) &&
+      !isHidden(hidden, attentionKey(s.key, a.attentionId), a.at),
+  );
+  return rows.map((r) => ({
+    ...r,
+    question: (lens !== 0 && attentionMessage(r.attention)?.trim()) || ATTENTION_LABEL[r.attention.kind],
+  }));
+}
 export function SessionDecisions({ tree, groups }: { tree: Tree; groups: ProjectGroup[] }) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -20,12 +41,7 @@ export function SessionDecisions({ tree, groups }: { tree: Tree; groups: Project
   const hidden = useHidden();
   const lens = useLens();
   const arrangement = useArrangement();
-  const rows = all.filter(
-    ({ session: s, attention: a }) =>
-      !outgoing[a.attentionId] &&
-      !isHidden(hidden, s.key, s.stateSince, true) &&
-      !isHidden(hidden, attentionKey(s.key, a.attentionId), a.at),
-  );
+  const rows = decisionRows(all, hidden, outgoing, lens);
   if (!rows.length) return null;
   return (
     <>
@@ -44,7 +60,7 @@ export function SessionDecisions({ tree, groups }: { tree: Tree; groups: Project
       </button>
       {expanded && (
         <div className="stree-questions">
-          {rows.map(({ session: s, attention: a }) => {
+          {rows.map(({ session: s, attention: a, question }) => {
             let node = tree.nodes.get(s.key);
             let title = sessionTitle(s);
             if (node?.parent && !arrangement.titles?.[s.key]) {
@@ -56,7 +72,7 @@ export function SessionDecisions({ tree, groups }: { tree: Tree; groups: Project
             }
             while (node?.parent) node = tree.nodes.get(node.parent);
             const project = groups.find((g) => g.roots.some((n) => n === node))?.label ?? projectOf(node?.s ?? s).label;
-            const question = (lens !== 0 && attentionMessage(a)?.trim()) || ATTENTION_LABEL[a.kind];
+
             return (
               <button
                 type="button"
