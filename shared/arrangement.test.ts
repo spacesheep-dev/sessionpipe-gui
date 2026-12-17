@@ -397,3 +397,41 @@ describe("custom folders and inFolder", () => {
     expect(cleaned.titles).toEqual({ [A]: "Clean Title" });
   });
 });
+
+describe("project shelves", () => {
+  const web = "repo:atlas/web";
+  const api = "cwd:~/code/billing-api";
+  it("merges independent stars, round trips display moves and forgets a source", () => {
+    const patch = { starredProjects: { [web]: true }, projectOverrides: { [A]: api } };
+    const first = applyArrangement(EMPTY_ARRANGEMENT, patch, all);
+    expect(applyArrangement(first, patch, all)).toBe(first);
+    const next = applyArrangement(first, { starredProjects: { [api]: true } }, all);
+    expect(next.starredProjects).toEqual([web, api]);
+    expect(cleanArrangement({ v: 1, ...next })).toEqual(next);
+    expect(forgetInArrangement(next, A).projectOverrides).toBeUndefined();
+    expect(applyArrangement(next, { starredProjects: { [web]: false }, projectOverrides: { [A]: null } }, all)).toEqual(
+      { rev: 3, placed: {}, pinned: [], starredProjects: [api] },
+    );
+    expect(applyArrangement(first, { pinned: [A] }, all).projectOverrides).toBeUndefined();
+    expect(applyArrangement(first, { placed: { [A]: B } }, all).projectOverrides).toBeUndefined();
+  });
+  it("rejects unsafe keys, bad values, missing sources and oversized lists", () => {
+    for (const bad of [
+      { starredProjects: { constructor: true } },
+      { starredProjects: { [web]: 1 } },
+      { projectOverrides: { [A]: "repo:" } },
+      { projectOverrides: { bad: web } },
+    ])
+      expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, bad, all))).toBe("400 malformed");
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { projectOverrides: { [A]: web } }, () => false))).toBe(
+      "404 not_found",
+    );
+    const many = Object.fromEntries(Array.from({ length: 501 }, (_, i) => ["repo:p" + i, true]));
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { starredProjects: many }, all))).toBe("413 too_many");
+    expect(cleanArrangement({ starredProjects: [web, web, 12], projectOverrides: { [A]: api, [B]: "" } })).toEqual({
+      ...EMPTY_ARRANGEMENT,
+      starredProjects: [web],
+      projectOverrides: { [A]: api },
+    });
+  });
+});

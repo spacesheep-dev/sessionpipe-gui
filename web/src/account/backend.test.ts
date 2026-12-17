@@ -804,6 +804,27 @@ describe("a page's own backend on a spacesheep account", () => {
     expect(r.asked.length).toBe(before);
   });
 
+  it("keeps project stars and display moves in the account hub across launches", async () => {
+    r.ss.push([new Session("s-1").ev("session.started", {}, { tier: 2 })]);
+    const b = await r.start();
+    const page = listen(b);
+    await tick(400);
+    const patch = {
+      starredProjects: { "repo:atlas/web": true },
+      projectOverrides: { "claude-code:s-1": "repo:atlas/web" },
+    };
+    await b.transport.patchArrangement(patch);
+    await b.flushed();
+    page.off();
+    b.stop();
+    const again = await r.start();
+    expect(await again.transport.arrangement()).toMatchObject({
+      starredProjects: ["repo:atlas/web"],
+      projectOverrides: patch.projectOverrides,
+    });
+    again.stop();
+  });
+
   it("keeps the person's labels and marks and the sends still on their way in the hub's documents, and reads them back", async () => {
     const s = new Session("s-1");
     r.ss.push([s.ev("session.started", {}, { tier: 2 })]);
