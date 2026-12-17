@@ -1485,3 +1485,22 @@ test.describe("Sidebar project grouping and custom folders", () => {
     if (metrics.childLampLeft !== null) expect(metrics.lampLeft).toBe(metrics.childLampLeft);
   });
 });
+
+test("decisions reach a waiting child even behind a folded project", async ({ page, request }) => {
+  const [parent] = await sessions(request, [{ title: "Checkout review", cwd: "~/code/atlas" }]);
+  const [kid] = await sessions(request, [
+    { title: "Check totals", cwd: "~/code/atlas", asks: parent!.key, state: "needs" },
+  ]);
+  await openPage(page, "/");
+  const strip = page.locator(".stree-decisions");
+  await expect(strip).toContainText(/\d+ decisions?/, { timeout: 2500 });
+  await strip.click();
+  const choice = page.locator(".stree-decision").filter({ hasText: kid!.title });
+  await expect(choice).toContainText("atlas");
+  await expect(choice).toContainText("npm test");
+  await choice.press("Escape");
+  await expect(strip).toBeFocused();
+  await strip.click();
+  await choice.click();
+  await expect(row(page, kid!.key)).toBeVisible();
+});
