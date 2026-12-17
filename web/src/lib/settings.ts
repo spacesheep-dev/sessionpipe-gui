@@ -16,7 +16,7 @@ import { phoneLayout } from "./device";
 export type Mode = "simple" | "advanced";
 export type DefaultPage = "/" | "/inbox" | "/feed" | "/review" | "/machines";
 export type OpenSessions = "page" | "beside";
-export type SidebarGroup = "flat" | "project";
+export type SidebarGroup = "project" | "focus";
 export type BoardGroup = "status" | "organized";
 export type Lens = Tier | null;
 
@@ -104,7 +104,7 @@ const defaults = (phone: boolean): AppSettings => ({
   usageInSidebar: true,
   sidebarWidth: SIDEBAR_DEFAULT,
   treeHidden: false,
-  sidebarGroup: "flat",
+  sidebarGroup: "project",
   boardGroup: "status",
 });
 
@@ -148,7 +148,7 @@ function resolve(p: Stored, d: AppSettings): AppSettings {
     usageInSidebar: typeof p.usageInSidebar === "boolean" ? p.usageInSidebar : d.usageInSidebar,
     sidebarWidth: typeof p.sidebarWidth === "number" ? sidebarClamp(p.sidebarWidth) : d.sidebarWidth,
     treeHidden: typeof p.treeHidden === "boolean" ? p.treeHidden : d.treeHidden,
-    sidebarGroup: p.sidebarGroup === "project" || p.sidebarGroup === "flat" ? p.sidebarGroup : d.sidebarGroup,
+    sidebarGroup: p.sidebarGroup === "project" || p.sidebarGroup === "focus" ? p.sidebarGroup : d.sidebarGroup,
     boardGroup: p.boardGroup === "organized" || p.boardGroup === "status" ? p.boardGroup : d.boardGroup,
   };
 }

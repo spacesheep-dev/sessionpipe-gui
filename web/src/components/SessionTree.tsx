@@ -64,18 +64,19 @@ import {
   requestMoveUnder,
   requestSessionRename,
 } from "../lib/arrange";
-import { useFolded } from "../lib/folded";
+import { useTreeFolds } from "../lib/folded";
 import { autoSessionTitle, harnessMark, sessionTitle } from "../lib/format";
 import { haptic } from "../lib/haptics";
 import { isHidden, useHidden } from "../lib/hidden";
 import { isUnread } from "../lib/marks";
 import { sessionItems, sessionMenuSubtitle, sessionMenuTitle, sessionRowTip } from "../lib/menus";
-import { calmNextCommit, type Held, reducedMotion, useFlip, useHeldOrder, useListHold } from "../lib/motion";
+import { calmNextCommit, reducedMotion, useFlip, useHeldOrder, useListHold } from "../lib/motion";
 import { groupByProject, type ProjectGroup, projectOf } from "../lib/projects";
 import { hrefFor, sessionPath } from "../lib/router";
-import { setSettings, useAppSettings } from "../lib/settings";
+import { childTitles, SHELF_SIZE, shelfRows, shelves } from "../lib/sessionList";
 import { hintFor, useShortcut } from "../lib/shortcuts";
 import { howOf, openSession, openSplit } from "../lib/split";
+import { pushToast } from "../lib/toasts";
 import {
   arrangeTree,
   descendants,
@@ -109,22 +110,12 @@ import {
 import { HarnessGlyph, StateDot } from "./bits";
 import { closeMenu, type MenuList, openMenu, useContextMenu } from "./ContextMenu";
 import { FolderIcon, folderMenuItems, PlusSmallIcon, ProjectIcon } from "./GroupBits";
-import {
-  ChevronIcon,
-  GroupProjectsIcon,
-  MachineIcon,
-  MoreDotsIcon,
-  NewFolderIcon,
-  PinIcon,
-  PlusCircleIcon,
-} from "./Icons";
+import { ChevronIcon, MachineIcon, MoreDotsIcon, NewFolderIcon, PinIcon, PlusCircleIcon, StarIcon } from "./Icons";
 import { useLabelKeys } from "./LabelDot";
 import "../styles/sidetree.css";
 
-/** Top-level rows shown before Show more, and how many more each press shows. */
-export const TREE_SHOWN = 30;
 /** Rows under one parent shown before Show N more. */
-export const KIDS_SHOWN = 8;
+export const KIDS_SHOWN = 3;
 
 // Keep unused constant lint clean if referenced only for docs.
 void DRAG_SLOP_PX;
@@ -262,8 +253,6 @@ export const SessionTree = memo(function SessionTree({
   const arrangement = useSyncExternalStore(store.subscribe, () => store.get().arrangement);
   const marks = useSyncExternalStore(store.subscribe, () => store.get().marks);
   const snapshotAt = useSyncExternalStore(store.subscribe, () => store.get().snapshotAt);
-  const { sidebarGroup } = useAppSettings();
-  const grouped = sidebarGroup === "project";
   const behind = useBehind();
   const hidden = useHidden();
   const hid = useCallback(
@@ -338,12 +327,6 @@ export const SessionTree = memo(function SessionTree({
         frozen,
       ),
     [tree, pinSet, hid, inFolder, folderIdSet, roll, frozen],
-  );
-
-  // Project groups for Sessions when `sidebarGroup === "project"`.
-  const projectGroups = useMemo(
-    () => (grouped ? groupByProject(roots, roll, { unread: unreadOf, frozen }) : []),
-    [grouped, roots, roll, unreadOf, frozen],
   );
 
   // Inline create / rename state for custom folders and session titles on desktop.
@@ -536,11 +519,45 @@ export const SessionTree = memo(function SessionTree({
   const hold = (listHold || !!drag) && heldRev.current === arrangement.rev;
   heldRev.current = arrangement.rev;
   const heldRoots = useHeldOrder(roots, nodeKey, hold);
-  const [limit, setLimit] = useState(TREE_SHOWN);
-  const shownRoots = heldRoots.slice(0, limit);
-  const more = grouped ? 0 : heldRoots.length - shownRoots.length;
-
-  const [folded, setFolded, setFoldedMany] = useFolded();
+  const parents = useMemo(() => [...tree.nodes.values()].filter((n) => n.kids.length).map((n) => n.s.key), [tree]);
+  const [folded, setFolded, setFoldedMany] = useTreeFolds(parents);
+  const [moreProjects, setMoreProjects] = useState(false);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [revealed, setRevealed] = useState<string>();
+  const groups = useMemo(
+    () => groupByProject(roots, roll, { unread: unreadOf, frozen }),
+    [roots, roll, unreadOf, frozen],
+  );
+  const suggestion = useRef<string | undefined>(undefined);
+  const { priority, others } = shelves(groups, arrangement.starredProjects ?? [], suggestion.current);
+  if (!suggestion.current || !groups.some((g) => g.key === suggestion.current)) suggestion.current = priority[0]?.key;
+  const visibleGroups = moreProjects ? [...priority, ...others] : priority;
+  const projectGroups = useMemo(() => {
+    const order = new Map(heldRoots.map((h, i) => [h.key, i]));
+    return visibleGroups.map((g) => {
+      const ordered = hold
+        ? [...g.roots].sort((a, b) => (order.get(a.s.key) ?? 0) - (order.get(b.s.key) ?? 0))
+        : g.roots;
+      return { ...g, shown: shelfRows(ordered, expanded.has(g.key), revealed) };
+    });
+  }, [visibleGroups, heldRoots, hold, expanded, revealed]);
+  const toggleStar = (g: ProjectGroup, on: boolean) => {
+    calmNextCommit();
+    if (on) setFolded("p:" + g.key, false);
+    else setMoreProjects(true);
+    void store
+      .patchArrangement({ starredProjects: { [g.key]: on } })
+      .catch(() =>
+        pushToast({
+          id: "star-project",
+          kind: "error",
+          sticky: false,
+          title: "Couldn’t save project priority",
+          label: "error",
+          at: Date.now(),
+        }),
+      );
+  };
   const latestFolds = useRef(folded);
   latestFolds.current = folded;
   const [allKids, setAllKids] = useState<ReadonlySet<SessionKey>>(new Set());
@@ -621,17 +638,13 @@ export const SessionTree = memo(function SessionTree({
       if (folded.has(fk)) continue;
       for (const n of folderRoots.get(f.id) ?? []) walk(n, "folder", fk, f.id);
     }
-    if (grouped) {
-      for (const pg of projectGroups) {
-        const pk = `p:${pg.key}`;
-        if (folded.has(pk)) continue;
-        for (const n of pg.roots) walk(n, "sessions", pk, undefined, pg.key);
-      }
-    } else {
-      for (const h of shownRoots) if (!h.gone) walk(h.item, "sessions");
+    for (const pg of projectGroups) {
+      const pk = `p:${pg.key}`;
+      if (folded.has(pk)) continue;
+      for (const n of pg.shown) walk(n, "sessions", pk, undefined, pg.key);
     }
     return out;
-  }, [pinned, folders, folderRoots, grouped, projectGroups, shownRoots, kidsOf, folded, allKids]);
+  }, [pinned, folders, folderRoots, projectGroups, kidsOf, folded, allKids]);
 
   // ----- focus: one row in the tab order, the arrows walk the rest -----
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -639,7 +652,7 @@ export const SessionTree = memo(function SessionTree({
     const out: string[] = [];
     const byFolder = new Map<string, string[]>();
     const byProject = new Map<string, string[]>();
-    const flatSessions: string[] = [];
+
     for (const d of drawn) {
       const k = d.node.s.key;
       if (d.group === "pinned") {
@@ -658,24 +671,18 @@ export const SessionTree = memo(function SessionTree({
           byProject.set(d.projectKey, list);
         }
         list.push(k);
-      } else {
-        flatSessions.push(k);
       }
     }
     for (const f of folders) {
       out.push(`f:${f.id}`);
       for (const k of byFolder.get(f.id) ?? []) out.push(k);
     }
-    if (grouped) {
-      for (const pg of projectGroups) {
-        out.push(`p:${pg.key}`);
-        for (const k of byProject.get(pg.key) ?? []) out.push(k);
-      }
-    } else {
-      for (const k of flatSessions) out.push(k);
+    for (const pg of projectGroups) {
+      out.push(`p:${pg.key}`);
+      for (const k of byProject.get(pg.key) ?? []) out.push(k);
     }
     return out;
-  }, [drawn, folders, grouped, projectGroups]);
+  }, [drawn, folders, projectGroups]);
   const navKeySet = useMemo(() => new Set(navKeys), [navKeys]);
   const hasNavKey = (k: string | null | undefined) => !!k && navKeySet.has(k);
   const firstNavKey = navKeys[0];
@@ -1002,19 +1009,11 @@ export const SessionTree = memo(function SessionTree({
   };
   const pinnedHeadingMenu = useContextMenu(() => sectionMenu(pinned), { title: () => "Pinned" });
   const sessionsHeadingMenu = useContextMenu(
-    () => {
-      const foldItems = sectionMenu(roots, grouped ? projectGroups.map((pg) => `p:${pg.key}`) : undefined);
-      return [
-        {
-          label: grouped ? "Show flat list" : "Group by project",
-          run: () => {
-            calmNextCommit();
-            setSettings({ sidebarGroup: grouped ? "flat" : "project" });
-          },
-        },
-        ...(foldItems ? [{ sep: true as const }, ...foldItems] : []),
-      ];
-    },
+    () =>
+      sectionMenu(
+        roots,
+        groups.map((pg) => "p:" + pg.key),
+      ),
     { title: () => "Sessions" },
   );
   const foldersHeadingMenu = useContextMenu(
@@ -1133,7 +1132,7 @@ export const SessionTree = memo(function SessionTree({
   const reveal = (key: SessionKey, also?: SessionKey) => {
     const chain: SessionKey[] = [];
     for (let k: SessionKey | undefined = key; k; k = tree.nodes.get(k)?.parent) chain.push(k);
-    for (const k of chain) setFolded(k, false);
+    for (const k of chain.slice(also ? 0 : 1)) setFolded(k, false);
     const target = also ?? key;
     const parent = tree.nodes.get(target)?.parent;
     if (parent) {
@@ -1144,24 +1143,26 @@ export const SessionTree = memo(function SessionTree({
     const fid = inFolder[top];
     if (fid && folderIdSet.has(fid)) {
       setFolded(`f:${fid}`, false);
-    } else if (grouped) {
-      const topNode = tree.nodes.get(top);
-      if (topNode) setFolded(`p:${projectOf(topNode.s).key}`, false);
     } else {
-      const i = heldRoots.findIndex((h) => h.key === top);
-      if (i >= limit) setLimit(i + 1);
+      const group = groups.find((g) => g.roots.some((n) => n.s.key === top));
+      if (group) {
+        setRevealed(top);
+        setFolded("p:" + group.key, false);
+        if (others.includes(group)) setMoreProjects(true);
+      }
     }
   };
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
   // The session opened (from here, the Board, a notification): its row is drawn, filled and
   // in sight. Only on opening: state or arrangement changes never fold, unfold or scroll.
+  const openKnown = !!open && tree.nodes.has(open);
   const toShow = useRef<SessionKey | null>(null);
   useEffect(() => {
-    if (!open || !tree.nodes.has(open)) return;
+    if (!open || !openKnown) return;
     revealRef.current(open);
     toShow.current = open;
-  }, [open]);
+  }, [open, openKnown]);
   useEffect(() => {
     if (!toShow.current || hold) return;
     const el = rowEl(toShow.current);
@@ -1250,12 +1251,14 @@ export const SessionTree = memo(function SessionTree({
     parent?: TreeNode,
     folderId?: string,
     groupUp?: string,
+    shortTitle?: string,
   ): ReactElement => {
     const s = n.s;
     const key = s.key;
     const kids = kidsOf(n);
     const isFolded = kids.length > 0 && folded.has(key);
     const shown = isFolded ? [] : allKids.has(key) ? kids : kids.slice(0, KIDS_SHOWN);
+    const titles = childTitles(kids.map((k) => (arrangement.titles?.[k.s.key] ? "" : sessionTitle(k.s))));
     const hiddenKids = kids.length - (isFolded ? kids.length : shown.length);
     // What the row stands for that is not drawn: all under it when folded, the rows past
     // Show N more when not. Its glyph is the loudest of that and itself.
@@ -1285,6 +1288,15 @@ export const SessionTree = memo(function SessionTree({
         tab={key === tabKey}
         unread={isUnread(s, marks)}
         rolled={rolled}
+        shortTitle={shortTitle}
+        summary={
+          isFolded && r
+            ? r.inside +
+              " " +
+              (kids.some((x) => x.placed) ? "nested" : r.inside === 1 ? "subagent" : "subagents") +
+              (r.needs ? " · " + r.needs + " waiting" : "")
+            : undefined
+        }
         inside={inside}
         under={isFolded ? underOf(key) : NO_ROWS}
         away={away}
@@ -1307,7 +1319,7 @@ export const SessionTree = memo(function SessionTree({
             label={sessionTitle(s)}
             sig={`${shown.map((k) => k.s.key).join(",")}:${hiddenKids}`}
           >
-            {shown.map((k, i) => row(k, group, i + 1, kids.length, n, folderId, groupUp))}
+            {shown.map((k, i) => row(k, group, i + 1, kids.length, n, folderId, groupUp, titles[i] || undefined))}
             {hiddenKids > 0 && !isFolded && (
               // biome-ignore lint/a11y/useKeyWithClickEvents: the tree has the keys (Enter and Space press it)
               <div
@@ -1346,22 +1358,31 @@ export const SessionTree = memo(function SessionTree({
   );
   const listSig = useMemo(
     () =>
-      `${grouped ? "p" : "f"};${projectGroups.map((g) => `${g.key}:${folded.has(`p:${g.key}`) ? 1 : 0}`).join(",")};${shownRoots.map((h) => (h.gone ? `~${h.key}` : h.key)).join(",")};${drawn
+      `${projectGroups.map((g) => `${g.key}:${folded.has(`p:${g.key}`) ? 1 : 0}`).join(",")};${drawn
         .filter((d) => d.group === "sessions")
         .map((d) => `${d.node.s.key}:${d.folded ? 1 : 0}`)
         .join("|")}`,
-    [grouped, projectGroups, folded, shownRoots, drawn],
+    [projectGroups, folded, drawn],
   );
   useFlip(listRef, 80, { move: 150, sig: listSig });
   useFlip(pinRef, 80, { move: 150, sig: pinSig });
   const anyFolderSessions = folders.some((f) => (folderRoots.get(f.id)?.length ?? 0) > 0);
   const empty = drawn.length === 0 && heldRoots.length === 0 && pinned.length === 0 && !anyFolderSessions;
-  // A start not listed yet sits at the top of the live block (right after block 0 rows).
-  const startAt = shownRoots.findIndex(
-    (h) => (frozen?.key === h.key ? frozen.block : sidebarBlock(h.item, roll)) !== 0,
-  );
   // While a row is held up, New session's row (fixed, always in view) is where it is pinned:
   // the same height, so nothing in the list moves when a drag starts.
+  const otherButton = others.length > 0 && (
+    <button
+      type="button"
+      className="stree-others"
+      aria-expanded={moreProjects}
+      onClick={() => setMoreProjects((v) => !v)}
+    >
+      <span className="stree-group-chev" data-folded={moreProjects ? undefined : ""}>
+        <Chevron />
+      </span>
+      Other projects <span className="num">{others.length}</span>
+    </button>
+  );
   const pinZone = !!drag;
   const fades = useScrollFades(scroller);
   // Signature of drawn rows (and folded folders/projects) that need you, so the needs-pill refreshes.
@@ -1376,14 +1397,12 @@ export const SessionTree = memo(function SessionTree({
       const fk = `f:${f.id}`;
       if (folded.has(fk) && folderLoud.get(f.id) === "needs_you") keys.push(fk);
     }
-    if (grouped) {
-      for (const pg of projectGroups) {
-        const pk = `p:${pg.key}`;
-        if (folded.has(pk) && pg.loud === "needs_you") keys.push(pk);
-      }
+    for (const pg of projectGroups) {
+      const pk = `p:${pg.key}`;
+      if (folded.has(pk) && pg.loud === "needs_you") keys.push(pk);
     }
     return keys.join(",");
-  }, [drawn, roll, folders, folded, folderLoud, grouped, projectGroups]);
+  }, [drawn, roll, folders, folded, folderLoud, projectGroups]);
   const needsPill = useNeedsPill(scroller, needsSig);
   const jumpToNeeds = () => {
     if (!needsPill) return;
@@ -1425,21 +1444,6 @@ export const SessionTree = memo(function SessionTree({
             >
               <PlusCircleIcon size={touch ? 20 : 16} className="stree-new-glyph" />
               <span>New session</span>
-            </button>
-            <button
-              type="button"
-              className="icon-btn stree-head-btn"
-              aria-label={grouped ? "Show flat list" : "Group by project"}
-              aria-pressed={grouped}
-              data-tree-group-toggle=""
-              data-tip={touch ? undefined : grouped ? "Show flat list" : "Group by project"}
-              data-tip-side="bottom"
-              onClick={() => {
-                calmNextCommit();
-                setSettings({ sidebarGroup: grouped ? "flat" : "project" });
-              }}
-            >
-              <GroupProjectsIcon size={touch ? 18 : 16} />
             </button>
             <button
               type="button"
@@ -1604,7 +1608,7 @@ export const SessionTree = memo(function SessionTree({
               onPointerDown={onSectionTouchDown}
               {...sessionsHeadingMenu}
             >
-              Sessions
+              {priority.length && arrangement.starredProjects?.length ? "Priority projects" : "Sessions"}
             </h2>
             {empty ? (
               <StartingRows
@@ -1612,7 +1616,7 @@ export const SessionTree = memo(function SessionTree({
                 none={loaded ? (all.length > 0 ? "All hidden on this device" : "None yet") : null}
                 label={`${groupId}-sessions`}
               />
-            ) : grouped ? (
+            ) : (
               <div
                 className="stree-list"
                 role="tree"
@@ -1626,65 +1630,61 @@ export const SessionTree = memo(function SessionTree({
                   const isFolded = folded.has(pk);
                   const pGroupId = `${groupId}-proj-${pi}`;
                   return (
-                    <ProjectGroupRow
-                      key={pg.key}
-                      group={pg}
-                      machines={machines}
-                      index={pi}
-                      total={projectGroups.length}
-                      foldKey={pk}
-                      groupId={pGroupId}
-                      folded={isFolded}
-                      tab={tabKey === pk}
-                      touch={touch}
-                      onToggleFold={() => {
-                        calmNextCommit();
-                        setFolded(pk, !isFolded);
-                      }}
-                      onFocus={() => actions.focus(pk)}
-                      kidsInProject={() => parentKeysIn(pg.roots)}
-                      latestFolds={latestFolds}
-                      setFoldedMany={setFoldedMany}
-                    >
-                      {!isFolded && (
-                        // biome-ignore lint/a11y/useSemanticElements: a tree's group of treeitems (WAI-ARIA tree pattern), not a form's fieldset
-                        <div className="stree-group-body" role="group" id={pGroupId} aria-label={pg.label}>
-                          {pg.roots.map((n, i) => row(n, "sessions", i + 1, pg.roots.length, undefined, undefined, pk))}
-                        </div>
-                      )}
-                    </ProjectGroupRow>
+                    <Fragment key={pg.key}>
+                      {pi === priority.length && otherButton}
+                      <ProjectGroupRow
+                        starred={arrangement.starredProjects?.includes(pg.key) ?? false}
+                        onStar={(on) => toggleStar(pg, on)}
+                        group={pg}
+                        machines={machines}
+                        index={pi}
+                        total={projectGroups.length}
+                        foldKey={pk}
+                        groupId={pGroupId}
+                        folded={isFolded}
+                        tab={tabKey === pk}
+                        touch={touch}
+                        onToggleFold={() => {
+                          calmNextCommit();
+                          setFolded(pk, !isFolded);
+                        }}
+                        onFocus={() => actions.focus(pk)}
+                        kidsInProject={() => parentKeysIn(pg.roots)}
+                        latestFolds={latestFolds}
+                        setFoldedMany={setFoldedMany}
+                      >
+                        {!isFolded && (
+                          // biome-ignore lint/a11y/useSemanticElements: a tree's group of treeitems (WAI-ARIA tree pattern), not a form's fieldset
+                          <div className="stree-group-body" role="group" id={pGroupId} aria-label={pg.label}>
+                            {pg.shown.map((n, i) =>
+                              row(n, "sessions", i + 1, pg.shown.length, undefined, undefined, pk),
+                            )}
+                            {pg.count > SHELF_SIZE && (
+                              <button
+                                type="button"
+                                className="stree-more-btn shelf-more"
+                                aria-expanded={expanded.has(pg.key)}
+                                onClick={() => {
+                                  setExpanded((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(pg.key)) next.delete(pg.key);
+                                    else next.add(pg.key);
+                                    return next;
+                                  });
+                                }}
+                              >
+                                {expanded.has(pg.key) ? "Show fewer" : "Show more"}
+                                <span className="num">{expanded.has(pg.key) ? "" : pg.count - SHELF_SIZE}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </ProjectGroupRow>
+                    </Fragment>
                   );
                 })}
+                {!moreProjects && otherButton}
               </div>
-            ) : (
-              <div
-                className="stree-list"
-                role="tree"
-                aria-labelledby={`${groupId}-sessions`}
-                onKeyDown={onKey}
-                ref={listRef}
-              >
-                {shownRoots.map((h, i) => (
-                  <Fragment key={h.key}>
-                    {i === startAt && <StartingRows touch={touch} />}
-                    {h.gone ? <GoneRow h={h} /> : row(h.item, "sessions", i + 1, heldRoots.length)}
-                  </Fragment>
-                ))}
-                {startAt === -1 && <StartingRows touch={touch} />}
-              </div>
-            )}
-            {more > 0 && (
-              <button
-                type="button"
-                className="stree-more-btn stree-more-all"
-                onClick={() => {
-                  focusAfterExpand.current = heldRoots[limit]?.key ?? null;
-                  setLimit((n) => n + TREE_SHOWN);
-                }}
-              >
-                Show more
-                <span className="stree-more-count num">{more}</span>
-              </button>
             )}
           </section>
           <div className="stree-line" ref={line} aria-hidden="true" hidden />
@@ -2007,6 +2007,8 @@ function FolderGroupRow({
 
 /** One auto-grouped project header + hover `+` new-session button + its expanded sessions. */
 function ProjectGroupRow({
+  starred,
+  onStar,
   group,
   machines,
   index,
@@ -2024,6 +2026,8 @@ function ProjectGroupRow({
   children,
 }: {
   group: ProjectGroup;
+  starred: boolean;
+  onStar: (on: boolean) => void;
   machines: ReadonlyMap<string, MachineSummary>;
   index: number;
   total: number;
@@ -2086,7 +2090,7 @@ function ProjectGroupRow({
   const rolled = folded && group.loud !== "none" ? group.loud : undefined;
   const tip = group.subtitle ? `${group.label}\n${group.subtitle}` : group.label;
   return (
-    <div role="none" className="stree-item stree-group-item">
+    <div role="none" className="stree-item stree-group-item stree-shelf">
       <div
         role="none"
         className={`stree-project-head${pairedLatest ? " stree-project-head--add" : ""}`}
@@ -2133,6 +2137,15 @@ function ProjectGroupRow({
             {rolled ? loudWords(rolled) : ""}
           </span>
         </div>
+        <button
+          type="button"
+          className="stree-star"
+          aria-label={`${starred ? "Unstar" : "Star"} ${group.label}`}
+          aria-pressed={starred}
+          onClick={() => onStar(!starred)}
+        >
+          <StarIcon filled={starred} />
+        </button>
         {pairedLatest && (
           <button
             type="button"
@@ -2140,7 +2153,6 @@ function ProjectGroupRow({
             aria-label={`New session in ${group.label}`}
             data-tip={touch ? undefined : `New session in ${group.label}`}
             data-tip-side="right"
-            tabIndex={-1}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -2337,20 +2349,6 @@ function useScrollFades(ref: RefObject<HTMLElement | null>): { above: boolean; b
   return fades;
 }
 
-/** A row that left while the list was held: where it was, quiet and inert, until the hand leaves. */
-function GoneRow({ h }: { h: Held<TreeNode> }) {
-  return (
-    <div role="none" className="stree-item" data-flip={h.key} data-gone="">
-      <span className="stree-row" style={{ "--lvl": 0 } as CSSProperties}>
-        <span className="stree-lead">
-          <HarnessGlyph name={h.item.s.harness} size="sm" decorative />
-        </span>
-        <span className="stree-title">{sessionTitle(h.item.s)}</span>
-      </span>
-    </div>
-  );
-}
-
 /** The rows under a parent, on one rail; its own list for the FLIP. */
 function KidGroup({
   id,
@@ -2408,6 +2406,8 @@ interface RowProps {
   rolled?: Loud;
   /** What a folded row holds, in words (", 3 inside, 1 needs you"). */
   inside: string;
+  shortTitle?: string;
+  summary?: string;
   /** The sessions a folded row stands for (Mark as read reads them too). */
   under: readonly SessionSummary[];
   away: boolean;
@@ -2444,6 +2444,8 @@ function TreeRow({ children, ...p }: RowProps & { children?: ReactNode }) {
         unread={p.unread}
         rolled={p.rolled}
         inside={p.inside}
+        summary={p.summary}
+        shortTitle={p.shortTitle}
         under={p.under}
         away={p.away}
         hasKids={p.hasKids}
@@ -2477,6 +2479,8 @@ const RowLine = memo(function RowLine({
   unread,
   rolled,
   inside,
+  summary,
+  shortTitle,
   under,
   away,
   hasKids,
@@ -2517,11 +2521,11 @@ const RowLine = memo(function RowLine({
     const prepare = () => {
       const t = titleRef.current;
       const cut = !!t && t.scrollWidth > t.clientWidth + 0.5;
-      el.setAttribute("data-tip", sessionRowTip(s, placed, cut));
+      el.setAttribute("data-tip", sessionRowTip(s, placed, cut || !!shortTitle));
     };
     el.addEventListener("tip:prepare", prepare);
     return () => el.removeEventListener("tip:prepare", prepare);
-  }, [touch, renaming, s, placed]);
+  }, [touch, renaming, s, placed, shortTitle]);
   const disclose = hasKids && (
     <span
       className="stree-disc"
@@ -2654,7 +2658,8 @@ const RowLine = memo(function RowLine({
         {!touch && disclose}
       </span>
       <span ref={titleRef} className="stree-title" dir="auto" aria-hidden="true">
-        {title}
+        {shortTitle ?? title}
+        {summary && <span className="stree-summary">{summary}</span>}
       </span>
       {!touch && away && s.machine && <AwayMark />}
       {touch && disclose}
