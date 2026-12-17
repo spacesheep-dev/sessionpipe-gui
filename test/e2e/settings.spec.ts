@@ -595,7 +595,8 @@ test("General switches the session list to one project and remembers the picker"
   await picker.click();
   const option = page.locator(".sel-opt").nth(1);
   const chosen = (await option.getAttribute("data-value"))!;
-  await option.click();
+  await page.locator(`.sel-opt[data-value="${chosen}"]`).click();
+  await expect(picker).toHaveAttribute("data-value", chosen);
   await page.reload();
   await expect(picker).toHaveAttribute("data-value", chosen);
   await expect(page.locator(".stree-shelf .stree-project-row")).toHaveAttribute("data-project-key", chosen);
