@@ -121,6 +121,14 @@ describe("UI API", () => {
     expect(readColorThemes(dir)).toEqual({ themes: [theme], errors: [] });
   });
 
+  it("reads a color theme saved as UTF-16 with a byte-order mark, as PowerShell 5.1's Out-File writes one", () => {
+    const dir = path.join(tmp.dir, "color-themes-utf16");
+    mkdirSync(dir, { recursive: true });
+    const theme = { id: "wide", name: "Wide", scheme: "dark", tokens: { "--bg": "#000", "--fg": "#fff" } };
+    writeFileSync(path.join(dir, "wide.json"), Buffer.from(`\uFEFF${JSON.stringify(theme)}`, "utf16le"));
+    expect(readColorThemes(dir)).toEqual({ themes: [theme], errors: [] });
+  });
+
   it("serves the color themes dropped into <state>/color-themes, reporting bad files", async () => {
     const dir = path.join(tmp.dir, "color-themes");
     mkdirSync(dir, { recursive: true });

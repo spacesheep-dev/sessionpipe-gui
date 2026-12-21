@@ -4,10 +4,10 @@
 // a validator, and the scan that lists what is installed. Views (server/themes), skins
 // (server/skins) and plugins (server/plugins) each describe themselves as an ExtensionKind
 // and share the installer in ./install.ts and the bundled folders below.
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { withoutBom } from "../config.js";
+import { readText } from "../config.js";
 
 export type ExtensionKindName = "view" | "skin" | "plugin";
 
@@ -60,7 +60,7 @@ export function readManifestOf<M extends BaseManifest>(kind: ExtensionKind<M>, d
   if (!existsSync(file)) throw new Error(`no ${kind.manifestFile}`);
   let raw: unknown;
   try {
-    raw = JSON.parse(withoutBom(readFileSync(file, "utf8")));
+    raw = JSON.parse(readText(file));
   } catch (e) {
     throw new Error(`${kind.manifestFile} is not valid JSON: ${(e as Error).message}`);
   }

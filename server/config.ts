@@ -113,6 +113,21 @@ export class ConfigError extends Error {
  *  older Windows editors write one, and JSON.parse refuses it. */
 export const withoutBom = (text: string): string => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 
+/** A JSON file's text, past its byte-order mark. One that starts with a UTF-16 mark is
+ *  decoded from UTF-16: Windows PowerShell 5.1's `Out-File` and `>` write UTF-16LE with
+ *  one (and `-Encoding BigEndianUnicode` UTF-16BE). Any other is read as UTF-8 past a
+ *  UTF-8 mark; a UTF-16 file without a mark is not guessed at, and so does not parse. */
+export function readText(file: string): string {
+  let b = readFileSync(file);
+  if (b[0] === 0xfe && b[1] === 0xff) {
+    // Big-endian, swapped to little-endian here: a Node without full ICU has no utf-16be decoder.
+    b = Buffer.from(b);
+    b.subarray(0, b.length & ~1).swap16();
+  }
+  const utf16 = b[0] === 0xff && b[1] === 0xfe;
+  return withoutBom(utf16 ? new TextDecoder("utf-16le", { ignoreBOM: true }).decode(b) : b.toString("utf8"));
+}
+
 const WHAT_IT_HOLDS =
   "it holds the sink token every sender presents and the UI key every phone and browser holds. " +
   "Fix it, or move it aside to start fresh (senders and phones then pair again), then run this again.";
@@ -126,7 +141,7 @@ const WHAT_IT_HOLDS =
 export function readConfigFile(f: string): Partial<GuiConfig> | undefined {
   let text: string;
   try {
-    text = withoutBom(readFileSync(f, "utf8"));
+    text = readText(f);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return undefined;
@@ -150,8 +165,9 @@ export function readConfigFile(f: string): Partial<GuiConfig> | undefined {
 
 /** Read the config, making it (or any missing secret) on first run. A file that cannot be
  *  read or does not parse throws a ConfigError and is left byte for byte as it was; one
- *  with a byte-order mark is read past it (and written back without one, the GUI's own
- *  format). A file it reads is also brought to mode 0600 if it is looser (tightenMode). */
+ *  with a byte-order mark is read past it (a UTF-16 one decoded: readText) and written
+ *  back as UTF-8 without one, the GUI's own format. A file it reads is also brought to
+ *  mode 0600 if it is looser (tightenMode). */
 export function readGuiConfig(dir: string): GuiConfig {
   const f = path.join(dir, "config.json");
   const cfg = readConfigFile(f) ?? {};

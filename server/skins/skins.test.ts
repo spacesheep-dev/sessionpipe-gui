@@ -140,6 +140,18 @@ describe("skin manifest validation", () => {
     }
   });
 
+  it("readSkinManifest reads a skin.json saved as UTF-16 with a byte-order mark, as PowerShell 5.1's Out-File writes one", () => {
+    const tmp = tempDir();
+    try {
+      const dir = makeSkin(path.join(tmp.dir, "wide"));
+      const file = path.join(dir, "skin.json");
+      writeFileSync(file, Buffer.from(`\uFEFF${readFileSync(file, "utf8")}`, "utf16le"));
+      expect(readSkinManifest(dir)).toMatchObject({ id: "wide", scheme: "dark" });
+    } finally {
+      tmp.cleanup();
+    }
+  });
+
   it("skinFromManifest normalises the tokens per scheme and names the files' URL", () => {
     const one = skinFromManifest(validateSkinManifest({ ...BASE, scheme: "light", tokens: LIGHT, source: "s" }), "/d");
     expect(one).toEqual({
