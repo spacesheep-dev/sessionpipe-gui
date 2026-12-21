@@ -7,6 +7,7 @@
 import type { TLSSocket } from "node:tls";
 import { type Info, ROUTES, UI_KEY_COOKIE, UI_KEY_PARAM } from "../../shared/api.js";
 import type { Ctx, Reply, Router } from "../http/router.js";
+import { secretEquals } from "../http/secret.js";
 import { unauthorizedPage } from "../static.js";
 import { WORDMARK_CSS, wordmarkHtml } from "../ui/brand.js";
 import { caDownloadName, type TlsMaterial } from "./certs.js";
@@ -42,7 +43,7 @@ export function registerTrust(router: Router, deps: TrustDeps): void {
     if (!deps.uiAuth(ctx)) return unauthorizedPage(ctx, deps.info().urls.local);
     const headers: Record<string, string> = { "cache-control": "no-store" };
     const k = ctx.url.searchParams.get(UI_KEY_PARAM);
-    if (k !== null && k === deps.uiKey()) {
+    if (k !== null && secretEquals(k, deps.uiKey())) {
       headers["set-cookie"] = `${UI_KEY_COOKIE}=${encodeURIComponent(k)}; Path=/; Max-Age=31536000; SameSite=Lax`;
     }
     const secureHere = (ctx.req.socket as TLSSocket).encrypted === true;
