@@ -33,6 +33,19 @@ describe("docFile", () => {
     }
   });
 
+  it("reads a file saved as UTF-16 with a byte-order mark, as PowerShell 5.1's Out-File writes it", () => {
+    const tmp = tempDir();
+    try {
+      const file = path.join(tmp.dir, "doc.json");
+      writeFileSync(file, Buffer.from(`${BOM}{"a":"é"}\r\n`, "utf16le"));
+      expect(docFile(file).load()).toEqual({ a: "é" });
+      writeFileSync(file, Buffer.from(`${BOM}{"a":1}`, "utf16le").swap16());
+      expect(docFile(file).load()).toEqual({ a: 1 });
+    } finally {
+      tmp.cleanup();
+    }
+  });
+
   it("still throws on a broken file, with or without a byte-order mark", () => {
     const tmp = tempDir();
     try {
