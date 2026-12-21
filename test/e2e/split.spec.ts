@@ -10,6 +10,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { SETTINGS_KEY } from "../../playwright.config.js";
 import {
+  dropStream,
   EVENTS,
   holdBoard,
   INFO,
@@ -18,6 +19,7 @@ import {
   openPrompt,
   openSessionsUnchosen,
   sessionUrl,
+  tapStream,
   tier1Batch,
   ulid,
 } from "./helpers.js";
@@ -666,11 +668,17 @@ test.describe("split panel", () => {
       await page.setViewportSize({ width: 760, height: 500 });
       const key = await postLongSession(request);
       const href = `/s/${key.replace(":", "/")}`;
+      await tapStream(page);
       await openBoard(page);
-      await holdBoard(page);
+      await expect(page.locator(`a.card-link[href="${href}"]`)).toBeAttached();
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
         .toBeGreaterThan(80);
+      // The board stops changing before the scroll is read. holdBoard can't hold it: the
+      // panel over the page takes the pointer off the list, the hold ends, and the demo's
+      // rows that move or arrive above the scroll position move it by a row.
+      await dropStream(page);
+      await expect(page.locator(".conn").first()).not.toHaveText("live");
       const beforeY = await page.evaluate(() => {
         const y = Math.min(120, document.documentElement.scrollHeight - window.innerHeight);
         window.scrollTo(0, y);

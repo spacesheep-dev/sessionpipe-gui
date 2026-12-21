@@ -280,7 +280,8 @@ test("the bundle runs at the floor: ingest, board, pages, feed, search, files, d
   expect(found.hits.map((h) => h.session.key)).toContain(key);
   expect(typeof found.ms).toBe("number");
   expect(store.filesChanged({}).repos.flatMap((r) => r.paths.map((p) => p.path))).toContain("src/a.ts");
-  expect(store.digest({}).sessions.map((s) => s.key)).toContain(key);
+  // Ask for the day the events were stamped. Just past midnight that is yesterday.
+  expect(store.digest({ day: events[0]!.time.slice(0, 10) }).sessions.map((s) => s.key)).toContain(key);
   // A tick three days on: the silent session moves on and the page is told.
   const stateBefore = store.session(key)!.state;
   seen.length = 0;
