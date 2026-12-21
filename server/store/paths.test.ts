@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionKey } from "../../shared/api.js";
 import { Session, SID, tempDir } from "../../test/events.js";
 import { changedPaths, pathsInInput, relativePath } from "./paths.js";
@@ -158,12 +158,15 @@ describe("Store counts.filesChanged", () => {
   let tmp: { dir: string; cleanup: () => void };
   let store: Store;
   beforeEach(() => {
+    // Events are stamped a minute back and the digest reads today. Just past midnight those are two days.
+    vi.setSystemTime("2026-12-17T12:00:00Z");
     tmp = tempDir();
     store = new Store(tmp.dir, { tickMs: 1_000, statsMs: 1_000 });
   });
   afterEach(async () => {
     await store.close();
     tmp.cleanup();
+    vi.useRealTimers();
   });
 
   it("counts the files written by Edit / Write at tier 3 with no files.changed in sight, deduped and repo-relative, across a reboot", async () => {
