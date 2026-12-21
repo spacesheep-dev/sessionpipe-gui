@@ -590,6 +590,10 @@ describe("the section's words", () => {
     expect(commandNote({ outcome: "expired" }, "lab-mac", true, refusal)?.text).toBe("lab-mac didn't take it in time.");
     // No word of the end: the computer took it, or (no job named) nobody knows that it did.
     expect(commandNote({ outcome: "unconfirmed" }, "lab-mac", true, refusal)).toEqual({
+      text: "No word from lab-mac since it took this. Check lab-mac to see how it went.",
+      err: true,
+    });
+    expect(commandNote({ outcome: "unconfirmed" }, "lab-mac", true, refusal, "spacesheep.dev")).toEqual({
       text: "No word from lab-mac since it took this. Check spacesheep.dev to see how it went.",
       err: true,
     });

@@ -85,8 +85,16 @@ describe("startFailureWords", () => {
     expect(outcomeWords(a)).toBe("not followed · sent through an account that's no longer connected");
     const u = start({ outcome: "unconfirmed" });
     expect(startFailureWords(u, "rc-mac", "Claude Code")).toBe(
+      "No word from rc-mac since it took this. Check rc-mac to see how it went.",
+    );
+    noteMachineControl({
+      machineId: "m-remote",
+      remote: { via: "spacesheep", origin: "https://spacesheep.dev", rpId: "spacesheep.dev" },
+    } as never);
+    expect(startFailureWords({ ...u, machineId: "m-remote" }, "rc-mac", "Claude Code")).toBe(
       "No word from rc-mac since it took this. Check spacesheep.dev to see how it went.",
     );
+    noteMachineControl({ machineId: "m-remote" } as never);
     expect(outcomeWords(u, { machine: "rc-mac" })).toBe("no word · rc-mac took it and said nothing more");
     const w = start({ unfollowed: "disconnected" });
     expect(sentLine(w, { machine: "rc-mac", online: false, command: "claude" })?.text).toBe(

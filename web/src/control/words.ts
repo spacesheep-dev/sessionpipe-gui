@@ -219,10 +219,13 @@ export const noJobWords = (host?: string): string =>
 /** A send that ended `unconfirmed`: a computer took it and said nothing more, or (the
  *  code `no_job`) spacesheep took it and named no job, and then no computer is known to
  *  have taken it. */
-export const unconfirmedWords = (machine: string, a?: Pick<ControlActivity, "code" | "machineId">): string =>
-  a?.code === "no_job"
-    ? noJobWords(a.machineId ? remoteHostFor(a.machineId) : undefined)
-    : `No word from ${machine} since it took this. Check spacesheep.dev to see how it went.`;
+export const unconfirmedWords = (machine: string, a?: Pick<ControlActivity, "code" | "machineId">): string => {
+  const host = a?.machineId ? remoteHostFor(a.machineId) : undefined;
+  if (a?.code === "no_job") return noJobWords(host);
+  return host
+    ? `No word from ${machine} since it took this. Check ${host} to see how it went.`
+    : `No word from ${machine} since it took this. Check ${machine} to see how it went.`;
+};
 
 /** A handoff that ended any way but delivered, in the one phrase its card shows. "not sent"
  *  only where that is so: a send whose end is not known here was sent, and says what is
