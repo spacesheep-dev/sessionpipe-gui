@@ -26,18 +26,28 @@ export function cut(text: string, max: number): string {
 /**
  * A necessary condition for `redactSecrets` (secrets@1) to change a text: every rule needs a
  * trigger word (`pass…`, `pwd`, `secret`, `…key`, `token`, `cred…`, `Bearer`/`Basic`), a URL
- * (`://`), or one of its token prefixes. A text with none of them comes back unchanged, so
- * it skips the ~35 regex passes (a quarter of the build's CPU on dense history). Bound to the
- * ruleset id: when core ships another ruleset, every text takes the full path again until
- * this list is checked against it (redact.test.ts pins the parity).
+ * (`://`), or one of its token prefixes. Since sessionpipe-core 0.18 the same id also cuts a
+ * cookie (`Cookie:`, `Set-Cookie`, `--cookie`, curl's `-b '…'`), a value named `Authorization`
+ * or written beside a cookie's attributes, and a link's `?sig=`/`&X-Amz-Signature=`-style key
+ * (also written `&amp;sig=`). Core lower-cases names, and the Kelvin sign K (U+212A) lower-cases
+ * to `k`, so a text holding it takes the full path too.
+ * A text with none of them comes back unchanged, so it skips the ~35 regex passes (a quarter
+ * of the build's CPU on dense history). Bound to the ruleset id: when core ships another
+ * ruleset, every text takes the full path again until this list is checked against it
+ * (redact.test.ts pins the parity and the core versions it was checked on).
  */
 const MAYBE_SECRET =
-  /pass|pwd|secret|key|token|cred|bearer|basic|:\/\/|AKIA|ASIA|ABIA|ACCA|gh[pousr]_|github_pat_|glpat-|xox[abposre]-|sk-|[sr]k_(?:live|test)_|whsec_|AIza|ya29\.|1\/\/0|GOCSPX-|xai-|gsk_|pplx-|hf_|pcsk_|npm_|pypi-|SG\.|shp(?:at|ss|ca|pa)_|dop_v1_|lin_(?:api|oauth)_|ntn_|sbp_|figd_|dp\.(?:pt|st|sa|ct)\.|grn_|ss_|:AA|eyJ/i;
+  /pass|pwd|secret|key|token|cred|bearer|basic|cookie|authorization|-b\s|(?:[?&]|&amp;)(?:k|sig|signature|x-amz-signature|x-goog-signature)=|\u212a|:\/\/|AKIA|ASIA|ABIA|ACCA|gh[pousr]_|github_pat_|glpat-|xox[abposre]-|sk-|[sr]k_(?:live|test)_|whsec_|AIza|ya29\.|1\/\/0|GOCSPX-|xai-|gsk_|pplx-|hf_|pcsk_|npm_|pypi-|SG\.|shp(?:at|ss|ca|pa)_|dop_v1_|lin_(?:api|oauth)_|ntn_|sbp_|figd_|dp\.(?:pt|st|sa|ct)\.|grn_|ss_|:AA|eyJ/i;
+/** A cookie written as an object with no cookie word in sight: a `name` and a `value` beside
+ *  two of its attributes (`{"name":"sid","value":"…","domain":"…","path":"/"}`). */
+const COOKIE_MARK = /domain|path|expires|httponly|secure|samesite/i;
 const FAST = RULESET_SECRETS === "secrets@1";
 
 /** sessionpipe-core's redactSecrets, skipped only when it provably changes nothing. */
 export function redact(text: string): string {
-  return FAST && !MAYBE_SECRET.test(text) ? text : redactSecrets(text);
+  return FAST && !MAYBE_SECRET.test(text) && !(/value/i.test(text) && /name/i.test(text) && COOKIE_MARK.test(text))
+    ? text
+    : redactSecrets(text);
 }
 
 /** Redacted and cut: the last step for every emitted text. Redaction runs before the cut

@@ -57,6 +57,27 @@ const SECRETS = [
   'apiKey: "Zq81mLkP0vXy"',
   "client_secret=Hj28Ks91Lq",
 ];
+/** One sample of every text rule core 0.18 added under the same id (cookies, named values,
+ *  a link's query key). Core 0.17.0 leaves them as they are, so for these only the parity
+ *  with core is asserted: it is what fails when a core bump adds a rule MAYBE_SECRET lacks. */
+const LATER = [
+  `Cookie: sessionid=${R(16)}`,
+  `curl -H 'Set-Cookie: sid=${R(16)}; Path=/; HttpOnly'`,
+  `HTTP_COOKIE=sid=${R(16)}`,
+  `curl --cookie "sid=${R(16)}" https-less.example`,
+  `curl -b 'sid=${R(16)}' example.com/a`,
+  `added cookie sid=${R(16)}`,
+  `{"name": "Authorization", "value": "${R(24)}"}`,
+  `{"name": "sid", "value": "${R(20)}", "domain": ".example.com", "path": "/"}`,
+  `page.addCookies([{ name: "sid", value: "${R(20)}" }])`,
+  `GET /x?sig=${R(20)} HTTP/1.1`,
+  `fetch('/dl?X-Amz-Signature=${R(24, HEX)}')`,
+  `/o?a=1&x-goog-signature=${R(24, HEX)}`,
+  `/m?k=${R(20)}`,
+  `/m?signature=${R(20)}`,
+  `<a href="/dl?a=1&amp;sig=${R(20)}">`,
+  `{"coo\u212aie": {"name": "sid", "value": "${R(20)}"}}`,
+];
 const WORDS =
   "the retry webhook delivery fix build test deploy src/a.ts --flag x=1 key: value TOKEN tokenizer passes :// https://example.com".split(
     " ",
@@ -69,6 +90,19 @@ describe("redaction fast path", () => {
     const src = readFileSync(new URL("../../../node_modules/sessionpipe-core/dist/index.js", import.meta.url), "utf8");
     const block = /var TOKEN_PATTERNS = \[([\s\S]*?)\n\];/.exec(src)?.[1] ?? "";
     expect(block.split("\n").filter((l) => /^\s*\/.*\/g,?\s*$/.test(l))).toHaveLength(34);
+    // Core adds rules under the same id (0.18 did: cookies, named values, query keys), so the
+    // fast path is checked against each core release: a bump must add its rules' samples
+    // to LATER and its version here.
+    const pkg = new URL("../../../node_modules/sessionpipe-core/package.json", import.meta.url);
+    expect(["0.17.0", "0.19.1"]).toContain(JSON.parse(readFileSync(pkg, "utf8")).version);
+  });
+
+  it("every rule core added under the same id is redacted exactly as core does", () => {
+    for (const s of LATER) {
+      for (const t of [s, `see ${s} here`, `${s}\n`, s.toUpperCase(), s.toLowerCase()]) {
+        expect(redact(t)).toBe(redactSecrets(t));
+      }
+    }
   });
 
   it("every rule's sample is redacted exactly as core does", () => {
@@ -92,8 +126,9 @@ describe("redaction fast path", () => {
       const n = 1 + rnd(12);
       for (let k = 0; k < n; k++) {
         const r = rnd(10);
+        const pool = rnd(2) ? SECRETS : LATER;
         parts.push(
-          r === 0 ? (SECRETS[rnd(SECRETS.length)] ?? "") : r === 1 ? R(5 + rnd(50)) : (WORDS[rnd(WORDS.length)] ?? ""),
+          r === 0 ? (pool[rnd(pool.length)] ?? "") : r === 1 ? R(5 + rnd(50)) : (WORDS[rnd(WORDS.length)] ?? ""),
         );
       }
       const t = parts.join(rnd(3) ? " " : "");
