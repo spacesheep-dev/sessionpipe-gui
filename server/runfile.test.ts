@@ -9,7 +9,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { pidAlive, readRunFile, readRunFileRaw, removeRunFile, runFilePath, writeRunFile } from "./runfile.js";
+import {
+  pidAlive,
+  readRunFile,
+  readRunFileRaw,
+  releaseRunFile,
+  removeRunFile,
+  runFilePath,
+  writeRunFile,
+} from "./runfile.js";
 
 let dir: string;
 beforeEach(() => {
@@ -60,6 +68,49 @@ describe("run.json", () => {
     expect(removeRunFile(dir)).toBe(true);
     expect(existsSync(runFilePath(dir))).toBe(false);
     expect(removeRunFile(dir)).toBe(false);
+  });
+
+  it("is given back on release to the receiver it replaced, while that one runs", () => {
+    const other = info(process.pid + 100000);
+    const alive = (pid: number) => pid === other.pid;
+    writeRunFile(dir, info());
+    expect(releaseRunFile(dir, other, process.pid, alive)).toBe(true);
+    expect(readRunFileRaw(dir)).toEqual(other);
+    expect(readdirSync(dir)).toEqual(["run.json"]);
+    // No longer ours (given back, or a third receiver took it): left alone.
+    expect(releaseRunFile(dir, other, process.pid, alive)).toBe(false);
+    expect(readRunFileRaw(dir)).toEqual(other);
+  });
+
+  it("is removed on release when the receiver it replaced is gone, or there was none", () => {
+    const other = info(process.pid + 100000);
+    writeRunFile(dir, info());
+    expect(releaseRunFile(dir, other, process.pid, () => false)).toBe(true);
+    expect(existsSync(runFilePath(dir))).toBe(false);
+    writeRunFile(dir, info());
+    expect(releaseRunFile(dir, null)).toBe(true);
+    expect(existsSync(runFilePath(dir))).toBe(false);
+    writeRunFile(dir, info());
+    expect(releaseRunFile(dir, info(), process.pid, () => true)).toBe(true);
+    expect(existsSync(runFilePath(dir))).toBe(false);
+  });
+
+  it("is removed on release when the previous entry cannot be written back", () => {
+    const other = info(process.pid + 100000);
+    writeRunFile(dir, info());
+    // A folder where the temporary file goes makes the write-back fail.
+    mkdirSync(`${runFilePath(dir)}.${process.pid}.tmp`);
+    expect(releaseRunFile(dir, other, process.pid, () => true)).toBe(true);
+    expect(existsSync(runFilePath(dir))).toBe(false);
+  });
+
+  it("leaves no temporary file when the rename fails", () => {
+    // A folder (not empty) where run.json goes makes the rename fail.
+    mkdirSync(path.join(runFilePath(dir), "x"), { recursive: true });
+    expect(() => writeRunFile(dir, info())).toThrow();
+    expect(readdirSync(dir)).toEqual(["run.json"]);
+    expect(releaseRunFile(dir, info(process.pid + 100000), process.pid, () => true)).toBe(false);
+    expect(readdirSync(dir)).toEqual(["run.json"]);
   });
 
   it("treats pid 1 (someone else's, EPERM) as alive and pid 0 as not", () => {
@@ -166,6 +217,59 @@ describe("the receiver's run.json lifecycle", () => {
       20_000,
     );
   }
+
+  // Two receivers on one state folder (a second one on another --port): the second takes
+  // run.json at listen, and gives it back to the first when it stops, instead of leaving
+  // no file while the first still answers.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    it(`a second receiver stopped by ${signal} gives run.json back to the first, still running`, async () => {
+      const state = path.join(dir, "state");
+      const first = start(state);
+      let second: ChildProcess | undefined;
+      try {
+        await waitFor(() => readRunFile(state)?.pid === first.pid);
+        const a = readRunFile(state)!;
+        second = start(state);
+        const b = second;
+        await waitFor(() => readRunFile(state)?.pid === b.pid);
+        const exited = new Promise((resolve) => b.on("exit", (code) => resolve(code)));
+        b.kill(signal);
+        expect(await exited).toBe(0);
+        expect(readRunFile(state)).toEqual(a);
+        expect((await fetch(`${a.url}/api/ui/info`)).status).toBe(200);
+        const firstExited = new Promise((resolve) => first.on("exit", (code) => resolve(code)));
+        first.kill("SIGTERM");
+        expect(await firstExited).toBe(0);
+        expect(existsSync(runFilePath(state))).toBe(false);
+      } finally {
+        second?.kill("SIGKILL");
+        first.kill("SIGKILL");
+      }
+    }, 30_000);
+  }
+
+  it("the first receiver stopped first leaves the second one's run.json, which then removes it", async () => {
+    const state = path.join(dir, "state");
+    const first = start(state);
+    let second: ChildProcess | undefined;
+    try {
+      await waitFor(() => readRunFile(state)?.pid === first.pid);
+      second = start(state);
+      const b = second;
+      await waitFor(() => readRunFile(state)?.pid === b.pid);
+      const firstExited = new Promise((resolve) => first.on("exit", (code) => resolve(code)));
+      first.kill("SIGTERM");
+      expect(await firstExited).toBe(0);
+      expect(readRunFile(state)?.pid).toBe(b.pid);
+      const exited = new Promise((resolve) => b.on("exit", (code) => resolve(code)));
+      b.kill("SIGTERM");
+      expect(await exited).toBe(0);
+      expect(existsSync(runFilePath(state))).toBe(false);
+    } finally {
+      second?.kill("SIGKILL");
+      first.kill("SIGKILL");
+    }
+  }, 30_000);
 
   it("a killed receiver leaves a stale file that readers ignore", async () => {
     const state = path.join(dir, "state");
