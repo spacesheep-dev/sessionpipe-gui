@@ -1,110 +1,95 @@
 # Screenshots
 
-Every image the README shows, all from **demo data** (`--demo`), never from a real state
-dir: no real session, token or address of anyone's lands here. The sessionpipe skin, which
-follows the appearance, so the set shows both of its schemes; 1440 × 900 at 2× for the
-desktop shots, an iPhone 13 viewport at 3× for the phone shots. `shoot.mjs` in this folder
-takes them all in one run (about two minutes).
+The README shows the app on a throwaway demo receiver. Run `shoot.mjs` from the
+repo root. It uses the built app, Playwright Chromium and the default Machined skin.
+The desktop window is 1440 × 900 at 1.5×. The three phone shots are 393 × 852 at 2×.
+Both GIFs are 800 px wide.
 
-| File | Scheme | Page | How it is set up |
-|---|---|---|---|
-| `board.gif` | light | `/` | Six seconds of the board updating live, Simple mode, cut from the moment a needs-you row is on it; 800 px wide, 8 fps, 48 colours; made only when `ffmpeg` is on the PATH |
-| `board.png` | light | `/` | Simple mode; a row in every group, four of them labelled, done collapsed |
-| `search.png` | light | `/search?q=webhook` | Best match: sessions from this machine's (generated) history and from the receiver, the hits marked |
-| `search-palette.png` | dark | `/` | `⌘K` with "webhook" typed, the first *In transcripts* row selected and previewed |
-| `session-simple.png` | light | `/s/…` | Simple mode: the chat, the open prompt with Allow / Deny live, the composer |
-| `new-session.png` | dark | `/` | `c`: studio-mac, Claude Code, a folder it allows, a message; a sessionpipe 0.9 machine, so the one Permission line |
-| `inbox.png` | light | `/inbox` | The top 420 px: an answerable prompt |
-| `labels.png` | light | `/` | Four labelled rows (two named) and a row's *Label ▸* menu open |
-| `subagents.png` | dark | `/s/…` | The newest run of the demo's subagent scene: three agents under their turn |
-| `review.png` | light | `/review` | Advanced mode, Files, 7 days |
-| `canvas.png` | dark | `/t/canvas` | Advanced mode, the *Machine* preset |
-| `phone-board.png` | dark | `/` | The phone viewport, Simple mode |
-| `phone-session.png` | light | `/s/…` | The phone viewport, Simple mode, the open prompt |
-| `phone-wifi-phone.png` | dark | `/phone` | The phone side, no Tailscale: its own Wi-Fi steps |
+| File | Appearance | What to look for |
+|---|---|---|
+| `board.gif` | Light | A working session asks to deploy. The board moves it to Needs you and the decision count changes. |
+| `search.png` | Light | Best match for `webhook` across generated history and the receiver. |
+| `search-palette.png` | Dark | The first transcript hit in ⌘K and its preview. |
+| `board.png` | Light | Sessions grouped by state beside three starred projects. |
+| `shelves.gif` | Dark | Fold billing, open Decisions, jump to the deploy request and start from the search-api shelf. The loop stops at the first-message preview. |
+| `shelves.png` | Light | Open decisions with their projects and sessions. |
+| `focus.png` | Dark | One project at a time with billing selected in the sidebar. |
+| `session-simple.png` | Light | Two turns, folded tools and a pending Bash approval. |
+| `new-session.png` | Dark | The global New session sheet on studio-mac. |
+| `project-start.png` | Light | The folder from the shelf and one quoted reply in the first message. |
+| `inbox.png` | Light | The top 420 px with open requests. |
+| `labels.png` | Light | The row menu with the Label submenu open. |
+| `subagents.png` | Dark | Three agents under the turn that started them. |
+| `triggers.png` | Light | A dry run of the demo card-todo rule. |
+| `review.png` | Light | Files by repo over seven days. |
+| `canvas.png` | Dark | Windows grouped by machine and fitted to the canvas. |
+| `devices.png` | Both | The same staging request in eight touch layouts. |
+| `phone-board.png` | Dark | The Status tab on the phone board. |
+| `phone-session.png` | Light | The staging request, composer and tab bar. |
+| `phone-wifi-phone.png` | Dark | The phone's steps for sending over the same Wi-Fi. |
 
-The scheme column is the script's default split: `--scheme dark|light` sets the appearance
-every shot gets (dark), `--light a.png,b.png` names the shots taken in light instead
-(`--light` with no list takes none in light), and `--only a.png,b.png` takes just those.
+## Devices
 
-With `--themes DIR`, the themes repo's shots (`sessionpipe-gui-themes/docs/screenshots/`:
-`canvas.png`, `office-iso.png`, `office-figures.png`, `ping-a-human.png`) are taken in the
-same run from the same server, always dark. Without it the run leaves that repo alone.
-
-## What the script adds to the demo
-
-So that the prompt-related shots show the real thing and not the "pair this machine"
-placeholder, the script enrols a demo machine named `studio-mac` through the receiver's
-**test door** (so the demo server must run with `--test-door`), sends it a hello and a
-poll so it reads as paired and online, and then posts one extra Claude Code session on
-that machine through the ordinary events route: a prompt, two tools, a transcript and an
-open `Bash` permission. That session is forgotten and re-posted on every run so the prompt
-is always newer than the machine's hello. The hello is a sessionpipe 0.9 daemon's (no start
-options), and the door enrols one demo passkey id that every page also holds in its
-`localStorage`, so New session and the composer read as on a paired device; nothing is ever
-signed. Four stale rows get colour labels through `PATCH /api/ui/labels`. Everything else on
-the board is the demo generator's.
-
-Search reads a **generated** history home, never a real one: `bench/search/gen.mjs --profile
-demo` writes invented Claude Code, Codex, Antigravity and Gemini CLI logs, and the server
-reads them through `--search-home`. `SPGUI_HOSTNAME=studio-mac` names this machine in the
-results, so no real hostname shows.
-
-The `/phone` shot answers the phone routes (`/api/ui/phone`, the info's `control` block, the
-device list) in the page with a fixed demo scene, since a lane state depends on Tailscale and
-on a real phone: no real address, name or key reaches it.
+The lineup uses Chromium touch viewports, not photographs. The top row shows
+iPhone (393 × 852), Android (412 × 915) and iPad (820 × 1180 and 1180 × 820).
+The second row shows iPhone Duo outside (466 × 678), inside (669 × 951),
+turned (951 × 669) and in Split View (470 × 669). The Duo sizes and safe areas
+come from [the Duo tests](../../test/e2e/duo.ts). The clock in the right-hand
+system band and the rounded frames belong to the lineup. The individual captures
+show the app alone. Screens are scaled to fit the rows.
 
 ## Regenerating
 
-1. Build both repos from a clean tree (the GUI build bundles Canvas and Office from the
-   themes repo beside it):
+Use a free local port and a fresh state directory for each run. The test door
+enrols a synthetic studio-mac and passkey. The script posts two turns, a usage
+report and a deployment request, stars three projects and labels four stale
+sessions. The demo keeps running, so counts, times and row order vary. No command
+is signed. The phone setup page uses local fixture responses.
 
-   ```sh
-   node scripts/build.mjs && npx vite build --config web/vite.config.ts
-   ```
+Build the GUI with dependencies already installed. The build includes Canvas
+and Office from the tracked bundle when there is no sibling themes checkout.
+You need `ffmpeg` and `ffprobe` on the PATH for the animations.
 
-2. Generate a history home and start a throwaway server on a free port (never a port
-   someone is running the GUI on; the e2e suite owns 7311 and 7312) against a fresh scratch
-   state dir. The skins and the ping-a-human plugin are bundled, and a bundled plugin stays
-   off until enabled, so the demo never messages anyone; leave it off for the run.
+```sh
+npm run build
+S=$(mktemp -d)
+node bench/search/gen.mjs --out "$S/gen" --profile demo
+cp -R "$S/gen/state" "$S/state"
+SPGUI_HOSTNAME=studio-mac node dist/cli.js --port 7391 --state "$S/state" --no-outbox \
+  --demo --speed 4 --test-door --search-home "$S/gen/home" --quiet &
+pid=$!
+sleep 15
+node docs/screenshots/shoot.mjs --base http://localhost:7391 --out "$S/shots"
+kill "$pid"
+```
 
-   ```sh
-   S=$(mktemp -d)
-   node bench/search/gen.mjs --out "$S/gen" --profile demo
-   cp -R "$S/gen/state" "$S/state"      # the generated sessions from other machines
-   SPGUI_HOSTNAME=studio-mac node dist/cli.js --port 7391 --state "$S/state" --no-outbox \
-     --demo --speed 10 --test-door --search-home "$S/gen/home" --quiet &
-   ```
+Use `localhost` so Chromium treats the page as a secure context. Keep the
+generated search home. A real one would put private transcripts into Search.
+Leave the bundled notification plugin off.
 
-   Wait half a minute for the demo's opening scenes. The demo is deterministic (the same
-   seed gives the same team) and `--speed 10` gets every state onto the board quickly. Shoot
-   within a few minutes of the start: the demo replays its scenes as new sessions, so a long
-   run fills Search and Canvas with repeats.
+The script checks the live connection, records PNG frames at 10 fps and uses
+a lossless intermediate video to make a single palette for each loop. It checks
+the encoded frame count. Watch both loops through the end, check each still
+for stray toasts or clipped controls and keep each GIF below 3 MB.
 
-3. Shoot. The base URL must be `localhost`, not `127.0.0.1`: the page treats only
-   `localhost` as a secure context, and the control buttons are off elsewhere.
+Reduce the PNGs to a 256-colour palette before adding the set. Run this only
+after the whole capture succeeds. Remove the scratch directory after review.
 
-   ```sh
-   node docs/screenshots/shoot.mjs --base http://localhost:7391   # --no-gif skips the video
-                                       # --scheme, --light, --only, --themes: see above
-   ```
+```sh
+for f in "$S"/shots/*.png; do
+  ffmpeg -loglevel error -y -i "$f" \
+    -vf 'split[a][b];[a]palettegen=reserve_transparent=0[p];[b][p]paletteuse=dither=none' \
+    -compression_level 9 -frames:v 1 -update 1 "docs/screenshots/$(basename "$f")"
+done
+cp "$S"/shots/*.gif docs/screenshots/
+```
 
-   It drives Chromium through the repo's `@playwright/test` dependency, sets Advanced or
-   Simple mode and the appearance through `localStorage` before each page, waits for
-   the stream to read `live` and for the elements each shot needs, dismisses the toasts the
-   live demo raises, and disables CSS animations for the capture. The GIF is cut from a
-   Playwright recording with `ffmpeg` (palette pass, then `paletteuse`).
+## Options
 
-4. Look at every image before committing it. Keep each PNG under 600 KB, the GIF under
-   2 MB and the folder under 8 MB. Then bring each PNG to 256 colours, which about halves
-   it: `pngquant --ext .png --force --quality 70-90 *.png` if it is installed, or `ffmpeg`:
-
-   ```sh
-   for f in *.png; do ffmpeg -loglevel error -y -i "$f" -vf "split[a][b];[a]palettegen=reserve_transparent=0:stats_mode=full[p];[b][p]paletteuse=dither=none" "q-$f" && mv "q-$f" "$f"; done
-   ```
-
-   Delete a shot the README no longer shows rather than leave it in the folder.
-
-5. Stop the throwaway server and remove the scratch dir.
-
-This folder's script is the only screenshot generator; the README embeds these files by name.
+- `--screens DIR` also saves the eight unframed device captures for review.
+- `--only board.png,shelves.png` takes just the named files. `--no-gif` skips both loops.
+- `--scheme dark|light` sets the base appearance. `--light a.png,b.png` lists
+  exceptions in light. Pass `--light` with no list for none. The lineup mixes
+  appearances unless you override them.
+- `--themes DIR` also takes Canvas, Office in both views and the ping-a-human
+  settings form for the themes repo. Leave this off for the GUI README.
