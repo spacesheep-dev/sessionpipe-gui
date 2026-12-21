@@ -46,7 +46,7 @@ sessionpipe ask off
 which agents are installed and that `ask` is never a way to send its own reply.
 
 In the GUI, the ask is one row in the asking session's chat, where it happened: *Asked
-Codex · new session · running 1 m 20 s*, then *answered in 2 m 05 s* with the answer folded
+Codex · new session · running 1 m*, then *answered in 2 m* with the answer folded
 under it, or *failed after 40 s · <why>*. The row opens the asked session; its menu has
 *Open beside*, *Copy the answer* and, while it runs, *Stop Codex…*. The asked session's
 page says *for <the asking session>* in its bar, with a link back, and on the board it
@@ -65,7 +65,7 @@ asked agent and, when it answers, delivers the reply into the asking session as 
 framed *Answer from codex:1f3a9c0e (sessionpipe handoff, asked via <this receiver>)*. The
 chat draws that as the asked agent's turn, *Codex · answer*, never as your bubble; the
 session's own reply to it follows as usual, and the ask row above reads *answered in 2 m
-05 s · answer below*. With the switch off, the answer stays in the asked session and the row
+· answer below*. With the switch off, the answer stays in the asked session and the row
 links to it.
 
 A daemon that does not take `reply_to` yet keeps working: the sheet says *needs a newer
