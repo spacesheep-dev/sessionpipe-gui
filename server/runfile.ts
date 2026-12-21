@@ -32,7 +32,9 @@ export function writeRunFile(stateDir: string, info: RunInfo): string {
     writeFileSync(tmp, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o644 });
     renameSync(tmp, file);
   } catch (e) {
-    rmSync(tmp, { force: true });
+    try {
+      rmSync(tmp, { force: true });
+    } catch {}
     throw e;
   }
   return file;
