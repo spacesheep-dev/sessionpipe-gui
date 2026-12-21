@@ -2,13 +2,15 @@
 // Owned by: server-core. Same-device `sessionpipe` CLI settings (ROUTES.ui.localMachine):
 // strictly loopback-only (`ctx.remote.thisComputer`), never reachable from another device
 // or through a reverse proxy. Reads and writes via the local `sessionpipe` binary using
-// `execFile` (no shell) so config and daemon reload stay single-source-of-truth.
+// `execFile` (no shell, except for a Windows `.cmd` that names no script; see `cliCommand`)
+// so config and daemon reload stay single-source-of-truth.
 import { execFile } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type LocalMachinePatch, type LocalMachineSettings, type MachineMode, ROUTES } from "../../shared/api.js";
 import type { Handler, Reply, Router } from "../http/router.js";
+import { cliCommand } from "../setup/local.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const FOLDER_MAX = 1024;
@@ -84,9 +86,21 @@ function augmentedEnv(env: NodeJS.ProcessEnv = process.env, home = os.homedir())
   return { ...env, PATH: parts.join(path.delimiter), NO_COLOR: "1" };
 }
 
-export function runSessionpipe(bin: string, args: string[], timeoutMs = DEFAULT_TIMEOUT_MS): Promise<RunResult> {
+/** Run the CLI the way setup does (`cliCommand`): an npm-installed `sessionpipe.cmd` on
+ *  Windows runs its script under our node, since node refuses to spawn a `.cmd` without a
+ *  shell (EINVAL, CVE-2024-27980). */
+export function runSessionpipe(
+  bin: string,
+  args: string[],
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  platform: NodeJS.Platform = process.platform,
+): Promise<RunResult> {
+  const c = cliCommand(bin, args, platform);
+  // windowsHide: node.exe is a console program, so a GUI server with no console would
+  // otherwise flash a window for each of these reads.
+  const opts = { timeout: timeoutMs, maxBuffer: 512 * 1024, env: augmentedEnv(), shell: c.shell, windowsHide: true };
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 512 * 1024, env: augmentedEnv() }, (err, stdout, stderr) => {
+    execFile(c.file, c.args, opts, (err, stdout, stderr) => {
       if (err) {
         const msg = stripAnsi(stderr || stdout || err.message).trim();
         reject(new Error(msg || `sessionpipe ${args[0] ?? ""} failed`));
