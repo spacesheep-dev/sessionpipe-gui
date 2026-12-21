@@ -167,6 +167,16 @@ function safeRealpath(p: string): string | null {
   }
 }
 
+// The OS's own spelling of a real path (case as stored on disk), for comparing folders.
+// Falls back to the plain real path where the native call fails (some Windows virtual drives).
+function folderKey(realPath: string): string {
+  try {
+    return realpathSync.native(realPath);
+  } catch {
+    return realPath;
+  }
+}
+
 function readSymlinkTarget(p: string): string | null {
   try {
     if (!lstatSync(p).isSymbolicLink()) return null;
@@ -284,11 +294,16 @@ function scanSkillDir(
     files.push({ path: relPath, bytes, size: bytes.length, executable: (mode & 0o111) !== 0 });
   };
 
-  const walk = (absDir: string, prefix: string): void => {
-    const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, "en"));
+  // The walk reads each folder through its real path, so a chain of folder links never
+  // builds a path the OS refuses (ELOOP). `onPath` holds the folders on the current descent,
+  // keyed by the OS's own spelling (`folderKey`, so `../SUB` and `../sub` match on
+  // a case-insensitive disk); a link back to one of them (`a -> .`, `sub/up -> ..`) is
+  // reported instead of followed.
+  const walk = (realDir: string, key: string, prefix: string, onPath: ReadonlySet<string>): void => {
+    const entries = readdirSync(realDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, "en"));
     for (const e of entries) {
       if (IGNORED_NAMES.has(e.name)) continue;
-      const absPath = path.join(absDir, e.name);
+      const absPath = path.join(realDir, e.name);
       const relPath = prefix ? `${prefix}/${e.name}` : e.name;
       if (!isSafeRelPath(relPath)) {
         problems.push(`unsafe file path "${relPath}"`);
@@ -306,16 +321,22 @@ function scanSkillDir(
           continue;
         }
         const st = statSync(targetReal);
-        if (st.isDirectory()) walk(absPath, relPath);
-        else addFile(targetReal, relPath, st.mode);
+        if (st.isDirectory()) {
+          const targetKey = folderKey(targetReal);
+          if (onPath.has(targetKey)) problems.push(`symlink loop "${relPath}"`);
+          else walk(targetReal, targetKey, relPath, new Set([...onPath, targetKey]));
+        } else addFile(targetReal, relPath, st.mode);
         continue;
       }
-      if (lst.isDirectory()) walk(absPath, relPath);
-      else if (lst.isFile()) addFile(absPath, relPath, lst.mode);
+      if (lst.isDirectory()) {
+        const childKey = path.join(key, e.name);
+        walk(absPath, childKey, relPath, new Set([...onPath, childKey]));
+      } else if (lst.isFile()) addFile(absPath, relPath, lst.mode);
       else problems.push(`unsupported file type "${relPath}"`);
     }
   };
-  walk(rootReal, "");
+  const rootKey = folderKey(rootReal);
+  walk(rootReal, rootKey, "", new Set([rootKey]));
 
   const skillMdFile = files.find((f) => f.path === "SKILL.md") ?? files.find((f) => f.path === "skill.md");
   if (!skillMdFile) {
