@@ -116,7 +116,11 @@ export function registerMachineRoutes(to: Router, d: MachineRouteDeps): void {
     // that is already here, a paired one above all, would rewrite its name, folders and
     // harnesses, end the code its own terminal is waiting on, and put a pairing under its
     // name that hands the sink token to whoever holds the new poll key once approved.
-    if (m && pollKey !== undefined && !m.pairings.some((p) => state.pollKeyMatches(p, pollKey)))
+    if (
+      m &&
+      pollKey !== undefined &&
+      !m.pairings.some((p) => !p.deliveredAt && !p.approved && state.pollKeyMatches(p, pollKey))
+    )
       throw new HttpError(401, {
         reason: "token_required",
         error: "This machine is known here: renew it with the sink token (--token), or the poll_key that started it.",
