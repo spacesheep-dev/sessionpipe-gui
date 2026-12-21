@@ -34,7 +34,7 @@
   <a href="DCO"><img alt="DCO" src="https://img.shields.io/badge/contributions-DCO-informational"></a>
 </p>
 
-![The board, live: sessions grouped by state, the one that needs you first](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/board.gif)
+![A staging deploy asks for approval and moves to the top of the live board](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/board.gif)
 
 sessionpipe-gui is a [sessionpipe](https://github.com/spacesheep-dev/sessionpipe) receiver
 with a face: one Node process on your machine that shows what Claude Code, Codex, Gemini
@@ -151,7 +151,7 @@ Or from a clone: `git clone https://github.com/spacesheep-dev/sessionpipe-gui &&
 sessionpipe-gui && npm install && npm start`. The npm package (`npx sessionpipe-gui`)
 follows once it is published.
 
-Everything official is inside: the Canvas and Office views, the two skins and the
+Everything official is inside: the Canvas and Office views, four skins and the
 ping-a-human Telegram plugin (off until you turn it on). The board runs on port 7373.
 
 ### Your first minute
@@ -200,7 +200,7 @@ No agent handy? `sessionpipe-gui --demo` fills the board with a synthetic team.
 
 ### Board
 
-![The board: needs you, working, stale, idle; done collapsed](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/board.png)
+![The board with open prompts first and starred projects in the sidebar](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/board.png)
 
 Every session, grouped in the order you would look: **needs you**, **working**, **stale**,
 **idle**, **done**. A row is the title, one line of what is happening (the command waiting
@@ -208,6 +208,35 @@ for you, the tool running, the last thing the agent said) and where it runs. One
 the state, and only *needs you* gets the colour. Flags call out what is off: a slow tool, a
 run of errors, the same call three times in a row. Every row has a right-click menu with its
 real actions; on a phone, a long press.
+
+### Project shelves
+
+Star a project to keep it at the top of the sidebar. Each shelf shows up to four
+sessions. Click the count at the bottom to see the rest, or fold the whole shelf.
+The sidebar remembers what you folded. Subagents sit under their parent, with a
+count of how many are waiting.
+
+![Folding a shelf, opening a decision and starting a session with a quoted reply](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/shelves.gif)
+
+Open **Decisions** to see what needs an answer, even in a folded project. Each
+question names its project and session. Click it to go straight there.
+
+Drag a session onto another session to put it underneath, or onto a project to move
+the whole family. **Move** in the row menu does the same. You can undo either move.
+The session keeps running in its original folder.
+
+To focus on one project, go to **Settings → General → Session list** and choose
+**One project at a time (focus)**. Switch between starred projects or pick another
+from **All projects…**. The layout stays on this device.
+
+<details>
+<summary>Compare open decisions and Focus</summary>
+
+![Open decisions above the project shelves](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/shelves.png)
+
+![Focus showing open and finished sessions for billing](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/focus.png)
+
+</details>
 
 ### Session
 
@@ -239,6 +268,13 @@ agent starts; a machine that is offline takes it when it is back. The machine's 
 sessionpipe daemon starts the agent and checks everything again; the GUI runs nothing.
 Permission mode and model appear only when that machine's sessionpipe offers them
 (sessionpipe 0.10); until then the sheet says which mode the machine set at its terminal.
+
+The **+** on a project shelf starts a session in that project's folder on a paired
+machine. It starts with just what you type. Pick a reply from another session in
+the project to quote it. Open **First message** to check the exact text and how much
+of the 20,000-character limit it uses.
+
+![Starting in search-api with one reply quoted in the first message](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/project-start.png)
 
 ### Inbox
 
@@ -277,6 +313,14 @@ machines (implement, then review; two opinions, then a comparison), every step a
 command, every run resumable from any device that can sign. Details and the commands:
 [docs/orchestration.md](docs/orchestration.md).
 
+### Triggers
+
+![Testing a rule against a sample task before it runs](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/triggers.png)
+
+See which rules start sessions on this machine and what ran recently. Pick a rule
+and use **Test rule** to see what it would do without starting anything. **New rule**
+builds the command to run in your terminal.
+
 ### Review
 
 ![Review: the files your agents changed, by repo](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/review.png)
@@ -298,10 +342,15 @@ every session a person at a desk.
 
 ### Phone
 
+![The same approval on iPhone, Android, iPad and iPhone Duo, including Split View](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/devices.png)
+
+On a phone, switch the board from **Status** to **Organized** to see your projects.
+On an iPad or an open iPhone Duo, the sidebar fits beside the session. Fold the Duo
+or narrow the app to Split View and the tab bar comes back.
+
 | ![The board on a phone](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/phone-board.png) | ![A session on a phone, Allow and Deny on its prompt](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/phone-session.png) | ![Getting a phone sending: its own steps](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/phone-wifi-phone.png) |
 |---|---|---|
 
-The same app at phone size: a tab bar, sheets, a two-line banner when something needs you.
 Scan the QR code and the board is there; the key in the link signs the phone in. Sending
 needs https and a passkey, and the phone page walks you through one of two ways: the same
 Wi-Fi with the GUI's own certificate (`--tls`), or Tailscale from anywhere. Add it to your
@@ -315,11 +364,10 @@ session, `j` `k` move, `Enter` opens, `Shift+Enter` opens beside, `a` and `d` al
 `g` then a letter jumps between pages. `?` lists every binding in force; `/shortcuts`
 rebinds them, with vim and emacs presets.
 
-Two skins ship. **sessionpipe**, the default, is the brand's ink, graphite and paper with its
-orange as the one accent, for *needs you*, in light and dark; **Paper** is warm paper and ink,
-light only. Text is set in Geist and code in Geist Mono, served by the GUI itself. Light,
-dark or system, the skin and the text size are one click from the sidebar and kept per
-device.
+**Machined** is the default skin, silver in light mode and gunmetal in dark.
+**Plain** and **sessionpipe** also come in light and dark. **Paper** is light only.
+The GUI serves Geist for text and Geist Mono for code. Choose a skin, appearance
+and text size in the sidebar. Each device remembers its own choices.
 
 ## Desktop apps
 
