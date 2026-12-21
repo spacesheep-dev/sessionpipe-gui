@@ -43,15 +43,19 @@ export const isLinkLocal = (ip: string): boolean => ip.startsWith("169.254.");
 /** An interface a container runtime or a hypervisor made, by the start of its name: the
  *  Docker, Podman, libvirt, LXC, LXD, Incus and Multipass bridges, Linux veth pairs, macOS
  *  utun and bridge interfaces, VMware and VirtualBox host-side adapters on any OS, Windows'
- *  "vEthernet (…)" switches (WSL 2, Hyper-V). Case-insensitive: Windows names mix case, and
- *  a localized Windows name changes the part in parentheses, not the prefix. A VPN's
- *  interface (tun0, wg0, Tailscale) counts as real. */
+ *  "vEthernet (…)" switches (WSL 2, Hyper-V), and a Kubernetes node's pod interfaces: the
+ *  CNI bridge (cni0), Flannel's flannel.1, Cilium's cilium_host, Calico's tunl0,
+ *  vxlan.calico and wireguard.cali, Weave's weave, Antrea's antrea-gw0, OVN-Kubernetes'
+ *  ovn-k8s-mp0 and kube-router's kube-bridge (tunl0 is the kernel's IP-in-IP device:
+ *  whatever holds its address, a phone on the LAN does not reach it there). Case-insensitive:
+ *  Windows names mix case, and a localized Windows name changes the part in parentheses, not
+ *  the prefix. A VPN's interface (tun0, wg0, Tailscale) counts as real. */
 const VIRTUAL_NAME =
-  /^(docker|podman|br-|veth|utun|vmnet|vmware|vboxnet|virtualbox|bridge|virbr|lxcbr|lxdbr|incusbr|mpqemubr|hyper-v)/i;
+  /^(docker|podman|br-|veth|utun|vmnet|vmware|vboxnet|virtualbox|bridge|virbr|lxcbr|lxdbr|incusbr|mpqemubr|hyper-v|cni|flannel|cilium|tunl0|vxlan\.calico|wireguard\.cali|weave|antrea-gw|ovn-k8s|kube-)/i;
 
 /** IPv4 addresses of this machine on its networks, most likely LAN first: real interfaces
- *  before virtual ones (Docker, WSL 2, Hyper-V, VirtualBox, VMware, libvirt, LXD), and a
- *  self-assigned address last of all. A virtual interface is never dropped: a Hyper-V
+ *  before virtual ones (Docker, WSL 2, Hyper-V, VirtualBox, VMware, libvirt, LXD, Kubernetes),
+ *  and a self-assigned address last of all. A virtual interface is never dropped: a Hyper-V
  *  external switch carries the host's own LAN address on "vEthernet (External…)", so a
  *  machine with nothing but virtual names still lists every address, in the OS's order. */
 export function lanAddresses(ifaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): string[] {

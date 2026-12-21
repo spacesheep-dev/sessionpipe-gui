@@ -69,6 +69,39 @@ describe("lanAddresses", () => {
       "172.17.0.1",
     ]);
   });
+  it("sorts a Kubernetes node's CNI, Flannel, Calico, Weave and kube-router interfaces after the wired one", () => {
+    // k3s with Flannel: cni0 and flannel.1 hold pod addresses, listed after eth0.
+    const list = lanAddresses({
+      lo: [v4("127.0.0.1", true)],
+      eth0: [v4("192.168.1.40")],
+      cni0: [v4("10.42.0.1")],
+      "flannel.1": [v4("10.42.0.0")],
+      tunl0: [v4("10.244.1.1")],
+      "vxlan.calico": [v4("10.244.0.192")],
+      "wireguard.cali": [v4("10.244.0.193")],
+      weave: [v4("10.32.0.1")],
+      "kube-bridge": [v4("10.85.0.1")],
+    });
+    expect(list).toEqual([
+      "192.168.1.40",
+      "10.42.0.1",
+      "10.42.0.0",
+      "10.244.1.1",
+      "10.244.0.192",
+      "10.244.0.193",
+      "10.32.0.1",
+      "10.85.0.1",
+    ]);
+  });
+  it("sorts Cilium's, Antrea's and OVN-Kubernetes' host interfaces after the wired one", () => {
+    const list = lanAddresses({
+      eth0: [v4("192.168.1.40")],
+      cilium_host: [v4("10.0.0.5")],
+      "antrea-gw0": [v4("10.10.0.1")],
+      "ovn-k8s-mp0": [v4("10.244.2.2")],
+    });
+    expect(list).toEqual(["192.168.1.40", "10.0.0.5", "10.10.0.1", "10.244.2.2"]);
+  });
   it("matches a virtual name whatever its case; a localized Windows name keeps its prefix", () => {
     const list = lanAddresses({
       WLAN: [v4("192.168.178.20")],
