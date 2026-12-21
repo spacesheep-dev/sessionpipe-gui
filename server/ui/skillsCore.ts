@@ -642,7 +642,7 @@ export function linkLocalSkill(
   const state = readState(opts);
   const rec = ensureRecord(state, slug, readSymlinkTarget(canonPath) ? "symlink" : "managed", scanned.meta.hash);
   const platform = opts?.platform ?? process.platform;
-  const canonReal = safeRealpath(canonPath);
+  const canonReal = nativeRealpath(canonPath);
   const defaultCanon = path.join(resolveHome(opts), ".agents", "skills");
   const isDefaultCanon = path.resolve(canonDir) === path.resolve(defaultCanon);
 
@@ -655,8 +655,15 @@ export function linkLocalSkill(
     }
     const dest = path.join(target.skillsDir, slug);
     const destSym = readSymlinkTarget(dest);
-    const destReal = safeRealpath(dest);
-    if (destSym && canonReal && destReal === canonReal) continue;
+    const destReal = nativeRealpath(dest);
+    // Already in place: the harness entry is a link to the library folder, or the library entry is a
+    // link to this harness folder or a folder inside it (a link-only install from there). Removing
+    // the folder would delete the skill.
+    if (canonReal && destReal && (destReal === canonReal || (!destSym && isInsideRoot(destReal, canonReal)))) {
+      // A real folder here holds the library's own source, not a copy this harness manages.
+      if (!destSym && rec.managedCopies?.[h]) delete rec.managedCopies[h];
+      continue;
+    }
     if (existsSync(dest) || destSym !== null) {
       if (!rec.managedCopies?.[h] && !opts?.force) {
         throw new Error(`refusing to overwrite unmanaged skill at ${dest} (pass force to replace)`);
@@ -680,7 +687,9 @@ export function unlinkLocalSkill(
   opts?: SkillsEnv,
 ): LocalSkillsSnapshot {
   if (!isValidSlug(slug)) throw new Error(`invalid skill slug "${slug}"`);
-  const canonReal = safeRealpath(path.join(canonicalSkillsDir(opts), slug));
+  const canonDir = canonicalSkillsDir(opts);
+  const canonDirReal = nativeRealpath(canonDir);
+  const canonReal = nativeRealpath(path.join(canonDir, slug));
   const targets = harnessTargets(opts);
   const state = readState(opts);
   const rec = state.skills[slug];
@@ -691,7 +700,19 @@ export function unlinkLocalSkill(
     const dest = path.join(target.skillsDir, slug);
     const destSym = readSymlinkTarget(dest);
     if (destSym === null && !existsSync(dest)) continue;
-    const isLinkedToCanon = !!destSym && !!canonReal && safeRealpath(dest) === canonReal;
+    // The harness skills folder is the library folder itself (a link to it): this is the library entry.
+    if (canonDirReal && nativeRealpath(target.skillsDir) === canonDirReal) {
+      if (rec?.managedCopies?.[h]) delete rec.managedCopies[h];
+      continue;
+    }
+    const destReal = nativeRealpath(dest);
+    // A real folder the library entry resolves to, or that holds it, is the skill itself (the source
+    // of a link-only install), not a copy: keep it, and forget a managed-copy record left for it.
+    if (!destSym && canonReal && destReal && isInsideRoot(destReal, canonReal)) {
+      if (rec?.managedCopies?.[h]) delete rec.managedCopies[h];
+      continue;
+    }
+    const isLinkedToCanon = !!destSym && !!canonReal && destReal === canonReal;
     const isManagedCopy = !!rec?.managedCopies?.[h];
     if (!isLinkedToCanon && !isManagedCopy) continue;
     rmSync(dest, { recursive: true, force: true });
@@ -743,9 +764,11 @@ export function adoptLocalSkill(
   const canonRoot = canonicalSkillsDir(opts);
   const canonPath = path.join(canonRoot, slug);
   mkdirSync(canonRoot, { recursive: true });
-  const canonReal = safeRealpath(canonPath);
-  const foundReal = safeRealpath(foundPath);
-  const alreadyCanonical = symTarget === canonPath || (canonReal !== null && foundReal === canonReal);
+  const canonReal = nativeRealpath(canonPath);
+  const foundReal = nativeRealpath(foundPath);
+  // The library entry already resolves to this folder or into it (a link-only install from there).
+  const alreadyCanonical =
+    symTarget === canonPath || (canonReal !== null && foundReal !== null && isInsideRoot(foundReal, canonReal));
 
   let recordSource: "managed" | "symlink";
   let recordTarget: string | undefined;
@@ -797,6 +820,16 @@ export function adoptLocalSkill(
   return discoverLocalSkills(opts);
 }
 
+// The real path as the OS spells it, for comparing folders. On macOS and Windows that is the case as
+// stored on disk; Linux's realpath keeps the case as typed.
+function nativeRealpath(p: string): string | null {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return safeRealpath(p);
+  }
+}
+
 export function installLocalSkillFromDir(
   sourceDir: string,
   opts?: SkillsEnv & {
@@ -822,16 +855,38 @@ export function installLocalSkillFromDir(
   if (destExists && !opts?.overwrite) {
     throw new Error(`skill "${slug}" already exists (pass overwrite to replace)`);
   }
+  let linkTarget = absSource;
   if (opts?.linkOnly) {
+    // A link-only install removes the library entry, then links it to the source. When the source
+    // resolves into that entry (the library folder itself, a folder inside it, or a harness link to
+    // it), removing a real folder deletes the source, and linking the path as typed leaves a link
+    // to itself. A source holding the whole library would link a folder into itself. The native
+    // real path spells each name as the disk does on macOS and Windows, so FOO still matches foo there.
+    const sourceReal = nativeRealpath(absSource);
+    const rootReal = nativeRealpath(canonRoot);
+    const destReal = destExists ? nativeRealpath(dest) : null;
+    if (sourceReal && rootReal && isInsideRoot(sourceReal, rootReal)) {
+      throw new Error(`refusing to link skill "${slug}" to ${absSource}: it holds the skills library ${canonRoot}`);
+    }
+    if (sourceReal && destReal && isInsideRoot(destReal, sourceReal)) {
+      if (readSymlinkTarget(dest) === null) {
+        throw new Error(
+          `refusing to link skill "${slug}" to itself: ${absSource} resolves to ${sourceReal}, the library folder ${dest} or a folder inside it; link a folder outside the library`,
+        );
+      }
+      // The entry is already a link to the folder the source resolves to: link that real folder,
+      // not a path that leads back through the entry.
+      linkTarget = sourceReal;
+    }
     if (destExists) rmSync(dest, { recursive: true, force: true });
-    symlinkSync(absSource, dest, (opts?.platform ?? process.platform) === "win32" ? "junction" : "dir");
+    symlinkSync(linkTarget, dest, (opts?.platform ?? process.platform) === "win32" ? "junction" : "dir");
   } else {
     writeValidatedFiles(scanned.files, dest);
   }
 
   const state = readState(opts);
   ensureRecord(state, slug, opts?.linkOnly ? "symlink" : "managed", scanned.meta.hash, {
-    ...(opts?.linkOnly ? { linkedTarget: absSource } : {}),
+    ...(opts?.linkOnly ? { linkedTarget: linkTarget } : {}),
     ...(opts?.collectionId ? { collectionId: opts.collectionId } : {}),
   });
   if (opts?.collectionId) {
