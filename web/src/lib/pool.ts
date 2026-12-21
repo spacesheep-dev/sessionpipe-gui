@@ -591,7 +591,9 @@ export function commandNote(
         text:
           a.code === "no_job"
             ? `Sent, but this app can't follow it. Check ${host || "spacesheep.dev"} to see how it went.`
-            : `No word from ${machine} since it took this. Check spacesheep.dev to see how it went.`,
+            : host
+              ? `No word from ${machine} since it took this. Check ${host} to see how it went.`
+              : `No word from ${machine} since it took this. Check ${machine} to see how it went.`,
         err: true,
       };
   }
