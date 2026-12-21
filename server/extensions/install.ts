@@ -9,6 +9,7 @@
 // under this node; `link` makes a junction where a symlink needs Developer Mode.
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -17,8 +18,10 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -138,10 +141,61 @@ function installFrom<M extends BaseManifest>(
   if (realpathSafe(root) === realpathSafe(dest)) {
     throw new InstallError(`${root} is already the installed copy of ${manifest.id}`);
   }
-  const replaced = removeDir(dest);
-  cpSync(root, dest, { recursive: true, dereference: true, filter: (p) => path.basename(p) !== "node_modules" });
+  // The new copy is made in a dot-folder beside the installed one, which the lists skip,
+  // and swapped in only once it is whole: the installed copy is renamed aside, the new one
+  // renamed into its place, and the old one renamed back if that fails. A rename moves a
+  // folder whole or not at all, so a copy or a swap that fails (an unreadable file, a full
+  // disk, a file Windows holds open) leaves the installed copy as it was. Nothing is ever
+  // renamed onto a folder that exists, which Windows refuses.
   const installed: M = { ...manifest, source };
-  writeFileSync(path.join(dest, kind.manifestFile), `${JSON.stringify(installed, null, 2)}\n`);
+  const replaced = existsSync(dest) || isSymlink(dest);
+  const kept = replaced ? `${manifest.id} is unchanged` : "nothing was installed";
+  let staging: string;
+  try {
+    staging = mkdtempSync(path.join(kind.dir, `.add-${manifest.id}-`));
+  } catch (e) {
+    throw new InstallError(`cannot write to ${kind.dir}: ${(e as Error).message}; ${kept}`);
+  }
+  const aside = `${staging}.old`;
+  try {
+    try {
+      cpSync(root, staging, { recursive: true, dereference: true, filter: (p) => path.basename(p) !== "node_modules" });
+      writeFileSync(path.join(staging, kind.manifestFile), `${JSON.stringify(installed, null, 2)}\n`);
+      // mkdtemp makes the folder 0700; give it the source folder's mode, as a plain copy did.
+      chmodSync(staging, statSync(root).mode & 0o7777);
+    } catch (e) {
+      throw new InstallError(`cannot copy ${root}: ${(e as Error).message}; ${kept}`);
+    }
+    if (replaced) {
+      try {
+        renameWithRetry(dest, aside);
+      } catch (e) {
+        throw new InstallError(`cannot move ${dest} aside: ${(e as Error).message}; ${kept}`);
+      }
+    }
+    try {
+      renameWithRetry(staging, dest);
+    } catch (e) {
+      let restored = !replaced;
+      if (replaced) {
+        try {
+          renameWithRetry(aside, dest);
+          restored = true;
+        } catch {}
+      }
+      throw new InstallError(
+        `cannot move the new copy into ${dest}: ${(e as Error).message}; ${restored ? kept : `the old copy is in ${aside}`}`,
+      );
+    }
+  } finally {
+    try {
+      rmSync(staging, { recursive: true, force: true });
+    } catch {}
+  }
+  // The old copy goes once the new one is in.
+  try {
+    if (replaced) removeDir(aside);
+  } catch {}
   const verb = replaced ? "replaced" : "installed";
   return {
     manifest: installed,
@@ -338,6 +392,22 @@ function removeDir(dest: string): boolean {
   if (!existsSync(dest)) return false;
   rmSync(dest, { recursive: true, force: true });
   return true;
+}
+
+/** Win32 refuses a rename while another program (an indexer, an antivirus) holds a file in
+ *  the folder open for a moment: tried again a few times before it counts, as writePrivate
+ *  does in config.ts. */
+function renameWithRetry(from: string, to: string): void {
+  for (let i = 1; ; i++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? "";
+      if (process.platform !== "win32" || i >= 6 || !["EPERM", "EBUSY", "EACCES"].includes(code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * i);
+    }
+  }
 }
 
 function realpathSafe(p: string): string {
