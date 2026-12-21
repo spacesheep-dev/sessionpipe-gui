@@ -60,8 +60,16 @@ export function claudeHomes(env: SourceEnv): ClaudeHome[] {
 
 /** `$CODEX_HOME`, else `~/.codex`. */
 export function codexHome(env: SourceEnv): string {
-  const h = env.env.CODEX_HOME;
-  return h ? path.resolve(h.startsWith("~") ? path.join(env.home, h.slice(1)) : h) : path.join(env.home, ".codex");
+  return codexHomeOf(env.home, env.env);
+}
+
+/** Codex's home from a home and an environment: `$CODEX_HOME` (a leading `~` or `~/` is
+ *  the home; a relative path is taken from the working directory), else `<home>/.codex`.
+ *  An empty CODEX_HOME counts as unset. Search and the setup screen both use this. */
+export function codexHomeOf(home: string, env: Readonly<Record<string, string | undefined>>): string {
+  const h = env.CODEX_HOME;
+  if (!h) return path.join(home, ".codex");
+  return path.resolve(/^~(?=$|[\\/])/.test(h) ? path.join(home, h.slice(1)) : h);
 }
 
 /** `$GEMINI_CLI_HOME` resolved (`~` is the home), or undefined when unset. */
