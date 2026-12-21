@@ -82,11 +82,11 @@ the **colour tokens**; the scheme's defaults fill the rest:
 
 Values are plain CSS colours (`oklch(…)`, `#hex`, `rgb(…)`, a keyword): no `url()`, no
 braces, no semicolons. Keep the text tiers at their floors on the page and the card
-(`--fg` ≥ 7:1, `--fg-2` ≥ 5:1, `--fg-3` ≥ 4.5:1 for the 12–13 px meta text, `--fg-4`
+(`--fg` ≥ 7:1, `--fg-2` ≥ 7:1, `--fg-3` ≥ 5:1 for the 12–13 px meta text, `--fg-4`
 ≥ 3:1, marks only, each on `--bg` and `--bg-2`). The server measures them when it lists
 a skin (`shared/contrast.ts`; oklch, hex and rgb values; a token you leave unset is
 measured against the stock scheme's) and reports a shortfall in the skin's `warning`
-("low contrast: --fg-3 on --bg 3.9:1, needs 4.5"), shown in the popover's row; the skin
+("low contrast: --fg-3 on --bg 3.9:1, needs 5"), shown in the popover's row; the skin
 still applies. The themes repo's `packages/color-themes/scripts/check.mjs` measures a
 whole token set, with more pairs.
 

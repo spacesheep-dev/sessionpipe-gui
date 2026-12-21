@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // WCAG contrast for the token values a skin sets, so the server can say when a skin's
-// text tiers or marks fall under the floors tokens.css promises (fg ≥ 7:1, fg-2 ≥ 5:1,
-// fg-3 ≥ 4.5:1 for 12–13 px meta text, fg-4 ≥ 3:1 for marks only, the focus ring ≥ 3:1)
+// text tiers or marks fall under the floors tokens.css promises (fg ≥ 7:1, fg-2 ≥ 7:1,
+// fg-3 ≥ 5:1 for 12–13 px meta text, fg-4 ≥ 3:1 for marks only, the focus ring ≥ 3:1)
 // on the page and the card. Parses the colour forms a skin is likely to use: oklch(),
 // #hex, rgb(). Anything else is left unmeasured rather than guessed. No dependencies.
 import type { SkinTokens } from "./skin-api.js";
@@ -56,8 +56,8 @@ export function contrastRatio(a: string, b: string): number | null {
 /** The text tiers and the floor each must clear on `--bg` and `--bg-2`. */
 export const TEXT_TIERS: readonly [token: "--fg" | "--fg-2" | "--fg-3" | "--fg-4", floor: number][] = [
   ["--fg", 7],
-  ["--fg-2", 5],
-  ["--fg-3", 4.5],
+  ["--fg-2", 7],
+  ["--fg-3", 5],
   ["--fg-4", 3],
 ];
 /** The marks that are not text and the floor each must clear on `--bg` and `--bg-2`: the
@@ -94,7 +94,7 @@ export const STOCK_TEXT_TOKENS: Record<
 };
 
 /** Every text tier and mark under its floor on the page or the card, as one short line each
- *  ("--fg-3 on --bg 3.9:1, needs 4.5"); empty when all clear or nothing is measurable. */
+ *  ("--fg-3 on --bg 3.9:1, needs 5"); empty when all clear or nothing is measurable. */
 export function textTierWarnings(tokens: SkinTokens, scheme: "dark" | "light"): string[] {
   const stock = STOCK_TEXT_TOKENS[scheme];
   const value = (k: keyof typeof stock): string => tokens[k] ?? stock[k];

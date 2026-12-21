@@ -123,7 +123,7 @@ export interface InstalledSkin {
   /** Why it cannot be applied; listed so the problem shows. */
   error?: string;
   /** Applied all the same, but its text tiers fall under the floors (shared/contrast.ts):
-   *  "--fg-3 on --bg 3.9:1, needs 4.5 · …", per scheme for a "both" skin. */
+   *  "--fg-3 on --bg 3.9:1, needs 5 · …", per scheme for a "both" skin. */
   warning?: string;
 }
 
