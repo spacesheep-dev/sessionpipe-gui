@@ -27,6 +27,8 @@ export type SpawnFn = (
 
 export class Pairer {
   private child: ChildProcess | null = null;
+  /** Bumped by every start and cancel: a child's events count only while its attempt is the latest. */
+  private attempt = 0;
   private st: PairerState = { active: false };
 
   constructor(private readonly spawnFn: SpawnFn = spawn as unknown as SpawnFn) {}
@@ -39,6 +41,7 @@ export class Pairer {
   start(file: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; shell?: boolean }): boolean {
     if (this.child) return false;
     this.st = { active: true, startedAt: new Date().toISOString() };
+    const attempt = ++this.attempt;
     let child: ChildProcess;
     try {
       child = this.spawnFn(file, args, {
@@ -55,7 +58,12 @@ export class Pairer {
     this.child = child;
     let out = "";
     let err = "";
+    // A child cancel() already stopped is no longer ours: cancel recorded the outcome, and a
+    // newer attempt may be running. Its late output, error and exit are ignored. The running
+    // child's own exit does not end its attempt, so output that lands after it still counts.
+    const current = () => this.attempt === attempt;
     const onLine = (line: string) => {
+      if (!current()) return;
       const code = /\/pair\?code=([A-Za-z0-9_-]+)/.exec(line);
       if (code?.[1]) this.st.code = code[1];
       const url = /(https?:\/\/\S+\/pair\?code=\S+)/.exec(line);
@@ -79,9 +87,11 @@ export class Pairer {
       if (err.length > 8000) err = err.slice(-8000);
     });
     child.on("error", (e) => {
+      if (!current()) return;
       this.st.error = e.message;
     });
     child.on("exit", (code) => {
+      if (!current()) return;
       if (out.trim()) onLine(out);
       this.child = null;
       this.st.active = false;
@@ -99,6 +109,7 @@ export class Pairer {
   cancel(): boolean {
     const c = this.child;
     if (!c) return false;
+    this.attempt++;
     try {
       c.kill("SIGTERM");
     } catch {}
