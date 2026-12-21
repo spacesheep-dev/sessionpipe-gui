@@ -192,6 +192,103 @@ describe("gemini cli", () => {
     expect(whole?.[1].offset).toBe(2);
   });
 
+  it("a reply re-appended under the same id (tokens, tool calls scheduled, then done) is indexed once", async () => {
+    // The shape Gemini CLI 0.70's ChatRecordingService writes: pushMessage appends the whole
+    // record again on every update; its own loader keeps the last record per id.
+    const dir = path.join(fx.home, ".gemini/tmp/rec/chats");
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "session-2026-12-04T01-04-e0000000.jsonl");
+    const at = "2026-12-04T01:04:12.194Z";
+    const reply = { id: "m1", timestamp: at, type: "gemini", content: "Let me read the config.", thoughts: [] };
+    const tokens = { ...reply, tokens: { input: 10, output: 5, total: 15 }, model: "gemini-3-pro" };
+    const call = (status: string, extra = {}) => ({
+      id: "c1",
+      name: "read_file",
+      args: { absolute_path: "/w/tsconfig.json" },
+      status,
+      timestamp: at,
+      ...extra,
+    });
+    const lines = (...l: unknown[]) => l.map((x) => `${JSON.stringify(x)}\n`).join("");
+    const head = lines(
+      { sessionId: "e0000000-0000-4000-8000-000000000041", startTime: at, lastUpdated: at, kind: "main" },
+      { id: "u1", timestamp: at, type: "user", content: [{ text: "Why does the build fail on Windows?" }] },
+      { $set: { lastUpdated: at } },
+      reply,
+      tokens,
+      { $set: { lastUpdated: at } },
+      { ...tokens, toolCalls: [call("scheduled")] },
+    );
+    const tail = lines(
+      { ...tokens, toolCalls: [call("success", { result: [{ text: "RESULT_never_indexed" }] })] },
+      { ...tokens, toolCalls: [call("success"), { name: "list_directory", args: { dir_path: "/w" } }] },
+      { ...tokens, toolCalls: [call("success"), { name: "list_directory", args: { dir_path: "/w" } }] },
+      { id: "m2", timestamp: at, type: "gemini", content: "The path uses a backslash." },
+      { $set: { lastUpdated: at } },
+    );
+    const want = [
+      ["prompt", "Why does the build fail on Windows?"],
+      ["reply", "Let me read the config."],
+      ["tool", "read_file /w/tsconfig.json"],
+      ["tool", "list_directory /w"],
+      ["reply", "The path uses a backslash."],
+    ];
+    const key = "gemini-cli:e0000000-0000-4000-8000-000000000041";
+    const of = (s: Collect) => s.docs.filter((d) => d.key === key).map((d) => [d.field, d.text]);
+
+    // Read whole, and in small slices (the state carries the last id across reads).
+    writeFileSync(file, head + tail);
+    for (const opts of [{}, { maxBytes: 64 }]) {
+      const sink = new Collect();
+      await readAll(geminiAdapter(), testEnv(fx.home, fx.state), sink, new Map(), opts);
+      expect(of(sink)).toEqual(want);
+    }
+
+    // Read as it grows: the later records arrive in the next pass.
+    writeFileSync(file, head);
+    const sink = new Collect();
+    const cursors = await readAll(geminiAdapter(), testEnv(fx.home, fx.state), sink);
+    writeFileSync(file, head + tail);
+    await readAll(geminiAdapter(), testEnv(fx.home, fx.state), sink, cursors);
+    expect(of(sink)).toEqual(want);
+  });
+
+  it("re-appends: an earlier message, text that comes later, calls without ids, the state left as given", async () => {
+    const dir = path.join(fx.home, ".gemini/tmp/rec/chats");
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "session-2026-12-04T02-00-e0000000.jsonl");
+    const at = "2026-12-04T02:00:00Z";
+    const ls = { name: "list_directory", args: { dir_path: "/w" } };
+    const lines = (...l: unknown[]) => l.map((x) => `${JSON.stringify(x)}\n`).join("");
+    const head = lines(
+      { sessionId: "e0000000-0000-4000-8000-000000000042", startTime: at, lastUpdated: at, kind: "main" },
+      { id: "m1", timestamp: at, type: "gemini", content: "", toolCalls: [ls, ls] },
+      { id: "m1", timestamp: at, type: "gemini", content: "Two listings.", toolCalls: [ls, ls] },
+      { id: "u2", timestamp: at, type: "user", content: "stop" },
+      { id: "i1", timestamp: at, type: "info", content: "INFO_never_indexed" },
+    );
+    const tail = lines(
+      { id: "m1", timestamp: at, type: "gemini", content: "Two listings.", toolCalls: [ls, ls, { id: "c9", ...ls }] },
+      { id: "u2", timestamp: at, type: "user", content: "stop" },
+    );
+    const key = "gemini-cli:e0000000-0000-4000-8000-000000000042";
+    const of = (s: Collect) => s.docs.filter((d) => d.key === key).map((d) => [d.field, d.text]);
+    writeFileSync(file, head);
+    const sink = new Collect();
+    const cursors = await readAll(geminiAdapter(), testEnv(fx.home, fx.state), sink);
+    const before = JSON.stringify([...cursors.values()].map((c) => c.state));
+    writeFileSync(file, head + tail);
+    await readAll(geminiAdapter(), testEnv(fx.home, fx.state), sink, cursors);
+    expect(JSON.stringify([...cursors.values()].map((c) => c.state))).toBe(before);
+    expect(of(sink)).toEqual([
+      ["tool", "list_directory /w"],
+      ["tool", "list_directory /w"],
+      ["reply", "Two listings."],
+      ["prompt", "stop"],
+      ["tool", "list_directory /w"],
+    ]);
+  });
+
   it("GEMINI_CLI_HOME is the home that holds .gemini, as Gemini CLI reads it", async () => {
     // Gemini CLI writes to $GEMINI_CLI_HOME/.gemini/tmp; nothing lives at $GEMINI_CLI_HOME/tmp.
     const job = path.join(fx.home, "..", "job");
