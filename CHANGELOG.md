@@ -6,6 +6,50 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-22
+
+### Security
+
+- **Open pairings cannot renew a machine they did not start.** `POST /pair` without the sink
+  token now requires a `poll_key` matching an active, undelivered open pairing on that machine
+  before updating machine facts or opening a new pairing code (#233).
+- **Only this computer can pick a non-default spacesheep account origin.** Remote and LAN
+  UI-key visitors receive `403 local_only` instead of steering outbound requests to a custom
+  origin (#234).
+- **The sink token and UI key are compared in constant time everywhere.** Events ingest, UI
+  auth, static cookie setup, and `/trust` now share `server/http/secret.ts` (`secretEquals`),
+  and an empty `?k=` no longer sets an empty `spgui` cookie when no UI key is configured (#232).
+- **The search redaction fast path matches `sessionpipe-core` 0.18+ rules.** Cookies,
+  `Authorization` named values, signed URL query parameters, and Kelvin-sign case folds pass
+  through `redactSecrets` instead of short-circuiting (#277).
+
+### Fixed
+
+- **Control.** Taken commands stay open past `expires_at` so late final acks and replies land
+  instead of expiring early, and timed-out local commands no longer tell users to check
+  `spacesheep.dev` (#280).
+- **Store.** Appending after a truncated JSONL write starts on a fresh line without
+  double-counting `storageBytes` (#261). Backfill `turn.transcript` events count as turns and
+  keep sessions marked backfilled (#259).
+- **Search.** Running replies past 20,000 characters (#279) and re-appended Gemini CLI replies
+  under the same message id (#273) are indexed once.
+- **Skills and extensions.** Link-only skill installs refuse a skill's own library folder
+  instead of deleting it (#266). Skill folders containing symlink loops report a problem
+  instead of failing the whole list (#265). Failed extension installs stage in a temporary
+  folder and keep the installed copy on error (#257).
+- **Windows and configuration.** `config.json` and the other BOM-aware JSON files read UTF-16
+  LE/BE files with a BOM, such as PowerShell 5.1 output (#276). Same-device machine settings
+  and triggers run npm-installed `sessionpipe.cmd` shims on Windows via `cliCommand` (#258).
+- **Setup, server, and networking.** Setup checks `$CODEX_HOME` for Codex hooks (#278).
+  Cancelling a pairing no longer races with the exiting child to show an error (#268). A
+  second receiver sharing a state folder restores the first live receiver's `run.json` on exit
+  (#270). Kubernetes CNI interfaces sort behind physical LAN addresses (#260).
+- **UI and docs.** Titles containing dotted capital `İ` no longer throw or shift command
+  palette underlines (#267). Skin contrast warnings match the 7:1 (`--fg-2`) and 5:1 (`--fg-3`)
+  floors promised by `tokens.css` (#269). Updated duration examples in `docs/orchestration.md`
+  (#275) and `docs/theme-authoring.md` (#274), and stabilized flaky mobile and pool-surfaces
+  E2E assertions (#290).
+
 ## [0.9.7] - 2026-12-17
 
 The first published release with project shelves: 0.9.6 was tagged and never published (its
@@ -2698,7 +2742,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.7...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.8...HEAD
+[0.9.8]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.4...v0.9.5
