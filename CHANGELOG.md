@@ -6,6 +6,16 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-22
+
+### Changed
+
+- **The Project picker shows names a person can read.** Folders that only hold other
+  projects (`/`, home, `~/.claude`, `~/Projects`, `~/Code`, `/tmp` and the like) group as
+  "Not in a project", listed last, with no New session. Dated, numbered, hashed and bb
+  thread folders above a project folder no longer split it, so copies of one folder are one
+  project. Clashing folder names read `tools (work)` instead of `work/tools` (#318).
+
 ## [0.9.8] - 2026-12-22
 
 ### Security
@@ -2742,7 +2752,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.8...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.9...HEAD
+[0.9.9]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.5...v0.9.6
