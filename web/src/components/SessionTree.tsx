@@ -540,7 +540,9 @@ export const SessionTree = memo(function SessionTree({
     if (!focus) return [];
     const stars = new Set(arrangement.starredProjects);
     // A new event can reorder shelves. Keep menu options still under the pointer.
-    const sorted = [...groups].sort((a, b) => a.label.localeCompare(b.label));
+    const sorted = [...groups].sort(
+      (a, b) => Number(a.key === "other") - Number(b.key === "other") || a.label.localeCompare(b.label),
+    );
     const options = stars.size ? [...priority, ...sorted.filter((g) => !stars.has(g.key))] : sorted;
     return options.map((g) => ({
       value: g.key,
@@ -2173,7 +2175,7 @@ function ProjectGroupRow({
   const tip = [
     group.label,
     group.subtitle,
-    pairedLatest ? null : "Pair a computer with a permitted project folder to start here.",
+    pairedLatest || group.key === "other" ? null : "Pair a computer with a permitted project folder to start here.",
   ]
     .filter(Boolean)
     .join("\n");

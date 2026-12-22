@@ -4,7 +4,6 @@
 // names cleanly, rolls up loudness so collapsed project groups carry the loudest status
 // lamp, and orders groups calmly (needs you, live, finished, then recency and name).
 import type { SessionSummary } from "@shared/api";
-import { basename } from "./format";
 import {
   type FrozenRow,
   type Loud,
@@ -18,9 +17,9 @@ import {
 } from "./tree";
 
 export interface ProjectInfo {
-  /** Stable grouping key: "repo:<owner/name>", "cwd:<path>" (lowercased for a Windows path), or "other". */
+  /** Stable grouping key: "repo:<owner/name>", "cwd:<path>" (copy markers as "*", lowercased for a Windows path), or "other". */
   key: string;
-  /** Short display label (repo basename, cwd basename, or "Other"). */
+  /** Short display label (repo basename, cwd basename, or "Not in a project"). */
   label: string;
   /** Secondary context (repo owner or tildified parent path) for tooltips and disambiguation. */
   subtitle?: string;
@@ -53,7 +52,16 @@ function tildifyPath(p: string): string {
   return p.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
-/** Derives a session's project: repo first, then cwd basename, then "Other". */
+const NOT_IN_PROJECT: ProjectInfo = { key: "other", label: "Not in a project" };
+const HOME_DIR = /^(?:\/(?:Users|home)\/[^/]+|\/root|[A-Za-z]:\/Users\/[^/]+)(?=\/|$)/i;
+/** Folders that only hold other projects, after `HOME_DIR` becomes `~`. */
+const HOLDER_DIR =
+  /^(?:\/|~|[A-Za-z]:\/?|~\/(?:\.[^/]+|projects|code|src|dev|developer|repos|git|github|workspace|desktop|documents|downloads|sites)|(?:\/private)?\/tmp|\/var\/tmp)$/i;
+/** Generated names (dates, numbers, hashes, UUIDs, bb thread ids) mark copies of one folder; `*` reads a stored key back. */
+const COPY_MARKER =
+  /^(?:\d{4}-\d{2}-\d{2}(?:[T_ -]?\d{2}[-:.]?\d{2}(?:[-:.]?\d{2})?Z?)?|\d+|[0-9a-f]{8,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|thr_[a-z0-9]+(?:-\d+)?|\*)$/i;
+
+/** Derives a session's project: repo first, then cwd, then "Not in a project". */
 export function projectOf(s: Pick<SessionSummary, "repo" | "cwd">): ProjectInfo {
   const rawRepo = s.repo?.trim();
   if (rawRepo) {
@@ -91,28 +99,27 @@ export function projectOf(s: Pick<SessionSummary, "repo" | "cwd">): ProjectInfo 
     const isWin = /^[A-Za-z]:[\\/]/.test(rawCwd);
     const trimmed = rawCwd.replace(/[\\/]+$/, "");
     const clean = trimmed || (isWin ? `${rawCwd.slice(0, 2)}\\` : rawCwd.startsWith("/") ? "/" : rawCwd);
-    if (clean === "/" || clean === "~") {
-      return { key: `cwd:${clean}`, label: clean };
-    }
-    const label = basename(clean);
+    const slashed = clean.replace(/\\/g, "/");
+    if (HOLDER_DIR.test(slashed.replace(HOME_DIR, "~"))) return NOT_IN_PROJECT;
+    const segs = slashed.split("/");
+    const keySegs = segs.map((seg, i) => (i < segs.length - 1 && COPY_MARKER.test(seg) ? "*" : seg));
     // Windows folders are case-insensitive: `C:\Users\Me\Proj` and `c:\users\me\proj`, or
     // core's `~\Code\acme` and `~\code\acme`, are one project. POSIX paths keep their case.
     const winPath = isWin || clean.includes("\\");
-    const slashed = clean.replace(/\\/g, "/");
-    const normKey = winPath ? slashed.toLowerCase() : slashed;
-    const lastSep = Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\"));
-    const parentRaw = lastSep > 0 ? clean.slice(0, lastSep) : lastSep === 0 ? "/" : "";
-    const subtitle = parentRaw ? tildifyPath(parentRaw.replace(/\\/g, "/")) : undefined;
-    const parentSeg = parentRaw && parentRaw !== "/" && parentRaw !== "~" ? basename(parentRaw) : undefined;
+    const normKey = winPath ? keySegs.join("/").toLowerCase() : keySegs.join("/");
+    const parentSegs = keySegs.slice(0, -1).filter((seg) => seg !== "*");
+    const parentRaw = parentSegs.join("/") || (parentSegs.length ? "/" : "");
+    const subtitle = parentRaw ? tildifyPath(parentRaw) : undefined;
+    const parentSeg = subtitle && subtitle !== "/" && subtitle !== "~" ? parentSegs.at(-1) : undefined;
     return {
       key: `cwd:${normKey}`,
-      label,
+      label: segs.at(-1)!,
       ...(subtitle ? { subtitle } : {}),
       ...(parentSeg ? { parentSeg } : {}),
     };
   }
 
-  return { key: "other", label: "Other" };
+  return NOT_IN_PROJECT;
 }
 
 const neverUnread = () => false;
@@ -158,17 +165,15 @@ export function groupByProject(
     labelCounts.set(low, (labelCounts.get(low) ?? 0) + 1);
   }
 
-  // First disambiguation pass: owner/repo or parentSeg/basename.
+  const placed = (info: ProjectInfo, where: string) =>
+    info.key.startsWith("repo:") ? `${where}/${info.label}` : `${info.label} (${where})`;
+
+  // First disambiguation pass: owner/repo or "basename (parentSeg)".
   const initialLabels = new Map<string, string>();
   for (const [key, { info }] of byKey) {
     const collides = (labelCounts.get(info.label.toLowerCase()) ?? 0) > 1;
-    let label = info.label;
-    if (collides) {
-      if (info.key.startsWith("repo:") && info.subtitle) label = `${info.subtitle}/${info.label}`;
-      else if (info.key.startsWith("cwd:") && info.parentSeg) label = `${info.parentSeg}/${info.label}`;
-      else if (info.subtitle) label = `${info.subtitle}/${info.label}`;
-    }
-    initialLabels.set(key, label);
+    const where = info.parentSeg ?? info.subtitle;
+    initialLabels.set(key, collides && where ? placed(info, where) : info.label);
   }
 
   // Second pass if two distinct cwd paths still collide (e.g. ~/a/src/app vs ~/b/src/app).
@@ -185,7 +190,7 @@ export function groupByProject(
   for (const [key, { info, nodes }] of byKey) {
     let label = initialLabels.get(key)!;
     if ((disambigCounts.get(label.toLowerCase()) ?? 0) > 1 && info.subtitle) {
-      label = `${info.subtitle}/${info.label}`;
+      label = placed(info, info.subtitle);
     }
     const ordered = sidebarOrder(nodes, roll, frozen);
     let block: SidebarBlock = 2;
@@ -244,6 +249,7 @@ export function projectFromKey(key: string): ProjectInfo {
 }
 
 export function projectStart(group: ProjectGroup, eligible: (s: SessionSummary) => boolean) {
+  if (group.key === NOT_IN_PROJECT.key) return undefined;
   const canUse = (s: SessionSummary) => !!s.cwd && projectOf(s).key === group.key && eligible(s);
   if (canUse(group.latest)) return group.latest;
   let best: SessionSummary | undefined;
