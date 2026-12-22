@@ -58,7 +58,7 @@ describe("projectOf", () => {
       subtitle: "~/work",
       parentSeg: "work",
     });
-    expect(projectOf({})).toEqual({ key: "other", label: "Other" });
+    expect(projectOf({})).toEqual({ key: "other", label: "Not in a project" });
   });
 });
 
@@ -75,8 +75,8 @@ describe("groupByProject", () => {
     const byKey = new Map(groups.map((g) => [g.key, g.label]));
     expect(byKey.get("repo:alpha/app")).toBe("alpha/app");
     expect(byKey.get("repo:beta/app")).toBe("beta/app");
-    expect(byKey.get("cwd:~/work/tools")).toBe("work/tools");
-    expect(byKey.get("cwd:~/personal/tools")).toBe("personal/tools");
+    expect(byKey.get("cwd:~/work/tools")).toBe("tools (work)");
+    expect(byKey.get("cwd:~/personal/tools")).toBe("tools (personal)");
     expect(byKey.get("cwd:~/unique")).toBe("unique");
   });
 
@@ -219,4 +219,107 @@ it("reads each project's metadata once and stops checking start eligibility at t
     }),
   ).toBe(all.at(-1));
   expect(checks).toBe(1);
+});
+
+describe("readable project names", () => {
+  const home = "/Users/misha";
+  const labels = (cwds: string[]) => {
+    const all = cwds.map((cwd, i) => make(`codex:r${i}`, { cwd }));
+    const tree = arrangeTree({ all, arrangement: { placed: {}, pinned: [] } });
+    return groupByProject(tree.roots, new Map()).map((g) => [g.label, g.count] as const);
+  };
+
+  it("puts folders that only hold other projects in one Not in a project group", () => {
+    for (const cwd of [
+      "/",
+      "~",
+      home,
+      `${home}/`,
+      "/home/misha",
+      "C:\\",
+      "C:\\Users\\Me",
+      `${home}/.claude`,
+      "~/.codex",
+      `${home}/Projects`,
+      "~/projects",
+      "~/Code",
+      "~/src",
+      "~/Developer",
+      "~/Desktop",
+      "~/Documents",
+      "~/Downloads",
+      "/tmp",
+      "/private/tmp",
+    ]) {
+      expect(projectOf({ cwd }), cwd).toEqual({ key: "other", label: "Not in a project" });
+    }
+  });
+
+  it("keeps a project that lives inside one of those folders", () => {
+    expect(projectOf({ cwd: `${home}/Projects/galley` }).label).toBe("galley");
+    expect(projectOf({ cwd: `${home}/.claude/skills/call-prep` }).label).toBe("call-prep");
+    expect(projectOf({ cwd: "/tmp/np-scratch/bed" }).label).toBe("bed");
+    expect(projectOf({ cwd: `${home}/Projects`, repo: "https://github.com/acme/projects" }).label).toBe("projects");
+  });
+
+  it("treats dated, hashed and numbered copies of a folder as one project", () => {
+    const a = projectOf({ cwd: `${home}/scratch/2026-09-23/pl` });
+    const b = projectOf({ cwd: `${home}/scratch/2026-10-08/pl/` });
+    expect(a).toEqual(b);
+    expect(a).toEqual({ key: `cwd:${home}/scratch/*/pl`, label: "pl", subtitle: "~/scratch", parentSeg: "scratch" });
+    const bb = `${home}/.bb-machines/startrise.getbb.app/plugins/environment-git-worktree/host-data/worktrees`;
+    expect(projectOf({ cwd: `${bb}/thr_9pnt6rxsps-1/sessionpipe` }).key).toBe(
+      projectOf({ cwd: `${bb}/thr_zq5xgj4fa2-1/sessionpipe` }).key,
+    );
+    expect(projectOf({ cwd: `${home}/.codex/worktrees/a1b2c3d4/api` }).key).toBe(
+      projectOf({ cwd: `${home}/.codex/worktrees/9f8e7d6c/api` }).key,
+    );
+    expect(projectOf({ cwd: "/tmp/41250/api" }).key).toBe(projectOf({ cwd: "/tmp/41251/api" }).key);
+    // The folder's own name is never treated as a copy marker.
+    expect(projectOf({ cwd: `${home}/notes/2026-09-23` }).label).toBe("2026-09-23");
+  });
+
+  it("reads a stored key back to the same project", () => {
+    const info = projectOf({ cwd: `${home}/scratch/2026-09-23/pl` });
+    expect(projectOf({ cwd: info.key.slice(4) })).toEqual(info);
+  });
+
+  it("shows the list from the reported screenshot as plain names", () => {
+    expect(
+      labels([
+        `${home}/.claude`,
+        `${home}/.claude`,
+        "/",
+        "~",
+        `${home}/Projects`,
+        `${home}/Projects`,
+        `${home}/scratch/2026-09-23/pl`,
+        `${home}/scratch/2026-09-23/pl`,
+        `${home}/scratch/2026-10-08/pl`,
+        `${home}/scratch/2026-10-13/pl`,
+        `${home}/scratch/2026-09-24/realtime-voice-chat`,
+        `${home}/scratch/2026-10-03/realtime-voice-chat`,
+      ]).sort(),
+    ).toEqual([
+      ["Not in a project", 6],
+      ["pl", 4],
+      ["realtime-voice-chat", 2],
+    ]);
+  });
+
+  it("names a clash by the folder first and its place after", () => {
+    expect(
+      labels([`${home}/a/src/app`, `${home}/b/src/app`])
+        .map(([l]) => l)
+        .sort(),
+    ).toEqual(["app (~/a/src)", "app (~/b/src)"]);
+  });
+
+  it("offers no New session in the Not in a project group", () => {
+    const all = [make("codex:x", { cwd: `${home}/Projects` })];
+    const tree = arrangeTree({ all, arrangement: { placed: {}, pinned: [] } });
+    const [group] = groupByProject(tree.roots, new Map());
+    expect(group!.key).toBe("other");
+    expect(projectStart(group!, () => true)).toBeUndefined();
+  });
 });
