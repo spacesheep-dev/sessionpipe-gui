@@ -607,6 +607,8 @@ test("the keyboard up on the inner display turned: the strip stands on the keys,
     await composer(page).blur();
     await fakeKeyboard(page, 0);
 
+    await expect.poll(() => page.evaluate(() => [window.visualViewport?.offsetTop, scrollY])).toEqual([0, 0]);
+
     // From the Board, with no session page under it.
     await page.goto(b.server.url);
     await page.locator("nav.rail .stree-new").click();
@@ -687,6 +689,287 @@ const REGULAR: [size: string, insets: Insets][] = [
   ["1180x820", [24, 0, 20, 0]],
 ];
 
+test("regular Duo keeps the rail fixed and hands off consecutive turns under the bar", { tag: "@webkit" }, async ({
+  browser,
+}) => {
+  const b = await duoBed(browser, "951x669");
+  const { page } = b;
+  try {
+    const s = new Session("s-tools", "claude-code", Date.now() - 180_000);
+    const on = { session: { machine: "studio-mac", cwd: "/Users/me/code/billing", title: "Check staging" } };
+    const events = [s.ev("session.started", { source: "startup" }, on)];
+    for (const turn_id of ["first", "second"]) {
+      events.push(s.ev("turn.started", { turn_id }, on));
+      for (let i = 0; i < 12; i++) {
+        const call = { turn_id, call_id: turn_id + i, tool: i === 0 ? "manage_task" : "run_command" };
+        events.push(
+          s.ev("tool.started", call, on),
+          s.ev("tool.ended", { ...call, ok: true }, on),
+          s.ev("session.heartbeat", { turn_id }, on),
+        );
+      }
+      events.push(s.ev("turn.ended", { turn_id }, on));
+    }
+    const child = new Session("s-helper");
+    b.ss.push([
+      ...events,
+      child.ev("session.started", { source: "fork" }, { session: { ...on.session, parent_id: s.id } }),
+    ]);
+    await page.addInitScript(() =>
+      localStorage.setItem("sessionpipe-gui.settings", JSON.stringify({ mode: "advanced" })),
+    );
+    await page.goto(`${b.server.url}/s/claude-code/s-tools`);
+    const heads = page.locator(".turn-head");
+    await expect(heads).toHaveCount(2);
+    await expect(page.locator(".marker").filter({ hasText: "Still running" }).last()).toBeVisible();
+    const main = page.locator("main");
+    const y = () => main.evaluate((el) => el.scrollTop);
+    await expect.poll(y).toBeGreaterThan(0);
+    for (const bottom of [20, 34]) {
+      await pose(page, 951, 669, [0, 84, bottom, 0]);
+      expect(await underBands(page)).toEqual([]);
+      const bar = (await boxOf(page.locator(".session > .bar"))).bottom;
+      const second = heads.nth(1);
+      const turn = (await second.evaluate((el) => el.parentElement!.getBoundingClientRect().top)) + (await y());
+      for (const delta of [-100, 40, 160]) {
+        await main.evaluate((el, top) => (el.scrollTop = top), turn + delta);
+        const r = await boxOf(second);
+        if (delta < 0) expect(Math.abs(r.top + delta)).toBeLessThanOrEqual(1);
+        else expect(r.top).toBe(bar);
+        expect((await boxOf(page.locator(".rail"))).bottom).toBe(669);
+        expect(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight])).toEqual([0, 669]);
+      }
+      const at = await y();
+      await page
+        .locator(".rail")
+        .getByRole("link", { name: "Settings" })
+        .evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+      expect(await y()).toBe(at);
+      await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      expect((await boxOf(page.locator(".sess-ctl"))).bottom).toBe(669);
+      expect(await underBands(page)).toEqual([]);
+    }
+    const marker = await boxOf(page.locator('.marker[title="session.heartbeat"]').last());
+    expect(marker.bottom - marker.top).toBe(30);
+    const disclosure = page.locator(".rail .stree-disc").first();
+    await expect
+      .poll(async () => {
+        const hit = await hitSize(disclosure);
+        return Math.min(hit.width, hit.height);
+      })
+      .toBeGreaterThanOrEqual(44);
+  } finally {
+    await b.close();
+  }
+});
+
+test("regular Duo fits short pages and shows more sessions when the list grows", { tag: "@webkit" }, async ({
+  browser,
+}) => {
+  const b = await duoBed(browser, "951x669");
+  const { page } = b;
+  try {
+    for (const [path, selector] of [
+      ["/", ".card-row"],
+      ["/inbox", ".inbox-row"],
+      ["/search", ".sx--phone"],
+      ["/machines", ".form-group"],
+      [DUO_SESSIONS.done, ".timeline"],
+    ] as const) {
+      await page.goto(b.server.url + path);
+      await expect(page.locator(selector).first()).toBeVisible();
+      expect(await underBands(page)).toEqual([]);
+      expect(
+        await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]),
+        path,
+      ).toEqual([951, 669]);
+      expect((await boxOf(page.locator(".rail-foot"))).bottom, path).toBe(669);
+      if (path !== "/machines" && path !== "/search")
+        expect(await page.locator("main").evaluate((el) => el.scrollHeight - el.clientHeight), path).toBe(0);
+    }
+    for (let i = 0; i < 12; i++)
+      duoSession(b, `s-list-${i}`, { title: `Release ${i}`, user: "Review changes", assistant: "Ready for staging." });
+    await page.goto(b.server.url);
+    await expect(page.locator(".board .card-row").nth(6)).toBeVisible();
+    const main = page.locator("main");
+    const visible = (selector: string) =>
+      page.locator(selector).evaluateAll(
+        (rows) =>
+          rows.filter((row) => {
+            const r = row.getBoundingClientRect();
+            return (
+              r.height &&
+              [r.top + 1, r.bottom - 1].every((y) => row.contains(document.elementFromPoint(r.left + r.width / 2, y)))
+            );
+          }).length,
+      );
+    for (const size of [16, 17]) {
+      await page.evaluate((px) => (document.documentElement.style.fontSize = px + "px"), size);
+      await page.locator(".board-view-bar").getByText("Status", { exact: true }).click();
+      await expect(page.locator(".board-org-tier")).toHaveCount(0);
+      expect((await boxOf(page.locator(".board .group-head").first())).top).toBeLessThanOrEqual(190);
+      await page.getByText("Organized", { exact: true }).click();
+      await expect(page.locator(".board-org-tier").first()).toBeVisible();
+      expect(await underBands(page)).toEqual([]);
+      expect((await boxOf(page.locator(".group-head--org").first())).top).toBeLessThanOrEqual(265);
+      expect(await visible(".rail [data-tree-row]")).toBeGreaterThanOrEqual(6);
+      expect(await visible(".board .card-row")).toBeGreaterThanOrEqual(5);
+      const filter = await boxOf(page.locator(".board .search"));
+      expect(filter.bottom - filter.top).toBe(36);
+      expect((await boxOf(page.locator(".board .bar-filters"))).left).toBeGreaterThanOrEqual(filter.right);
+      await expect(page.locator(".board .bar-large")).toHaveCSS("font-size", "22px");
+      await expect(page.locator(".board-view-bar .seg")).toHaveCSS("height", "32px");
+      await expect(page.locator(".rail [data-tree-row]").first()).toHaveCSS("height", "36px");
+      await expect(page.locator(".rail .stree-label").first()).toHaveCSS("height", "28px");
+      const nav = await sidebarRows(page);
+      expect(nav[1]!.top - nav[0]!.top).toBe(36);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(669);
+    expect(await main.evaluate((el) => el.scrollHeight)).toBeGreaterThan(669);
+    for (const selector of [
+      ".rail-brand",
+      ".rail-foot .side-foot-btn",
+      ".rail .stree-star",
+      ".rail .stree-project-add",
+      ".bar-actions .icon-btn:visible",
+      ".board-view-bar .seg-opt",
+    ]) {
+      const hit = await hitSize(page.locator(selector).first());
+      expect(Math.min(hit.width, hit.height), selector).toBeGreaterThanOrEqual(44);
+    }
+    await main.focus();
+    for (const scrollTop of [200, 0]) {
+      await main.evaluate((el, top) => (el.scrollTop = top), scrollTop);
+      await page.locator(".board").evaluate((target) => {
+        for (const [type, clientY] of [
+          ["touchstart", 200],
+          ["touchmove", 270],
+        ] as const) {
+          target.dispatchEvent(
+            Object.assign(new Event(type, { bubbles: true }), { touches: [{ clientX: 500, clientY }] }),
+          );
+        }
+      });
+      await settled(page);
+      if (scrollTop) await expect(page.locator("html")).not.toHaveAttribute("data-pull", /./);
+      else {
+        await expect(page.locator("html")).toHaveAttribute("data-pull", "pulling");
+        expect(await page.evaluate(() => !!document.elementFromPoint(500, 12)?.closest(".bar"))).toBe(true);
+      }
+      await page.locator(".board").evaluate((el) => el.dispatchEvent(new Event("touchend", { bubbles: true })));
+    }
+  } finally {
+    await b.close();
+  }
+});
+
+test("regular Duo Settings switches sections beside the list and compact Settings pushes them", {
+  tag: "@webkit",
+}, async ({ browser }) => {
+  const b = await duoBed(browser, "951x669");
+  const { page } = b;
+  try {
+    await page.goto(`${b.server.url}/settings`);
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    const tabs = dialog.getByRole("tablist");
+    const pane = dialog.getByRole("tabpanel");
+    const selected = tabs.getByRole("tab", { selected: true });
+    const done = dialog.getByRole("button", { name: "Done" });
+    await expect(tabs).toBeVisible();
+    await expect(selected).toHaveText("General");
+    await expect(pane).toHaveAccessibleName("General");
+    // No section in the address yet. A fold must keep the picker in General.
+    await pane.getByRole("button", { name: /^Mode:/ }).click();
+    await expect(pane).toHaveAccessibleName("Mode");
+    await expect(tabs).toBeVisible();
+    await pose(page, 466, 678);
+    await expect(tabs).toBeHidden();
+    await expect(pane.getByRole("radio", { name: "Simple" })).toBeChecked();
+    await expect(page).toHaveURL(/\?settings=general$/);
+    await pose(page, 951, 669);
+    await expect(pane).toHaveAccessibleName("Mode");
+    // A native radio group is one Tab stop. Arrow keys choose an option within it.
+    await done.focus();
+    await page.keyboard.press("Tab");
+    await expect(pane.getByRole("radio", { name: "Simple" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(selected).toBeFocused();
+    await tabs.getByRole("tab", { name: "Data" }).click();
+    await expect(pane).toHaveAccessibleName("Data");
+    await expect(dialog.locator(".settings-picks")).toHaveCount(0);
+    const poses: [number, number, Insets?][] = [
+      [951, 669],
+      [951, 669, [0, 0, 20, 84]],
+      [669, 951],
+    ];
+    for (const [width, height, insets] of poses) {
+      await pose(page, width, height, insets);
+      expect((await boxOf(dialog.locator(".settings-nav"))).width).toBe(width === 951 ? 280 : 232);
+      for (const name of ["Tier lens", "Notifications", "Views & skins", "Keyboard", "Data", "General"]) {
+        const tab = tabs.getByRole("tab", { name, exact: true });
+        await tab.click();
+        await expect(tab).toHaveAttribute("aria-selected", "true");
+        await expect(pane).toHaveAccessibleName(name);
+        expect((await boxOf(tabs)).right).toBeLessThanOrEqual((await boxOf(pane)).left);
+        await expect(done).toHaveCount(1);
+        await expect(dialog.locator(".settings-back")).toBeHidden();
+        expect(await underBands(page), name).toEqual([]);
+      }
+    }
+    await done.click();
+    await expect(dialog).toBeHidden();
+
+    const trigger = page.locator("nav.rail").getByRole("link", { name: "Settings" });
+    await trigger.focus();
+    await trigger.press("Enter");
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(selected).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText("App");
+    await expect(selected).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(done).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(selected).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Tab");
+    await expect(selected).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await tabs.getByRole("tab", { name: "Keyboard" }).click();
+    await tabs.getByRole("tab", { name: "Data" }).click();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+
+    for (const [path, title] of [
+      ["/?settings=data", "Data"],
+      ["/settings#notifications", "Notifications"],
+    ] as const) {
+      await page.goto(`${b.server.url}${path}`);
+      await expect(selected).toHaveText(title);
+      await expect(pane).toHaveAccessibleName(title);
+      await done.click();
+      await expect(dialog).toBeHidden();
+    }
+    for (const width of [466, 470]) {
+      await pose(page, width, width === 466 ? 678 : 669);
+      await page.goto(`${b.server.url}/settings`);
+      await expect(tabs).toBeVisible();
+      await expect(pane).toBeHidden();
+      await tabs.getByRole("tab", { name: "General" }).click();
+      await expect(tabs).toBeHidden();
+      await expect(pane).toBeVisible();
+      await dialog.locator(".settings-back").click();
+      await expect(tabs).toBeVisible();
+    }
+  } finally {
+    await b.close();
+  }
+});
+
 /** The sidebar's rows as they show, top to bottom: each one's name, height and top. */
 const sidebarRows = (page: Page) =>
   page.locator("nav.rail .nav-link").evaluateAll((els) =>
@@ -722,7 +1005,10 @@ for (const [size, insets] of REGULAR) {
         rows.map((r) => r.name),
         where,
       ).toEqual(["Board", "Inbox", "Search", "More", "Display", "Settings"]);
-      for (const r of rows) expect(r.height, `${r.name}, ${where}`).toBeGreaterThanOrEqual(44);
+      for (const r of rows)
+        expect(r.height, `${r.name}, ${where}`).toBeGreaterThanOrEqual(
+          ["Display", "Settings"].includes(r.name) ? 44 : 36,
+        );
       expect(rows.map((r) => r.top)).toEqual([...rows.map((r) => r.top)].sort((x, y) => x - y));
       // The Inbox's count: the sample's one prompt, as the tab bar says it.
       const inbox = page.locator("nav.rail [data-nav='inbox']");
@@ -741,7 +1027,7 @@ for (const [size, insets] of REGULAR) {
       expect(head, where).toEqual({ top: 0, pad: top });
       const compose = page.locator("nav.rail .stree-new");
       expect((await compose.boundingBox())!.y, where).toBeGreaterThanOrEqual(top);
-      // New session is the sidebar's first row: a finger's height, the sidebar's width.
+      // New session shares the top bar with the mark.
       const hit = await hitSize(compose);
       expect(hit.height, where).toBeGreaterThanOrEqual(44);
       expect(hit.width, where).toBeGreaterThanOrEqual(44);
@@ -763,7 +1049,6 @@ for (const [size, insets] of REGULAR) {
       });
       expect(sides.glyph, where).toBeGreaterThanOrEqual(left + 8);
       expect(sides.mark, where).toBe(sides.glyph);
-      // regular.css: 34vw, from 264 to 320.
       const wide = Math.min(320, Math.max(264, (Number(size.split("x")[0]) * 34) / 100));
       expect(sides.rail, where).toBe(wide + left);
       // The page's column (styles/regular.css): 672 pt at most, in the middle of what is
@@ -1267,9 +1552,7 @@ test("on a tablet on its side each page reads down one column: its title starts 
 }) => {
   const b = await duoBed(browser, "1180x820", { insets: [24, 0, 20, 0] });
   const { page } = b;
-  /** The column beside the sidebar: 1180 less the sidebar's 320 (regular.css: 34vw, from
-   *  264 to 320) and a 16 pt gutter a side, then 672 in the middle of that. */
-  const column = 320 + 16 + (1180 - 320 - 32 - 672) / 2;
+  const column = 320 + (1180 - 320 - 672) / 2;
   /** Where a box's content starts: inside its padding. */
   const startOf = (l: Locator) =>
     l.first().evaluate((el) => el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft));
@@ -1300,16 +1583,11 @@ test("on a tablet on its side each page reads down one column: its title starts 
     expect(Math.abs(lead - column), "a session").toBeLessThanOrEqual(1);
     expect((await boxOf(page.locator(".main > .session > .bar .bar-lead"))).left, "a session's bar").toBe(lead);
     expect((await boxOf(page.locator(".main > .session > .bar-below .bar-sub"))).left, "its meta").toBe(lead);
-    // Settings covers the window: its title and its list, and a section's groups, keep to
-    // a column of the same width in the middle of it.
     await page.locator("nav.rail").getByRole("link", { name: "Settings" }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
-    const middle = 16 + (1180 - 32 - 672) / 2;
-    const title = await startOf(settings.locator(".settings-nav-large"));
-    expect(Math.abs(title - (await startOf(settings.locator(".settings-tabs")))), "Settings").toBeLessThanOrEqual(1);
-    expect(Math.abs(title - middle), "Settings").toBeLessThanOrEqual(1);
-    await settings.getByRole("tab", { name: "General" }).click();
+    const nav = await boxOf(settings.locator(".settings-nav"));
+    const middle = nav.right + (1180 - nav.right - 672) / 2;
     const group = settings.locator(".settings-pane .settings-group").first();
     await expect(group).toBeVisible();
     expect(Math.abs((await startOf(group)) - middle), "Settings › General").toBeLessThanOrEqual(1);
@@ -1428,7 +1706,11 @@ for (const [size, insets] of BANDS) {
       const left = regular ? await page.locator("nav.rail").evaluate((el) => el.getBoundingClientRect().right) : band;
       const edges = await page.evaluate(() => {
         const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
-        return { title: box(".bar-large").left, age: box("article.card .card-time").right, width: innerWidth };
+        return {
+          title: box(".bar-large").left,
+          age: box("article.card .card-time").right,
+          width: innerWidth,
+        };
       });
       expect(edges.title, where).toBe(left + 16);
       expect(edges.age, where).toBeLessThanOrEqual(edges.width - right - 16);
@@ -1617,13 +1899,14 @@ for (const [size, insets] of BANDS) {
       await expect(composer(page)).toBeVisible();
       // It opens at its end. The person goes to its top, and the page has heard of it (its
       // scroll event comes with the next frame) before the turn lands.
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      const scroller = page.locator(regular ? "main" : "html");
+      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
       await expect
         .poll(() =>
-          page.evaluate(async () => {
-            scrollTo(0, 0);
+          scroller.evaluate(async (el) => {
+            el.scrollTop = 0;
             await new Promise((seen) => requestAnimationFrame(() => requestAnimationFrame(seen)));
-            return scrollY;
+            return el.scrollTop;
           }),
         )
         .toBe(0);

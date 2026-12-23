@@ -14,6 +14,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { useStore } from "../data/hooks";
 import { haptic } from "../lib/haptics";
 import { reducedMotion, tokenMs } from "../lib/motion";
+import { pageScrollY } from "../lib/pageScroll";
 import {
   ARM_PX,
   arc,
@@ -81,7 +82,7 @@ export function PullRefresh({ main }: { main: RefObject<HTMLElement | null> }) {
   }, []);
 
   useEffect(() => {
-    const atTop = () => window.scrollY <= 0;
+    const atTop = () => pageScrollY() <= 0;
     const start = (e: TouchEvent) => {
       const t = e.touches[0];
       if (!t) return;

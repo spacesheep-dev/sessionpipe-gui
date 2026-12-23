@@ -3,7 +3,7 @@
 /* Where the touch app's window is regular (lib/device.ts sizeClass: a tablet, a phone
    opened flat, either way up; index.html marks it before the first paint), a sidebar on
    the chrome ground stands in the tab bar's place, as iPadOS's does: the mark and New
-   session at its head, then one 44 pt row for each page the tab bar and More list, in
+   session at its head, then one row for each page the tab bar and More list, in
    their order, the views under their heading, and Display and Settings at its foot. The
    sidebar keeps clear of what the system keeps at the left, so the page beside it has
    only its gutter there. A compact window and a window with a mouse never match a rule
@@ -11,7 +11,6 @@
 
 html[data-size-class="regular"] {
   --tabbar: 0px;
-  /* 279 pt at an 820 pt tablet upright, 320 on its side. */
   --rail: clamp(264px, 34vw, 320px);
   --side-w: calc(var(--rail) + var(--safe-left, env(safe-area-inset-left)));
   --edge-l: var(--gutter);
@@ -19,25 +18,27 @@ html[data-size-class="regular"] {
 
 html[data-size-class="regular"] .shell {
   grid-template-columns: var(--side-w) minmax(0, 1fr);
-  grid-template-rows: none;
+}
+/* Shell transfers the scroll offset at the same commit that changes the scroll owner. */
+.shell.shell--regular {
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 html[data-size-class="regular"] .tabbar {
   display: none;
 }
 
-/* The sidebar: sticky, so it is a stacking context of its own above the page's rows, and
-   Display's sheet opens from inside it. Its head and foot stay put; the rows between them
-   scroll by themselves when they are more than the screen holds. */
+/* The tree and the page scroll independently. Neither moves the shell. */
 html[data-size-class="regular"] .rail {
-  position: sticky;
-  top: 0;
+  position: relative;
+  height: 100%;
   z-index: var(--z-chrome);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: 100dvh;
-  padding: 0 8px max(8px, var(--safe-bottom, env(safe-area-inset-bottom)))
-    calc(8px + var(--safe-left, env(safe-area-inset-left)));
+  padding: 0 8px 0 calc(8px + var(--safe-left, env(safe-area-inset-left)));
   border-right: var(--hairline) solid var(--line);
   background: var(--chrome);
   -webkit-user-select: none;
@@ -77,7 +78,7 @@ html[data-size-class="regular"] .rail-nav {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   padding: 8px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -86,12 +87,12 @@ html[data-size-class="regular"] .rail .nav-link {
   flex-direction: row;
   justify-content: flex-start;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
+  gap: 8px;
+  min-height: 36px;
   padding: 0 12px;
   border-radius: var(--radius);
   color: var(--fg);
-  font-size: max(1rem, 16px);
+  font-size: var(--text-md);
   font-weight: 400;
   text-align: left;
   transition: background-color var(--dur-release) linear;
@@ -109,8 +110,8 @@ html[data-size-class="regular"] .rail:has(.stree-row[data-open]) .rail-nav .nav-
   background-color: transparent;
 }
 html[data-size-class="regular"] .rail .nav-glyph {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 html[data-size-class="regular"] .rail .nav-label {
   flex: 1 1 auto;
@@ -143,6 +144,7 @@ html[data-size-class="regular"] .rail-foot {
   align-items: center;
   gap: 4px;
   padding-top: 4px;
+  padding-bottom: max(8px, var(--safe-bottom, env(safe-area-inset-bottom)));
   border-top: var(--hairline) solid var(--line);
 }
 html[data-size-class="regular"] .rail-foot > :is(.theme-btn, .qs--rail) {
@@ -210,11 +212,14 @@ html[data-size-class="regular"] .main:has(> .session) {
   padding-bottom: 0;
 }
 html[data-size-class="regular"] .main > .session {
-  min-height: 100dvh;
+  min-height: 100%;
 }
 html[data-size-class="regular"] .sess-ctl {
   bottom: var(--kb, 0px);
   padding-bottom: max(8px, calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)) - var(--kb, 0px)));
+}
+html[data-size-class="regular"] .turn-head {
+  top: calc(var(--bar) + var(--safe-top, env(safe-area-inset-top)) + var(--hairline));
 }
 html[data-size-class="regular"] .qs-scrim {
   bottom: 0;
@@ -344,6 +349,11 @@ html[data-size-class="regular"] .sel-pop .sel-search input {
 html[data-size-class="regular"] {
   --measure-read: 672px;
 }
+.shell.shell--regular > .main {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
 html[data-size-class="regular"] .main {
   container-type: inline-size;
   --column-in: max(0px, (100cqi - var(--measure-read)) / 2);
@@ -364,15 +374,35 @@ html[data-size-class="regular"] .main > .page:not(.session) > .bar {
 html[data-size-class="regular"] .main > .session > .bar-below {
   padding-inline: var(--column-in);
 }
-/* Settings covers the window: its list and each section keep to the same column, with
-   their gutter of 16 pt. */
-html[data-size-class="regular"] :is(.settings-nav, .settings-pane) {
-  --column-in: max(0px, (100% - 32px - var(--measure-read)) / 2);
-  padding-inline: calc(16px + var(--column-in));
+/* Settings spans the safe width. Only the section beside its tabs needs a reading measure. */
+html[data-size-class="regular"] .settings {
+  grid-template-columns: clamp(232px, 30vw, 280px) minmax(0, 1fr);
+}
+html[data-size-class="regular"] .settings-nav {
+  padding-block: var(--safe-top, env(safe-area-inset-top)) calc(12px + var(--safe-bottom, env(safe-area-inset-bottom)));
+}
+html[data-size-class="regular"] .settings-nav-bar {
+  display: none;
+}
+html[data-size-class="regular"] .settings-nav-large {
+  padding-inline: 8px;
+  line-height: 44px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+html[data-size-class="regular"] .settings-tab {
+  min-height: 40px;
+  font-size: var(--text-md);
+}
+html[data-size-class="regular"] .settings-main {
+  --column-in: max(16px, (100% - var(--measure-read)) / 2);
+}
+html[data-size-class="regular"] .settings-pane {
+  padding-inline: var(--column-in);
+  gap: 16px;
 }
 html[data-size-class="regular"] .settings-bar {
-  --column-in: max(0px, (100% - 32px - var(--measure-read)) / 2);
-  padding-inline: calc(4px + var(--column-in));
+  padding-inline: var(--column-in) calc(var(--column-in) - 8px);
 }
 
 /* The sidebar's parts in a column: its head, New session, the four pages, the sessions'
@@ -390,4 +420,110 @@ html[data-size-class="regular"] .rail-nav.rail-nav--pad {
 }
 html[data-size-class="regular"] .rail-nav--pad .more {
   display: contents;
+}
+
+/* The mark and New session share the top bar. Keep both 44pt targets clear of each other. */
+html[data-size-class="regular"] .stree-head {
+  margin: calc(-1 * var(--bar)) 0 0 48px;
+}
+html[data-size-class="regular"] .stree-new {
+  margin: 0;
+  padding: 0 4px;
+  gap: 6px;
+  font-size: var(--text-md);
+}
+html[data-size-class="regular"] .stree-label {
+  height: 28px;
+  margin-top: 2px;
+}
+html[data-size-class="regular"] .stree-row {
+  gap: 6px;
+  font-size: var(--text-md);
+}
+/* Cancel just the row gap so the lamp never covers the disclosure's hit area. */
+html[data-size-class="regular"] .stree-disc {
+  margin-inline: -6px;
+}
+html[data-size-class="regular"] .stree-row[data-tree-row]:not(:has(.stree-summary, .stree-disc)),
+html[data-size-class="regular"] .stree-decisions {
+  height: 36px;
+  min-height: 36px;
+}
+html[data-size-class="regular"] .usage-line {
+  padding: 2px 0;
+}
+html[data-size-class="regular"] .usage-line .glance-line {
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: var(--text-md);
+}
+
+html[data-size-class="regular"] .bar-large {
+  font-size: max(22px, 1.25rem);
+}
+html[data-size-class="regular"] :is(.board, .inbox) .bar-below {
+  gap: 6px;
+}
+html[data-size-class="regular"] :is(.board, .inbox) .bar-sub {
+  margin-top: 0;
+}
+html[data-size-class="regular"] .board .bar-tools {
+  align-items: center;
+}
+@container (min-width: 500px) {
+  html[data-size-class="regular"] .board .bar-tools:has(.search + .bar-filters) {
+    grid-template-columns: minmax(164px, 1fr) minmax(0, auto);
+    column-gap: 8px;
+  }
+  html[data-size-class="regular"] .board .bar-filters {
+    margin: 0;
+    padding: 0 8px 0 0;
+    gap: 4px;
+  }
+}
+html[data-size-class="regular"] .board-view-bar {
+  margin-block: -14px;
+}
+html[data-size-class="regular"] .board-view-bar .seg-opt {
+  height: 28px;
+}
+html[data-size-class="regular"] .board-view-bar .seg-opt::before {
+  inset-block: -8px;
+}
+html[data-size-class="regular"] .board-org-tier {
+  margin-block: 0;
+  min-height: 28px;
+}
+html[data-size-class="regular"] :is(.board-org-new, .group-head--org, .group-head--org > .group-toggle) {
+  min-height: 36px;
+}
+html[data-size-class="regular"] .board-org-new {
+  position: relative;
+}
+html[data-size-class="regular"] .board-org-new::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+html[data-size-class="regular"] :is(.card-link, .inbox-main) {
+  padding-block: 5px;
+  min-height: 52px;
+  row-gap: 1px;
+}
+html[data-size-class="regular"] .board .group + .group {
+  margin-top: 8px;
+}
+html[data-size-class="regular"] .inbox-list {
+  gap: 8px;
+}
+
+html[data-size-class="regular"] .timeline .marker:not(:has(button, a, [role="button"])) {
+  min-height: 30px;
+  align-items: center;
+}
+html[data-size-class="regular"] .sess-ctl .ctl {
+  gap: 4px;
+}
+html[data-size-class="regular"] .sess-ctl .ctl-ask {
+  padding: 1px;
 }

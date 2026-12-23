@@ -5,7 +5,7 @@
 // and the title, then where it runs, the "⋯" menu), in the panel nothing above the
 // timeline but the panel's own head; then the
 // timeline grouped by turn (newest page first, older pages on demand, the stream
-// appending) and the docked composer. The page scrolls the window; the panel scrolls its
+// appending) and the docked composer. The page scrolls the window or <main>. The panel scrolls its
 // own element (`scrollRef`). The view sticks to the bottom while the person is within
 // 48 px of it; scrolled up, nothing moves and an "n new" pill offers the way back. A
 // session with several answers since the person last looked opens on a New line above
@@ -398,7 +398,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
   const anchor = useRef<{ seq: number | null; top: number; height: number; y: number } | null>(null);
   const firstPaint = useRef(true);
 
-  // The scroller: the panel's element, the split-locked <main>, or the window.
+  // The scroller: the panel's element, the page's <main>, or the window.
   const pageScrollRef = usePageScrollerRef();
   const sc = useCallback(() => scrollRef?.current ?? pageScrollRef?.current ?? null, [scrollRef, pageScrollRef]);
   const scrollHeight = useCallback(() => sc()?.scrollHeight ?? document.documentElement.scrollHeight, [sc]);

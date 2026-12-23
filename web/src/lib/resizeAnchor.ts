@@ -291,12 +291,12 @@ export function useResizeAnchor(o: ResizeAnchorOptions): () => boolean {
   opts.current = o;
   const { scroller } = o;
   const pageScrollRef = usePageScrollerRef();
+  const box = useRef<HTMLElement | null>(null);
   /** Told after each commit of the page: its rows may be others, or in another place. */
   const committed = useRef<(() => void) | null>(null);
   const keeping = useRef<PlaceKeeper | null>(null);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const box = scroller ? scroller() : (pageScrollRef?.current ?? null);
     const root = (): ParentNode | null => (opts.current.root ? opts.current.root() : document);
     const blocksOf = (row: Element) => row.querySelectorAll<HTMLElement>(opts.current.blocks ?? ":not(*)");
     let rowHint = 0;
@@ -304,9 +304,9 @@ export function useResizeAnchor(o: ResizeAnchorOptions): () => boolean {
     let readOf: string | undefined;
     const keeper = placeKeeper<Mark[]>({
       size: windowSize,
-      scrollY: () => box?.scrollTop ?? window.scrollY,
+      scrollY: () => box.current?.scrollTop ?? window.scrollY,
       scrollBy: (px) => {
-        if (box) box.scrollTop += px;
+        if (box.current) box.current.scrollTop += px;
         else window.scrollBy(0, px);
       },
       frame: (run) => void requestAnimationFrame(run),
@@ -315,7 +315,7 @@ export function useResizeAnchor(o: ResizeAnchorOptions): () => boolean {
       read() {
         const { key, blocks } = opts.current;
         const bar = opts.current.barBottom();
-        const bottom = box?.getBoundingClientRect().bottom ?? windowSize()[1];
+        const bottom = box.current?.getBoundingClientRect().bottom ?? windowSize()[1];
         const line = bar + (bottom - bar) / 3;
         const rows = root()?.querySelectorAll<HTMLElement>(opts.current.rows) ?? [];
         const marks: Mark[] = [];
@@ -360,9 +360,7 @@ export function useResizeAnchor(o: ResizeAnchorOptions): () => boolean {
       },
     });
     keeping.current = keeper;
-    const target: EventTarget = box ?? window;
     const onSized = () => void keeper.sized(true);
-    target.addEventListener("scroll", keeper.scrolled, { passive: true });
     window.addEventListener("resize", onSized);
     // The document's box, before the frame is painted: another width, where the "resize"
     // itself comes late (WebKit), or another height, as the page grows or shrinks. And
@@ -384,10 +382,19 @@ export function useResizeAnchor(o: ResizeAnchorOptions): () => boolean {
       committed.current = null;
       if (keeping.current === keeper) keeping.current = null;
       keeper.stop();
-      target.removeEventListener("scroll", keeper.scrolled);
       window.removeEventListener("resize", onSized);
       ro?.disconnect();
     };
+  }, []);
+  // A fold moves scrolling between the window and <main>. Only the listener
+  // changes targets. The keeper still holds the row from before the fold.
+  useEffect(() => {
+    const keeper = keeping.current;
+    if (!keeper) return;
+    box.current = scroller ? scroller() : (pageScrollRef?.current ?? null);
+    const target: EventTarget = box.current ?? window;
+    target.addEventListener("scroll", keeper.scrolled, { passive: true });
+    return () => target.removeEventListener("scroll", keeper.scrolled);
   }, [scroller, pageScrollRef]);
   // After every commit of the page that draws the rows: one that moves them leaves their
   // box the size it was (a list sorted anew).

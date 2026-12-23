@@ -566,7 +566,7 @@ a.settings-row:focus-visible {
   outline-offset: -2px;
 }
 
-/* ----- the phone: a full-screen sheet and a navigation stack ----- */
+/* Touch Settings fills the screen. Only the compact list replaces the section. */
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   .settings-wrap {
     padding: 0;
@@ -593,7 +593,7 @@ a.settings-row:focus-visible {
   .settings[data-view="pane"] .settings-nav {
     display: none;
   }
-  .settings-nav {
+  .settings[data-view="list"] .settings-nav {
     padding: 0 16px calc(24px + var(--safe-bottom, env(safe-area-inset-bottom)));
     border-right: 0;
     background: var(--grouped-ground);
@@ -607,7 +607,7 @@ a.settings-row:focus-visible {
     padding-top: var(--safe-top, env(safe-area-inset-top));
     box-sizing: content-box;
   }
-  .settings-nav-large {
+  .settings[data-view="list"] .settings-nav-large {
     padding: 4px 0 16px;
     color: var(--fg);
     font-family: var(--font-display);
@@ -616,13 +616,13 @@ a.settings-row:focus-visible {
     line-height: 1.15;
     letter-spacing: -0.01em;
   }
-  .settings-tabs {
+  .settings[data-view="list"] .settings-tabs {
     gap: 0;
     border-radius: var(--radius-pop);
     background: var(--bg-2);
     overflow: hidden;
   }
-  .settings-tab {
+  .settings[data-view="list"] .settings-tab {
     position: relative;
     gap: 12px;
     min-height: 44px;
@@ -631,7 +631,7 @@ a.settings-row:focus-visible {
     font-size: max(1rem, 16px);
     font-weight: 400;
   }
-  .settings-tab + .settings-tab::before {
+  .settings[data-view="list"] .settings-tab + .settings-tab::before {
     content: "";
     position: absolute;
     top: 0;
@@ -640,15 +640,12 @@ a.settings-row:focus-visible {
     height: var(--hairline);
     background: var(--line);
   }
-  .settings-tab[aria-selected="true"] {
-    background: none;
-  }
-  .settings-tab-glyph,
-  .settings-tab-glyph svg {
+  .settings[data-view="list"] .settings-tab-glyph,
+  .settings[data-view="list"] .settings-tab-glyph svg {
     width: 22px;
     height: 22px;
   }
-  .settings-tab-chev {
+  .settings[data-view="list"] .settings-tab-chev {
     display: block;
     flex: none;
     width: 8px;
@@ -668,7 +665,7 @@ a.settings-row:focus-visible {
     border-bottom: 0;
     position: relative;
   }
-  .settings-bar-title {
+  .settings[data-view="pane"] .settings-bar-title {
     position: absolute;
     left: 50%;
     bottom: 0;
