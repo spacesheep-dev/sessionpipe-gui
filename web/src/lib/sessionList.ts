@@ -8,11 +8,12 @@ export function shelfRows<T extends { s: { key: string } }>(
   rows: readonly T[],
   more: boolean,
   key?: string,
+  limit = SHELF_SIZE,
 ): readonly T[] {
-  if (more || rows.length <= SHELF_SIZE) return rows;
-  const visible = rows.slice(0, SHELF_SIZE);
+  if (more || rows.length <= limit) return rows;
+  const visible = rows.slice(0, limit);
   const selected = key && rows.find((r) => r.s.key === key);
-  if (selected && !visible.includes(selected)) visible[SHELF_SIZE - 1] = selected;
+  if (selected && !visible.includes(selected)) visible[limit - 1] = selected;
   return visible;
 }
 

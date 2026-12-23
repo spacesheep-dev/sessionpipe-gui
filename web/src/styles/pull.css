@@ -9,7 +9,9 @@
 
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   @media (prefers-reduced-motion: no-preference) {
-    html[data-pull] .main {
+    /* Moving a scroll container would clip the bar as it moves back. */
+    html[data-pull] .shell:not(.shell--regular) > .main,
+    html[data-pull] .shell--regular > .main > .page {
       transform: translateY(var(--pull-y, 0px));
     }
     /* The bar is the one thing that stays: it is inside the page, so it moves back. */
@@ -23,13 +25,13 @@
       transform: translateY(var(--pull-y, 0px));
     }
     /* Let go: the content settles to the resting line, or all the way back. */
-    html[data-pull="refreshing"] :is(.main, .main > .page > .bar, .phone-conn),
+    html[data-pull="refreshing"] :is(.main, .shell--regular > .main > .page, .main > .page > .bar, .phone-conn),
     html[data-pull="refreshing"] .pull {
       transition:
         transform var(--dur) var(--ease-out),
         height var(--dur) var(--ease-out);
     }
-    html[data-pull="settling"] :is(.main, .main > .page > .bar, .phone-conn),
+    html[data-pull="settling"] :is(.main, .shell--regular > .main > .page, .main > .page > .bar, .phone-conn),
     html[data-pull="settling"] .pull {
       transition:
         transform var(--dur-slow) var(--ease-out),

@@ -179,6 +179,11 @@ const frames = (page: Page, n = 2) =>
       }),
     n,
   );
+/** The page scrolls inside the regular sidebar layout and on the document when folded. */
+const scroller = (page: Page) =>
+  page.locator('html:not([data-size-class="regular"]), html[data-size-class="regular"] #main');
+const scrollBy = (page: Page, dy: number) => scroller(page).evaluate((el, d) => el.scrollBy(0, d), dy);
+
 /** How far the top of `el` is under the bar at the top of the page, in pt. */
 const underBar = (el: Locator) =>
   el.evaluate((node) => {
@@ -189,10 +194,7 @@ const underBar = (el: Locator) =>
  *  hears each scroll, and a list still taking its rows is waited for. */
 async function putUnderBar(page: Page, el: Locator, pt: number): Promise<void> {
   await expect(async () => {
-    await el.evaluate((node, want) => {
-      const bar = Array.from(document.querySelectorAll(".bar")).find((b) => b.getClientRects().length);
-      window.scrollBy(0, node.getBoundingClientRect().top - (bar?.getBoundingClientRect().bottom ?? 0) - want);
-    }, pt);
+    await scrollBy(page, (await underBar(el)) - pt);
     await frames(page);
     expect(Math.abs((await underBar(el)) - pt)).toBeLessThanOrEqual(1);
     // And it stays there: a page still drawing what it opened on (a reply read whole, a
@@ -221,7 +223,7 @@ async function atRest(page: Page, el: Locator): Promise<number> {
 }
 /** What is left of the page under the screen, in pt: 0 at its end. */
 const gapToEnd = (page: Page) =>
-  page.evaluate(() => Math.round(document.documentElement.scrollHeight - (scrollY + innerHeight)));
+  scroller(page).evaluate((el) => Math.round(el.scrollHeight - (el.scrollTop + el.clientHeight)));
 
 /** The long session open at `size` and followed at its end. A session opens on its end,
  *  and now and then stops a line short of it (0.8.4 does, more often in WebKit: a scroll
@@ -233,7 +235,7 @@ async function longOpen(browser: Browser, size: string): Promise<DuoBed & { s: S
   await b.page.goto(`${b.server.url}/s/claude-code/s-long`);
   await expect(b.page.getByText(LAST).first()).toBeVisible();
   await expect(async () => {
-    await b.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await scroller(b.page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await frames(b.page);
     expect(await gapToEnd(b.page)).toBeLessThanOrEqual(1);
   }).toPass({ timeout: 10_000 });
@@ -522,7 +524,7 @@ test("a reply being read stays where it was under the bar as the phone is unfold
     // line, a third of the way down the view (lib/resizeAnchor.ts). Up from the end first,
     // so that the page knows the reader left it.
     const start = paragraph(page, 4, 1);
-    await page.evaluate(() => window.scrollBy(0, -600));
+    await scrollBy(page, -600);
     await putUnderBar(page, start, 260);
     for (const [width, height] of ROUND) {
       await pose(page, width, height);
@@ -581,9 +583,9 @@ test("a session followed at its end and scrolled up a little stays where the rea
   // the reader is still within reach of.
   const b = await longOpen(browser, "466x678");
   const { page } = b;
-  const y = () => page.evaluate(() => Math.round(window.scrollY));
+  const y = () => scroller(page).evaluate((el) => Math.round(el.scrollTop));
   const up = async (pt: number) => {
-    await page.evaluate((d) => window.scrollBy(0, -d), pt);
+    await scrollBy(page, -pt);
     await frames(page, 4);
   };
   try {
@@ -673,7 +675,7 @@ test("a message opened in place and not scrolled since keeps its top as the phon
     const all = message.getByRole("button", { name: "Show all" });
     // Up from the end, to "Show all" 60 pt under the bar: the reply under the message is
     // what is at the reading line, and the place written down.
-    await page.evaluate(() => window.scrollBy(0, -400));
+    await scrollBy(page, -400);
     await putUnderBar(page, all, 60);
     await all.tap();
     await expect(message).toContainText(PLAN.last);
@@ -731,7 +733,7 @@ test("twelve folds and turns faster than the page settles keep the draft, the ca
     await composer(page).fill(draft);
     await composer(page).evaluate((t: HTMLTextAreaElement) => t.setSelectionRange(8, 8));
     const start = paragraph(page, 4, 1);
-    await page.evaluate(() => window.scrollBy(0, -600));
+    await scrollBy(page, -600);
     await putUnderBar(page, start, 260);
     const shapes = [
       [669, 951],

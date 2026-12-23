@@ -5,8 +5,8 @@
 // list on the chrome ground at the left; the pane under a 44 px title bar with the
 // section's name and the close button, as macOS System Settings draws it: inset groups,
 // each row a label (one caption under it) and its control on one trailing edge. On a
-// phone it is a full-screen sheet with the iOS Settings stack: the list, and a section
-// pushed over it ("‹ Settings", Done), and a choice is a row ("Mode   Advanced ›") that
+// touch screen it fills the window. Only compact screens push a section over the list
+// ("‹ Settings", Done). A choice is a row ("Mode   Advanced ›") that
 // pushes its picker. The appearance and the skins are live miniatures drawn from each
 // skin's own tokens. Everything here is per device (lib/settings.ts, lib/theme.ts). Esc
 // and the scrim close it, with its exit (zoom-out, sheet-down on a phone); Tab stays
@@ -30,8 +30,8 @@ import {
 } from "react";
 import { deviceWords } from "../control/signer";
 import { useAppState, useConnection, useStore } from "../data/hooks";
-import { usePhoneLayout } from "../lib/device";
-import { tablistKey } from "../lib/focus";
+import { usePhoneLayout, useRegular } from "../lib/device";
+import { focusables, tablistKey } from "../lib/focus";
 import { bytes } from "../lib/format";
 import { reducedMotion, tokenMs } from "../lib/motion";
 import { accountMode, apiFetch } from "../lib/net";
@@ -172,9 +172,6 @@ const OPEN_SESSIONS_HINT = IS_MAC
 
 const isSection = (v: string | null): v is Section => SECTIONS.some((s) => s.id === v);
 
-const FOCUSABLE =
-  "a[href], button:not(:disabled), input:not(:disabled), select, textarea, [tabindex]:not([tabindex='-1'])";
-
 /** The section the URL asks for: `?settings=data`, or `#notifications` (a link from
  *  elsewhere); null when it names none. */
 function useAskedSection(): Section | null {
@@ -194,7 +191,7 @@ interface Picker {
   options: { value: string | number; label: string }[];
   onChange: (v: string | number) => void;
 }
-const PickerCtx = createContext<(p: Picker | null) => void>(() => {});
+const PickerCtx = createContext<(p: Picker) => void>(() => {});
 
 /** A choice among a few: the segmented control on a desktop; on a phone the row's value
  *  and a ›, and the row pushes the picker. */
@@ -235,8 +232,9 @@ export function Settings() {
   const asked = useAskedSection();
   const section = asked ?? "general";
   const phone = usePhoneLayout();
-  // The phone's stack: no section asked for is the list; a section is pushed over it.
-  const view = phone && !asked ? "list" : "pane";
+  const regular = useRegular();
+  const stack = phone && !regular;
+  const list = stack && !asked;
   const ref = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
@@ -246,7 +244,7 @@ export function Settings() {
   // A picker belongs to its section, and to the phone's stack: a window widened past it
   // shows the section, never the pushed page with no way back. Before anything is drawn:
   // not for one frame.
-  useLayoutEffect(() => setPicker(null), [section, view, phone]);
+  useLayoutEffect(() => setPicker(null), [section, list, phone]);
   // Back to the page under the dialog, as it was (the split panel stays), after the
   // window's exit has played.
   const [closing, setClosing] = useState(false);
@@ -276,24 +274,32 @@ export function Settings() {
   }, []);
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab" || !ref.current) return;
-    const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+    // A checked radio is the single Tab stop for its group.
+    const items = focusables(ref.current).filter(
+      (el) => el.tabIndex >= 0 && !el.matches('input[type="radio"]:not(:checked)'),
+    );
     if (items.length === 0) return;
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    const current = items.findIndex((el) => el === document.activeElement);
+    const next = items[current + (e.shiftKey ? -1 : 1)];
+    // WebKit can skip every button after the sidebar and land on the page behind it.
+    if (next && !regular) return;
+    e.preventDefault();
+    (next ?? (e.shiftKey ? items.at(-1) : items[0]))?.focus();
   };
-  const pick = (id: Section) => showSettingsSection(id, { push: phone });
+  const pick = (id: Section) => {
+    setPicker(null);
+    showSettingsSection(id, { push: stack });
+  };
+  const openPicker = (next: Picker) => {
+    // A fold would interpret the implicit General section as the compact list.
+    if (!asked) showSettingsSection(section);
+    setPicker(next);
+  };
   const index = SECTIONS.findIndex((s) => s.id === section);
   const label = SECTIONS[index]?.label ?? "Settings";
 
   return (
-    <PickerCtx.Provider value={setPicker}>
+    <PickerCtx.Provider value={openPicker}>
       <div className="settings-wrap" data-closing={closing ? "" : undefined}>
         <button type="button" className="settings-scrim" aria-label="Close settings" onClick={close} data-dismiss />
         <div
@@ -306,7 +312,7 @@ export function Settings() {
           tabIndex={-1}
           onKeyDown={onKey}
           onContextMenu={noContextMenu}
-          data-view={view}
+          data-view={regular ? "split" : list ? "list" : "pane"}
         >
           <nav className="settings-nav" aria-label="Settings sections">
             <div className="settings-nav-bar">
@@ -342,7 +348,7 @@ export function Settings() {
                   type="button"
                   role="tab"
                   className="settings-tab"
-                  aria-selected={s.id === section && view === "pane"}
+                  aria-selected={s.id === section && !list}
                   tabIndex={s.id === section ? 0 : -1}
                   onClick={() => pick(s.id)}
                   data-section={s.id}
@@ -370,14 +376,16 @@ export function Settings() {
           </nav>
           <div className="settings-main">
             <div className="settings-bar">
-              <button
-                type="button"
-                className="settings-back"
-                onClick={() => (picker ? setPicker(null) : settingsBackToList())}
-              >
-                <BackIcon size={20} />
-                {picker ? label : "Settings"}
-              </button>
+              {(stack || picker) && (
+                <button
+                  type="button"
+                  className="settings-back"
+                  onClick={() => (picker ? setPicker(null) : settingsBackToList())}
+                >
+                  <BackIcon size={20} />
+                  {picker ? label : "Settings"}
+                </button>
+              )}
               <h2 className="settings-bar-title">{picker ? picker.label : label}</h2>
               <button
                 type="button"

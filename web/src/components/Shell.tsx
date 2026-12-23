@@ -602,30 +602,30 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   // at the skip link), unless the new page put the caret in a field of its own (Search's),
   // and says the page's name through the live region.
   const mainRef = useRef<HTMLElement>(null);
-  // While the desktop split panel is open, the document is locked and <main> owns page
-  // scrolling (styles/split.css): transfer the outgoing scroll position across the switch
-  // before paint so opening or closing the panel never jumps the page back to the top.
+  // Capture the outgoing offset before the shell changes which element scrolls.
+  // On a fold, the reading anchor then accounts for any rows that rewrapped.
   const splitLock = splitOpen && !phone;
-  const wasSplit = useRef(splitLock);
+  const mainScroll = regular || splitLock;
+  const wasMain = useRef(mainScroll);
   const transferY = useRef<number | null>(null);
-  if (wasSplit.current === splitLock) {
+  if (wasMain.current === mainScroll) {
     transferY.current = null;
   } else if (transferY.current === null) {
-    transferY.current = splitLock ? window.scrollY : (mainRef.current?.scrollTop ?? 0);
+    transferY.current = mainScroll ? window.scrollY : (mainRef.current?.scrollTop ?? 0);
   }
   useLayoutEffect(() => {
-    wasSplit.current = splitLock;
+    wasMain.current = mainScroll;
     const y = transferY.current;
     if (y === null) return;
     transferY.current = null;
-    if (splitLock) {
+    if (mainScroll) {
       const main = mainRef.current;
       if (main) main.scrollTop = y;
       window.scrollTo(0, 0);
     } else {
       window.scrollTo(0, y);
     }
-  }, [splitLock]);
+  }, [mainScroll]);
   const [announce, setAnnounce] = useState("");
   const fullPath = usePath();
   const path = fullPath.split("?")[0] ?? "/";
@@ -815,7 +815,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   );
   return (
     <div
-      className={`shell ${splitLock ? "shell--split" : ""} ${columnShown ? "shell--tree" : ""}`}
+      className={`shell ${regular ? "shell--regular" : splitLock ? "shell--split" : ""} ${columnShown ? "shell--tree" : ""}`}
       data-covers={wouldCover ? "" : undefined}
       style={shellStyle}
     >
@@ -938,7 +938,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
           (lib/keys.ts), and Settings is over whatever the page has open (a file, the panel). */}
       <SettingsHost />
       <main className={`main ${route.name === "theme" ? "main--bleed" : ""}`} id="main" ref={mainRef} tabIndex={-1}>
-        <PageScrollerCtx.Provider value={splitLock ? mainRef : null}>
+        <PageScrollerCtx.Provider value={mainScroll ? mainRef : null}>
           {/* Off under Settings too: the page stays mounted under it, and no a, d or Enter
               may act on a row nobody can see. */}
           <KeysOff.Provider value={covers || settingsShown}>{children}</KeysOff.Provider>

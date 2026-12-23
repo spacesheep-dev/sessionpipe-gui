@@ -53,6 +53,7 @@ import {
   requestMoveUnder,
   requestSessionRename,
 } from "../lib/arrange";
+import { useRegular } from "../lib/device";
 import { useTreeFolds } from "../lib/folded";
 import { autoSessionTitle, harnessMark, sessionTitle } from "../lib/format";
 import { haptic } from "../lib/haptics";
@@ -559,6 +560,7 @@ export const SessionTree = memo(function SessionTree({
     () => (focus && active ? [active] : moreProjects ? [...priority, ...others] : priority),
     [focus, active, moreProjects, priority, others],
   );
+  const shelfSize = useRegular() ? 12 : SHELF_SIZE;
   const projectGroups = useMemo(() => {
     const order = hold ? new Map(heldRoots.map((h, i) => [h.key, i])) : null;
     return visibleGroups.map((g) => {
@@ -571,10 +573,10 @@ export const SessionTree = memo(function SessionTree({
         ? finished === g.key
           ? [...current, ...done]
           : current
-        : shelfRows(current, expanded.has(g.key), revealed);
+        : shelfRows(current, expanded.has(g.key), revealed, shelfSize);
       return { ...g, shown: visible, done, openCount: current.length };
     });
-  }, [visibleGroups, heldRoots, hold, expanded, revealed, focus, finished, tree]);
+  }, [visibleGroups, heldRoots, hold, expanded, revealed, focus, finished, tree, shelfSize]);
   const { pending, paired } = usePendingStarts();
   const starts = new Map<string, ControlActivity[]>();
   for (const a of pending) {
@@ -1760,7 +1762,7 @@ export const SessionTree = memo(function SessionTree({
                               .map((n, i) =>
                                 row(n, "sessions", pg.openCount + i + 1, pg.shown.length, undefined, undefined, pk),
                               )}
-                            {!focus && pg.count > SHELF_SIZE && (
+                            {!focus && pg.count > shelfSize && (
                               <button
                                 type="button"
                                 className="stree-more-btn shelf-more"
@@ -1776,7 +1778,7 @@ export const SessionTree = memo(function SessionTree({
                                   });
                                 }}
                               >
-                                {expanded.has(pg.key) ? "Show fewer" : `Show ${pg.count - SHELF_SIZE} more`}
+                                {expanded.has(pg.key) ? "Show fewer" : `Show ${pg.count - shelfSize} more`}
                               </button>
                             )}
                           </div>
