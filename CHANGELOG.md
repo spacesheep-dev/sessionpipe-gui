@@ -6,11 +6,25 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-23
+
 ### Added
 
-- Choose **Time** in the sidebar or on the Board to group sessions by recent
-  activity, including finished sessions. Subagents stay with their parent.
-  Active work moves to Today and pinned sessions stay at the top.
+- **Group sessions by time (`Today`, `Yesterday`, `Last 7 days`, `Last 2 weeks`, `Last 30 days`, `Older`).**
+  Choose **Time** in the sidebar heading switcher, in the desktop Board `Group` menu, in the
+  phone and Duo `Status | Organized | Time` bar, or in Settings › General. Finished sessions
+  merge into their time buckets, subagents stay with their parent, active work promotes to
+  Today, pinned sessions stay on top, `Last 30 days` and `Older` start folded with shared
+  persistent fold state, and sidebar rows show folder/project context tags (#321).
+
+### Fixed
+
+- **iPhone Duo (`regular`) scrolling, Settings, and density.** Locked `.shell` at `100dvh`
+  so `.main` scrolls independently of the sidebar (eliminating document-level scroll and
+  sidebar-drag drift), aligned sticky Turn headers flush with the bar hairline, centered
+  non-tappable heartbeat markers at 30 px, added a two-pane Settings layout with a section
+  sidebar on unfolded Duo displays, and tightened regular row density while keeping Dynamic
+  Type and 44 pt touch targets on standalone controls (#320).
 
 ## [0.9.9] - 2026-12-22
 
@@ -2758,7 +2772,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.9...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.10...HEAD
+[0.9.10]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.6...v0.9.7
