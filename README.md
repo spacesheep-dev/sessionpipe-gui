@@ -202,12 +202,28 @@ No agent handy? `sessionpipe-gui --demo` fills the board with a synthetic team.
 
 ![The board with open prompts first and starred projects in the sidebar](https://raw.githubusercontent.com/spacesheep-dev/sessionpipe-gui/main/docs/screenshots/board.png)
 
-Every session, grouped in the order you would look: **needs you**, **working**, **stale**,
-**idle**, **done**. A row is the title, one line of what is happening (the command waiting
+By default the Board groups sessions by status. **Needs you** comes first,
+followed by **working**, **stale**, **idle** and **done**. A row is the title, one line of what is happening (the command waiting
 for you, the tool running, the last thing the agent said) and where it runs. One mark says
 the state, and only *needs you* gets the colour. Flags call out what is off: a slow tool, a
 run of errors, the same call three times in a row. Every row has a right-click menu with its
 real actions; on a phone, a long press.
+
+### Group sessions by time
+
+Choose **Time** next to **Sessions** in the sidebar or from the Board's **Group**
+menu. On a phone, tap **Time** above the cards. The sidebar and Board remember
+their layouts separately on each device.
+
+Each family appears once, under **Today**, **Yesterday**, **Last 7 days**,
+**Last 2 weeks**, **Last 30 days** or **Older**. The newest activity in the
+family sets its day, including activity from a subagent. A family that needs
+you or has work in progress moves to Today. Pinned sessions stay at the top.
+
+Time includes finished sessions and keeps your folders intact. A wide sidebar
+shows the folder or project beside each title. The last two groups start
+closed. Open one in either list and it opens in both. Searching or filtering
+the Board temporarily opens every matching group.
 
 ### Project shelves
 

@@ -92,6 +92,7 @@
   flex-direction: column;
 }
 .stree-scroll {
+  container: sessions / inline-size;
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -226,6 +227,30 @@
   -webkit-user-select: none;
   user-select: none;
 }
+.stree-label[data-zone="sessions"] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stree-group-menu {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0 4px;
+  height: 100%;
+  border-radius: var(--radius-inner);
+  font-weight: 500;
+  color: var(--fg-2);
+}
+.stree-group-menu:is(:hover, [aria-expanded="true"]) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.stree-group-menu:focus-visible {
+  outline-offset: -2px;
+}
 .stree-label[data-pressed] {
   background-color: var(--press);
 }
@@ -242,7 +267,7 @@
   position: sticky;
   top: 0;
   bottom: 0;
-  z-index: 2;
+  z-index: 3;
   background-color: var(--chrome);
 }
 .stree-none {
@@ -1220,4 +1245,45 @@
 }
 .stree-decision:last-child {
   border-bottom: none;
+}
+
+.stree--time {
+  --time-head: 28px;
+}
+.stree-time-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.stree-time-head[data-stuck] {
+  background: var(--chrome);
+}
+.stree-time-head .stree-time-row {
+  height: var(--time-head);
+}
+.stree-time-body :is([data-tree-nav], [data-tree-row]) {
+  scroll-margin-top: var(--time-head);
+}
+.stree-time-row .stree-group-count,
+.stree-context {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+.stree-context {
+  flex: none;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The selection fill brings the meta color below 4.5:1 on dark chrome. */
+.stree--time
+  .stree-row:is([data-open], [data-pressed], [data-menu-open], :active, :focus-visible, :hover)
+  :is(.stree-context, .stree-group-count) {
+  color: var(--fg-2);
+}
+@container sessions (width < 260px) {
+  .stree-context {
+    display: none;
+  }
 }

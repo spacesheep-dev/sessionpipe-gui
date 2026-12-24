@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Owned by: web. Shared per-device fold set (session keys, custom folders `f:<id>`,
-// projects `p:<key>`) used by both the sidebar tree and the Board's Organized view so
-// collapsing a folder or project on this device stays in sync across surfaces.
+// Owned by: web. The sidebar and Board share one fold set per device so opening
+// a group in either view opens it in both. Alongside session keys, Organized
+// uses `f:<id>` and `p:<key>` for folders and projects, and Time uses `t:<id>`.
+// For buckets that start folded, storage records only the `open:t:<id>` exception.
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 export const FOLDED_KEY = "sessionpipe-gui.sidebar.folded";
-/** Non-group fold entries remembered at most (the oldest go first); p:/f: group folds stay outside this cap. */
+/** Non-group fold entries remembered at most (the oldest go first); group folds stay outside this cap. */
 const FOLDED_MAX = 500;
 
-const isGroupFold = (key: string): boolean => key.startsWith("p:") || key.startsWith("f:");
+const defaultClosed = ["t:month", "t:older"];
+const isGroupFold = (key: string): boolean =>
+  key.startsWith("p:") || key.startsWith("f:") || key.startsWith("t:") || key.startsWith("open:t:");
 
 function bound(next: ReadonlySet<string>): ReadonlySet<string> {
   const groups: string[] = [];
@@ -23,9 +26,13 @@ function bound(next: ReadonlySet<string>): ReadonlySet<string> {
 function readFolded(): ReadonlySet<string> {
   try {
     const v = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
-    return new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
+    const keys = new Set<string>(Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
+    for (const key of defaultClosed) {
+      if (!keys.delete(`open:${key}`)) keys.add(key);
+    }
+    return bound(keys);
   } catch {
-    return new Set();
+    return new Set(defaultClosed);
   }
 }
 
@@ -34,7 +41,11 @@ const listeners = new Set<() => void>();
 
 function persist(next: ReadonlySet<string>): void {
   try {
-    localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]));
+    const keys = new Set(next);
+    for (const key of defaultClosed) {
+      if (!keys.delete(key)) keys.add(`open:${key}`);
+    }
+    localStorage.setItem(FOLDED_KEY, JSON.stringify([...keys]));
   } catch {
     // a private window: folded for this visit
   }

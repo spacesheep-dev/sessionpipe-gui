@@ -1111,7 +1111,17 @@
 
 /* ---------- board view switcher & organized view ---------- */
 
-/* Phone segmented control above the list (Status | Organized): stays strictly inside
+@container bar (width < 640px) {
+  .board-group-menu .filter-btn-text {
+    display: none;
+  }
+}
+.board-time-more {
+  align-self: flex-start;
+  margin: 4px;
+}
+
+/* Phone segmented control above the list (Status | Organized | Time): stays strictly inside
    .page's safe-area gutter (--edge-l / --edge-r) and never scrolls sideways. */
 .board-view-bar {
   display: flex;
@@ -1128,7 +1138,7 @@
   position: relative;
   min-width: 0;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 6px;
   font-size: var(--text-sm);
   font-weight: 500;
 }

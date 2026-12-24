@@ -1984,7 +1984,8 @@ test.describe("phone: organized board", () => {
       await page.getByRole("button", { name: "View options" }).click();
       const viewSheet = page.locator(".menu-sheet");
       await expect(viewSheet.getByRole("menuitem", { name: "New folder…" })).toBeVisible();
-      await viewSheet.getByRole("menuitemcheckbox", { name: "Group by folders & projects" }).click();
+      await viewSheet.getByRole("menuitem", { name: "Group by" }).click();
+      await viewSheet.getByRole("menuitemradio", { name: "Organized" }).click();
       await expect(page.locator(".board-view-bar").getByRole("radio", { name: "Organized" })).toBeChecked();
 
       // Create folder via + New folder button in the Folders tier bar.

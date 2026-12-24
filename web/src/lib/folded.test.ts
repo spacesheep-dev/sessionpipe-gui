@@ -41,6 +41,28 @@ describe("folded storage", () => {
     vi.resetModules();
   });
 
+  it("stores only exceptions for older buckets and keeps time folds outside the session cap", async () => {
+    const first = await loadFresh();
+    expect([...readStored(first.useFolded)]).toEqual(["t:month", "t:older"]);
+    first.setFoldedKeys(["t:month", "t:older"], false);
+    first.setFoldedKey("t:today", true);
+    first.setFoldedKeys(
+      Array.from({ length: 501 }, (_, i) => `open:codex:${i}`),
+      true,
+    );
+    const raw = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    expect(raw).toHaveLength(503);
+    expect(raw).toEqual(expect.arrayContaining(["open:t:month", "open:t:older", "t:today"]));
+    const second = await loadFresh();
+    const folds = readTreeFolds(second.useTreeFolds, []);
+    expect(folds.has("t:today")).toBe(true);
+    expect(folds.has("t:month")).toBe(false);
+    expect(folds.has("t:older")).toBe(false);
+    second.setFoldedKey("t:older", true);
+    expect(localStorage.getItem(FOLDED_KEY)).not.toContain("t:older");
+    expect(readStored((await loadFresh()).useFolded).has("t:older")).toBe(true);
+  });
+
   it("keeps project and folder folds across reload after 501 open entries while capping non-group entries", async () => {
     const first = await loadFresh();
     first.setFoldedKey("p:repo:atlas-web", true);

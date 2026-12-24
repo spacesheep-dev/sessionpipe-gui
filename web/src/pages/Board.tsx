@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-// The board: every session in one grouped list, needs_you first, under sticky section
-// headers. Filters by machine, agent, label and text in the page bar; done sessions folded
-// behind a disclosure with a count, and after them, folded the same way, the ones this
-// device hid (lib/hidden.ts). A session started from here shows at once, as a
-// "starting" row from its signed start, until its first event makes it an ordinary row
-// (STEER-SPEC B.5). A right-click on the page's empty space has the view options.
-// It holds still under the hand (POLISH-PLAN.md §6 #1): within a section rows keep the
-// order they started in; while the pointer is over the list (or the cursor is in it, or
-// a row's menu is up) every row keeps its place and section, a row that left stays
-// faded, a new one waits; when the hand leaves, the list takes its real order and the
-// rows slide there (lib/motion.ts). With nothing on it yet the board is a listening
-// state that names this machine and its hooked agents, and dissolves into the first row.
-// While the stream is down the rows stay, quiet, their clocks stopped.
-import type { ArrangementFolder, ControlActivity, Info, SessionState, SessionSummary } from "@shared/api";
+// The Board groups sessions under sticky headers by status (Needs you first),
+// by folder and project, or by time. Status and Organized fold Done into its
+// own section. Time keeps finished sessions with their families because a day
+// of silence makes a session Done. Otherwise the older buckets would be empty.
+// Sessions hidden on this device come last (lib/hidden.ts).
+//
+// The bar filters by machine, agent, label, folder and text. Right-clicking
+// empty space opens the view options. A signed start gets a Starting row
+// until its first event arrives (STEER-SPEC B.5). In Time it counts in Today.
+//
+// Keep the list still under the hand (POLISH-PLAN.md §6 #1). While the pointer,
+// keyboard cursor or a row menu holds the list, cards update in place. Departing
+// rows fade and new ones wait. On release the rows slide into their new sections
+// (lib/motion.ts). Explicit filter and grouping changes take effect at once.
+// Navigation and jump hints follow the cards left visible after folding.
+//
+// The listening state names this machine and its hooked agents until the first
+// session arrives. If the stream drops, keep the rows and stop their clocks.
+import type { ArrangementFolder, ControlActivity, Info, SessionSummary } from "@shared/api";
 import { ROUTES, SESSION_STATES, splitKey } from "@shared/api";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBehind, useCatchingUp } from "../account/current";
 import {
   ChipSelect,
@@ -30,6 +35,8 @@ import {
 import { type MenuList, MoreButton, useContextMenu } from "../components/ContextMenu";
 import { type BoardFilter, boardFilterItems, boardFilterSummary, FilterMenu } from "../components/FilterMenu";
 import { FolderIcon, folderMenuItems, GroupLamp, PinIcon, PlusSmallIcon, ProjectIcon } from "../components/GroupBits";
+import { BOARD_GROUPS, GroupMenu, groupItems } from "../components/GroupMenu";
+import { ChevronIcon } from "../components/Icons";
 import { LabelChip, useLabelKeys } from "../components/LabelDot";
 import { LensChip, LensNote } from "../components/LensChip";
 import { NoConnection } from "../components/NoConnection";
@@ -84,11 +91,16 @@ import { Link, navigate, searchAll, sessionPath } from "../lib/router";
 import { type BoardGroup, type Lens, setMode, setSettings, useAppSettings, useLens } from "../lib/settings";
 import { hintFor, useBindingVersion, useShortcut } from "../lib/shortcuts";
 import { openSession, openSplit, useSplitKey } from "../lib/split";
-import { arrangeTree, type Loud, louder, loudOf, type Rolled, rollUp } from "../lib/tree";
+import { useToday } from "../lib/time";
+import { TIME_SHELF, type TimeBucketId, type TimeGroup, timeGroups, timeSlots } from "../lib/timeBuckets";
+import { arrangeTree, type Loud, louder, loudOf, rollUp } from "../lib/tree";
 import { NEW_WORDS as N } from "../native/accountWords";
 import { useSetupStatus } from "../setup/api";
 
-/** A start still on its way shows as a row for at most this long without an event. */
+function setBoardGroup(boardGroup: BoardGroup) {
+  calmNextCommit();
+  setSettings({ boardGroup });
+}
 
 /** Whether a search finds one of a session's agents (their type or what they were asked). */
 const agentsMatch = (s: SessionSummary, q: string): boolean => (s.agents ?? []).some((a) => agentFound(a, q));
@@ -140,12 +152,16 @@ function viewItems(o: {
     rows && { label: "Find…", action: "search.focus", run: () => void focusSearch() },
     rows && o.filtered && { label: "Clear filters", run: o.clear },
     rows && {
-      label: "Group by folders & projects",
-      checked: o.boardGroup === "organized",
-      run: () => setSettings({ boardGroup: o.boardGroup === "organized" ? "status" : "organized" }),
+      label: "Group by",
+      items: groupItems({ kind: "board", value: o.boardGroup, onChange: setBoardGroup }),
     },
     rows && { label: "New folder…", run: () => requestFolderPrompt({ mode: "create" }) },
-    rows && { label: "Show done sessions", checked: o.showDone, run: () => o.setShowDone(!o.showDone) },
+    rows &&
+      o.boardGroup !== "time" && {
+        label: "Show done sessions",
+        checked: o.showDone,
+        run: () => o.setShowDone(!o.showDone),
+      },
     rows && !o.simple && { label: "Show counts", checked: o.counts, run: () => setShowCounts(!o.counts) },
     rows && { label: "Edit labels…", run: () => requestLabelRename() },
     rows && { label: "Mark all as read", disabled: o.unread.length === 0 || undefined, run: o.markRead },
@@ -225,7 +241,9 @@ export function Board() {
     });
   }, []);
   const lens = useLens();
-  const { mode, openSessions, boardGroup } = useAppSettings();
+  const { mode, openSessions, boardGroup, sidebarGroup } = useAppSettings();
+  const time = boardGroup === "time";
+  const today = useToday();
   const organized = boardGroup === "organized";
   const [folded, setFolded] = useFolded();
   useEffect(
@@ -310,6 +328,10 @@ export function Board() {
     },
     [folder, inFolderMap, customFolders],
   );
+  const drawnHere = useCallback(
+    (s: SessionSummary) => !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
+    [hidden],
+  );
   const { roots, childrenOf, treeNodes } = useMemo(() => {
     const drawn = (p: SessionSummary) =>
       (!machine || p.machine === machine) &&
@@ -318,16 +340,30 @@ export function Board() {
       folderPasses(p.key) &&
       lq.test(p.key) &&
       !aliased(p) &&
-      !isHidden(hidden, p.key, p.stateSince, p.state === "needs_you");
+      drawnHere(p);
     const t = arrangeTree({
       all,
       arrangement,
       drawn,
-      hangs: (s, p) => !foldsAway(s, p, showDone, needsHere),
+      hangs: (s, p) => !foldsAway(s, p, showDone || time, needsHere),
       needs: needsHere,
     });
     return { roots: t.roots.map((n) => n.s), childrenOf: t.childrenOf, treeNodes: t.nodes };
-  }, [all, arrangement, machine, harness, labels, label, folderPasses, lq, aliased, hidden, showDone, needsHere]);
+  }, [
+    all,
+    arrangement,
+    machine,
+    harness,
+    labels,
+    label,
+    folderPasses,
+    lq,
+    aliased,
+    drawnHere,
+    showDone,
+    time,
+    needsHere,
+  ]);
   // A row is in Needs you while a session under it needs you (one hidden on this device in
   // that state, which the Inbox badge leaves out, takes it nowhere), so the section holds
   // every session the badge counts; it goes back when the child stops needing you.
@@ -349,22 +385,25 @@ export function Board() {
         (childrenOf.get(s.key) ?? []).some((c) => matches(c, lq.rest))),
     [machine, harness, label, labels, folderPasses, lq, childrenOf, aliased],
   );
-  const visible = useMemo(
-    () =>
-      roots
-        .filter((s) => passes(s) && !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"))
-        .sort(bySectionThenRecent(sectionFor)),
-    [roots, passes, hidden, sectionFor],
-  );
+  const { visible, groupOf } = useMemo(() => {
+    const rows = roots.filter((s) => passes(s) && drawnHere(s));
+    if (!time) return { visible: rows.sort(bySectionThenRecent(sectionFor)), groupOf: sectionFor };
+    const slots = timeSlots(
+      rows.map((s) => treeNodes.get(s.key)!),
+      { today, drawn: drawnHere },
+    );
+    const buckets = new Map(slots.map(({ node, bucket }) => [node.s.key, bucket]));
+    return { visible: slots.map(({ node }) => node.s), groupOf: (s: SessionSummary) => buckets.get(s.key)! };
+  }, [roots, passes, drawnHere, time, sectionFor, treeNodes, today]);
 
   // Held still under the hand: rows keep their place and section; new ones wait.
   const listHold = useListHold(listRef, { idle: false });
   // A filter is an explicit change: apply it even while focus holds the old rows.
-  const filterKey = JSON.stringify([q, machine, harness, label, folder]);
+  const filterKey = JSON.stringify([q, machine, harness, label, folder, boardGroup]);
   const heldFilter = useRef(filterKey);
   const hold = listHold && heldFilter.current === filterKey;
   heldFilter.current = filterKey;
-  const heldAll = useHeldOrder(visible, keyOf, hold, sectionFor);
+  const heldAll = useHeldOrder(visible, keyOf, hold, groupOf);
   const known = useRef<Set<string>>(new Set());
   // Held, new rows wait; but a list that has shown nothing yet (a first snapshot, a tree
   // just opened, the very first session) shows what it has at once.
@@ -394,9 +433,9 @@ export function Board() {
   useFlip(listRef);
 
   const groups = useMemo(() => {
-    const g = new Map<SessionState, Held<SessionSummary>[]>();
+    const g = new Map<string, Held<SessionSummary>[]>();
     for (const st of SESSION_STATES) g.set(st, []);
-    for (const h of held) g.get(h.group as SessionState)?.push(h);
+    for (const h of held) g.get(h.group)?.push(h);
     return g;
   }, [held]);
   // Needs you counts the sessions that still need you, as the Inbox badge does, a child
@@ -439,16 +478,19 @@ export function Board() {
   const unreadOf = useCallback((s: SessionSummary) => isUnread(s, marks), [marks]);
 
   const activeHeld = useMemo(() => {
+    if (time) return held;
     const list: Held<SessionSummary>[] = [];
     for (const st of SESSION_STATES) if (st !== "done") list.push(...groups.get(st)!);
     return list;
-  }, [groups]);
+  }, [groups, held, time]);
   const activeByKey = useMemo(() => new Map(activeHeld.map((h) => [h.key, h])), [activeHeld]);
   const pinSet = useMemo(() => new Set(arrangement.pinned), [arrangement.pinned]);
   const pinnedActive = useMemo(
     () =>
-      organized ? arrangement.pinned.map((k) => activeByKey.get(k)).filter((h): h is Held<SessionSummary> => !!h) : [],
-    [organized, arrangement.pinned, activeByKey],
+      organized || time
+        ? arrangement.pinned.map((k) => activeByKey.get(k)).filter((h): h is Held<SessionSummary> => !!h)
+        : [],
+    [organized, time, arrangement.pinned, activeByKey],
   );
   const folderIdSet = useMemo(() => new Set(customFolders.map((f) => f.id)), [customFolders]);
   const visibleFolders = useMemo(
@@ -474,14 +516,21 @@ export function Board() {
       return !fid || !folderIdSet.has(fid);
     });
   }, [organized, activeHeld, pinSet, inFolderMap, folderIdSet]);
-  const orgRoll = useMemo(() => {
-    if (!organized) return new Map<string, Rolled>();
-    const nodes = activeHeld.map((h) => treeNodes.get(h.key) ?? { s: h.item, level: 0, kids: [], placed: false });
-    return rollUp(nodes, {
-      unread: unreadOf,
-      drawn: (s) => !isHidden(hidden, s.key, s.stateSince, s.state === "needs_you"),
-    });
-  }, [organized, activeHeld, treeNodes, unreadOf, hidden]);
+  const heldNodes = useMemo(() => {
+    if (!organized && !time) return [];
+    return activeHeld.map((h) => ({
+      group: h.group,
+      node: treeNodes.get(h.key) ?? { s: h.item, level: 0, kids: [], placed: false },
+    }));
+  }, [organized, time, activeHeld, treeNodes]);
+  const orgRoll = useMemo(
+    () =>
+      rollUp(
+        heldNodes.map(({ node }) => node),
+        { unread: unreadOf, drawn: drawnHere },
+      ),
+    [heldNodes, unreadOf, drawnHere],
+  );
   const folderLoud = useMemo(() => {
     const out = new Map<string, Loud>();
     if (!organized) return out;
@@ -526,10 +575,27 @@ export function Board() {
     return { projectStarts: byProject, unmatchedPending: unmatched };
   }, [organized, pending, projectGroups]);
 
+  const filtered = !!(q || machine || harness || label || folder);
+  const [expandedTimes, setExpandedTimes] = useState<ReadonlySet<TimeBucketId>>(new Set());
+  const timeSections = useMemo(() => {
+    if (!time) return [];
+    const rows = heldNodes.filter(({ node }) => !pinSet.has(node.s.key));
+    return timeGroups(rows, orgRoll, unreadOf, pending.length).map((group) => {
+      const foldKey = `t:${group.id}`;
+      const closed = !filtered && folded.has(foldKey);
+      const expanded = expandedTimes.has(group.id);
+      const limit = closed ? 0 : expanded ? group.count : TIME_SHELF;
+      const starting = group.id === "today" ? pending.slice(0, limit) : [];
+      const items = group.roots.slice(0, limit - starting.length).map((n) => activeByKey.get(n.s.key)!);
+      return { group, foldKey, closed, expanded, starting, items };
+    });
+  }, [time, heldNodes, pinSet, orgRoll, unreadOf, pending, filtered, folded, expandedTimes, activeByKey]);
+
   const ordered = useMemo(() => {
-    const list: Held<SessionSummary>[] = [];
-    if (organized) {
-      list.push(...pinnedActive);
+    const list = [...pinnedActive];
+    if (time) {
+      for (const section of timeSections) list.push(...section.items);
+    } else if (organized) {
       for (const f of visibleFolders) {
         if (folded.has(`f:${f.id}`)) continue;
         list.push(...(folderItems.get(f.id) ?? []));
@@ -549,6 +615,8 @@ export function Board() {
     return list;
   }, [
     organized,
+    time,
+    timeSections,
     pinnedActive,
     visibleFolders,
     folded,
@@ -563,7 +631,6 @@ export function Board() {
   const hrefs = useMemo(() => ordered.map((h) => sessionPath(h.item.harness, h.item.id)), [ordered]);
   const keys = useMemo(() => ordered.map((h) => h.key), [ordered]);
 
-  const filtered = !!(q || machine || harness || label || folder);
   const clear = useCallback(() => {
     setQ("");
     setMachine("");
@@ -814,9 +881,8 @@ export function Board() {
               <LensChip />
             </>
           ) : (
-            // A computer's bar, in the order it is drawn: Filter, the lens, and the
-            // field at the trailing edge, so a filter that grows its button never
-            // moves the field.
+            // Keep search last on desktop so a wider Filter button or a switch
+            // between Status, Organized and Time leaves the field in place.
             <>
               {buildFilterMenu().length > 0 && (
                 <FilterMenu
@@ -830,6 +896,7 @@ export function Board() {
                   build={buildFilterMenu}
                 />
               )}
+              <GroupMenu kind="board" value={boardGroup} onChange={setBoardGroup} />
               <LensChip />
               {search}
             </>
@@ -867,15 +934,7 @@ export function Board() {
       )}
       {phone && ready && !emptyShown.mounted && (
         <div className="board-view-bar">
-          <Segmented
-            label="Group sessions"
-            value={boardGroup}
-            onChange={(v) => setSettings({ boardGroup: v })}
-            options={[
-              { value: "status", label: "Status" },
-              { value: "organized", label: "Organized" },
-            ]}
-          />
+          <Segmented label="Group sessions" value={boardGroup} onChange={setBoardGroup} options={BOARD_GROUPS} />
         </div>
       )}
       {noMatch && (
@@ -894,37 +953,73 @@ export function Board() {
           first row of all is a new row to useFlip (its entrance). */}
       <div className="board-list" ref={listRef} hidden={!ready || noMatch || undefined}>
         {ready && <OfflineLine machine={machine} hold={hold} />}
+        {ready && !compactProjects && unmatchedPending.length > 0 && (
+          <section className="group group--working" aria-label={`${unmatchedPending.length} starting`}>
+            <h2 className="group-head group-head--org">
+              <span className="group-org-name">Starting</span>
+              <span key={unmatchedPending.length} className="group-count num">
+                {unmatchedPending.length}
+              </span>
+            </h2>
+            <div className="grid">
+              {unmatchedPending.map((a) => (
+                <StartingCard key={a.id} a={a} machine={paired.find((m) => m.control?.machineId === a.machineId)} />
+              ))}
+            </div>
+          </section>
+        )}
+        {ready && !compactProjects && pinnedActive.length > 0 && (
+          <section className="group group--pinned" aria-label={`${pinnedActive.length} pinned`}>
+            <h2 className="group-head group-head--org">
+              <PinIcon className="group-org-glyph" />
+              <span className="group-org-name">Pinned</span>
+              <span key={pinnedActive.length} className="group-count num">
+                {pinnedActive.length}
+              </span>
+            </h2>
+            <div className="grid">{pinnedActive.map((h) => row(h, index++))}</div>
+          </section>
+        )}
         {ready && compactProjects ? (
-          <SessionTree touch open={null} filter={filtered ? passes : undefined} />
+          <SessionTree
+            touch
+            open={null}
+            grouping={sidebarGroup === "focus" ? "focus" : "project"}
+            filter={filtered ? passes : undefined}
+          />
+        ) : ready && time ? (
+          timeSections.map(({ group, foldKey, closed, expanded, starting, items }) => (
+            <TimeGroupSection
+              key={group.id}
+              group={group}
+              folded={closed}
+              expanded={expanded}
+              onToggle={
+                filtered
+                  ? undefined
+                  : () => {
+                      calmNextCommit();
+                      setFolded(foldKey, !closed);
+                    }
+              }
+              onMore={() => {
+                calmNextCommit();
+                setExpandedTimes((was) => {
+                  const next = new Set(was);
+                  if (next.has(group.id)) next.delete(group.id);
+                  else next.add(group.id);
+                  return next;
+                });
+              }}
+            >
+              {starting.map((a) => (
+                <StartingCard key={a.id} a={a} machine={paired.find((m) => m.control?.machineId === a.machineId)} />
+              ))}
+              {items.map((h) => row(h, index++))}
+            </TimeGroupSection>
+          ))
         ) : ready && organized ? (
           <>
-            {unmatchedPending.length > 0 && (
-              <section className="group group--working" aria-label={`${unmatchedPending.length} starting`}>
-                <h2 className="group-head group-head--org">
-                  <span className="group-org-name">Starting</span>
-                  <span key={unmatchedPending.length} className="group-count num">
-                    {unmatchedPending.length}
-                  </span>
-                </h2>
-                <div className="grid">
-                  {unmatchedPending.map((a) => (
-                    <StartingCard key={a.id} a={a} machine={paired.find((m) => m.control?.machineId === a.machineId)} />
-                  ))}
-                </div>
-              </section>
-            )}
-            {pinnedActive.length > 0 && (
-              <section className="group group--pinned" aria-label={`${pinnedActive.length} pinned`}>
-                <h2 className="group-head group-head--org">
-                  <PinIcon className="group-org-glyph" />
-                  <span className="group-org-name">Pinned</span>
-                  <span key={pinnedActive.length} className="group-count num">
-                    {pinnedActive.length}
-                  </span>
-                </h2>
-                <div className="grid">{pinnedActive.map((h) => row(h, index++))}</div>
-              </section>
-            )}
             {folder !== "none" && (
               <div className="board-org-tier">
                 <span className="board-org-tier-label">Folders</span>
@@ -1046,7 +1141,7 @@ export function Board() {
           })
         )}
 
-        {ready && !compactProjects && doneCount > 0 && (
+        {ready && !compactProjects && !time && doneCount > 0 && (
           <section className="group group--done" aria-label={`${doneCount} done`}>
             <h2 className="group-head" {...doneMenu}>
               <button
@@ -1377,6 +1472,68 @@ function StartingCard({
         <BesideButton onClick={() => openSplit(a.session!)} />
       </div>
     </article>
+  );
+}
+
+function TimeGroupSection({
+  group,
+  folded,
+  expanded,
+  onToggle,
+  onMore,
+  children,
+}: {
+  group: TimeGroup;
+  folded: boolean;
+  expanded: boolean;
+  onToggle?: () => void;
+  onMore: () => void;
+  children: ReactNode;
+}) {
+  // Enter and Space belong to the focused button even if a card still has the list cursor.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+  };
+  const heading = (
+    <>
+      <span className="group-org-name">{group.label}</span>
+      <span key={group.count} className="group-count num">
+        {group.count}
+      </span>
+      {folded && <GroupLamp loud={group.loud} />}
+    </>
+  );
+  return (
+    <section className="group group--time" data-board-time={group.id} aria-label={`${group.label}, ${group.count}`}>
+      <h2 className="group-head group-head--org">
+        {onToggle ? (
+          <button
+            type="button"
+            className="group-toggle"
+            onClick={onToggle}
+            aria-expanded={!folded}
+            onKeyDown={onKeyDown}
+          >
+            <ChevronIcon className="group-caret" />
+            {heading}
+          </button>
+        ) : (
+          heading
+        )}
+      </h2>
+      {!folded && <div className="grid">{children}</div>}
+      {!folded && group.count > TIME_SHELF && (
+        <button
+          type="button"
+          className="board-time-more btn btn--ghost btn--sm"
+          onClick={onMore}
+          aria-expanded={expanded}
+          onKeyDown={onKeyDown}
+        >
+          {expanded ? "Show fewer" : `Show ${group.count - TIME_SHELF} more`}
+        </button>
+      )}
+    </section>
   );
 }
 
