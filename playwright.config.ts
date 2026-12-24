@@ -81,7 +81,7 @@ export default defineConfig({
     },
     {
       name: "phone",
-      testMatch: /(mobile|onboarding|screenshots|split|select|pool|pool\.shots|attachments)\.spec\.ts/,
+      testMatch: /(mobile|onboarding|time-grouping|screenshots|split|select|pool|pool\.shots|attachments)\.spec\.ts/,
       use: {
         ...devices["iPhone 13"],
         browserName: "chromium",
@@ -93,7 +93,7 @@ export default defineConfig({
       // The iPhone Duo (test/e2e/duo.ts has its shapes): a touch screen that starts as the
       // outer display. A spec moves it through the others.
       name: "duo",
-      testMatch: /duo(-[a-z]+)?\.spec\.ts/,
+      testMatch: /(duo(-[a-z]+)?|time-grouping)\.spec\.ts/,
       use: { ...DUO_DEVICE, browserName: "chromium", defaultBrowserType: "chromium" },
     },
     {
@@ -102,7 +102,7 @@ export default defineConfig({
       // where it stands beside the system's bands (duo.spec.ts's tests tagged @webkit).
       // `npx playwright install webkit` once.
       name: "duo-webkit",
-      testMatch: /duo(-continuity)?\.spec\.ts/,
+      testMatch: /(duo(-continuity)?|time-grouping)\.spec\.ts/,
       // Asked of "project file title tags": a whole file by its name, a test by its tag.
       grep: /duo-continuity\.spec\.ts|@webkit/,
       use: { ...DUO_DEVICE, browserName: "webkit", defaultBrowserType: "webkit" },

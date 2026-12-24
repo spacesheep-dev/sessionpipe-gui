@@ -132,3 +132,15 @@ it("keeps the chosen Focus project on this device across layout changes", async 
   s.setSettings({ sidebarGroup: "project" });
   expect((await load()).getSettings().focusProject).toBe("cwd:~/atlas");
 });
+
+it("persists independent time layouts and ignores unknown grouping values", async () => {
+  layout(false);
+  const s = await load({ sidebarGroup: "time", boardGroup: "wrong" });
+  expect(s.getSettings()).toMatchObject({ sidebarGroup: "time", boardGroup: "status" });
+  s.setSettings({ boardGroup: "time" });
+  expect((await load()).getSettings()).toMatchObject({ sidebarGroup: "time", boardGroup: "time" });
+  expect((await load({ sidebarGroup: 1, boardGroup: null })).getSettings()).toMatchObject({
+    sidebarGroup: "project",
+    boardGroup: "status",
+  });
+});

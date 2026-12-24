@@ -16,8 +16,8 @@ import { phoneLayout } from "./device";
 export type Mode = "simple" | "advanced";
 export type DefaultPage = "/" | "/inbox" | "/feed" | "/review" | "/machines";
 export type OpenSessions = "page" | "beside";
-export type SidebarGroup = "project" | "focus";
-export type BoardGroup = "status" | "organized";
+export type SidebarGroup = "project" | "focus" | "time";
+export type BoardGroup = "status" | "organized" | "time";
 export type Lens = Tier | null;
 
 export interface AppSettings {
@@ -33,10 +33,10 @@ export interface AppSettings {
   sidebarWidth: number;
   /** The sessions column beside the rail is hidden on this device (⌃⌘S, the rail's button). */
   treeHidden: boolean;
-  /** How the sidebar's Sessions section groups unfoldered roots on this device. */
+  /** How the sidebar's Sessions section groups sessions on this device. */
   sidebarGroup: SidebarGroup;
   focusProject?: string;
-  /** How the Board groups active sessions: by status (default) or inside Pinned, Custom Folders & Projects. */
+  /** How the Board groups sessions on this device. */
   boardGroup: BoardGroup;
 }
 
@@ -150,8 +150,14 @@ function resolve(p: Stored, d: AppSettings): AppSettings {
     sidebarWidth: typeof p.sidebarWidth === "number" ? sidebarClamp(p.sidebarWidth) : d.sidebarWidth,
     treeHidden: typeof p.treeHidden === "boolean" ? p.treeHidden : d.treeHidden,
     ...(typeof p.focusProject === "string" && p.focusProject.length <= 2048 ? { focusProject: p.focusProject } : {}),
-    sidebarGroup: p.sidebarGroup === "project" || p.sidebarGroup === "focus" ? p.sidebarGroup : d.sidebarGroup,
-    boardGroup: p.boardGroup === "organized" || p.boardGroup === "status" ? p.boardGroup : d.boardGroup,
+    sidebarGroup:
+      p.sidebarGroup === "project" || p.sidebarGroup === "focus" || p.sidebarGroup === "time"
+        ? p.sidebarGroup
+        : d.sidebarGroup,
+    boardGroup:
+      p.boardGroup === "organized" || p.boardGroup === "status" || p.boardGroup === "time"
+        ? p.boardGroup
+        : d.boardGroup,
   };
 }
 

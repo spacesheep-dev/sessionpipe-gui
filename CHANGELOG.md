@@ -6,6 +6,12 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Choose **Time** in the sidebar or on the Board to group sessions by recent
+  activity, including finished sessions. Subagents stay with their parent.
+  Active work moves to Today and pinned sessions stay at the top.
+
 ## [0.9.9] - 2026-12-22
 
 ### Changed

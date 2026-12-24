@@ -50,6 +50,7 @@ import {
   type DefaultPage,
   type Mode,
   type OpenSessions,
+  type SidebarGroup,
   setSettings,
   useAppSettings,
 } from "../lib/settings";
@@ -516,6 +517,20 @@ export function ModeRow({ hint = true }: { hint?: boolean }) {
 function General() {
   const s = useAppSettings();
   const phone = usePhoneLayout();
+  const regular = useRegular();
+  const compact = phone && !regular;
+  const layout = compact
+    ? s.boardGroup === "time"
+      ? "time"
+      : s.sidebarGroup === "focus"
+        ? "focus"
+        : "project"
+    : s.sidebarGroup;
+  function setLayout(sidebarGroup: SidebarGroup) {
+    if (!compact) setSettings({ sidebarGroup });
+    else if (sidebarGroup === "time") setSettings({ boardGroup: "time" });
+    else setSettings({ sidebarGroup, boardGroup: "organized" });
+  }
   return (
     <>
       <Group>
@@ -560,16 +575,17 @@ function General() {
               : "Layout is local. Stars and moves are shared on this receiver."
           }
         >
-          <Select<"project" | "focus">
+          <Select<SidebarGroup>
             className="settings-select"
             size="sm"
             align="end"
-            value={s.sidebarGroup}
-            onChange={(sidebarGroup) => setSettings({ sidebarGroup })}
+            value={layout}
+            onChange={setLayout}
             aria-label="Session list"
             options={[
               { value: "project", label: "Projects (shelves)" },
               { value: "focus", label: "One project at a time (focus)" },
+              { value: "time", label: "Time (Today, Last 7 days…)" },
             ]}
           />
         </Row>

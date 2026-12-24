@@ -1033,7 +1033,7 @@ test.describe("the board across a dropped stream", () => {
     const bar = page.locator(".page.board > .bar");
     const search = bar.locator(".bar-tools > .search");
     await expect(bar.locator(".bar-tools .lens-chip")).toBeVisible();
-    await expect(bar.locator(".bar-tools .filter-btn")).toBeVisible();
+    await expect(bar.locator(".bar-tools .filter-btn:not(.board-group-menu)")).toBeVisible();
     const tall = async () => Math.round((await bar.boundingBox())!.height);
     const wide = async () => Math.round((await search.boundingBox())!.width);
     const before = { tall: await tall(), wide: await wide() };
