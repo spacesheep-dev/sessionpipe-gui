@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { type NavEnv, navDirection } from "./transitions";
 
-const phone: NavEnv = { phone: true, reduced: false, supported: true };
+const phone: NavEnv = { phone: true, drawer: false, reduced: false, supported: true };
 
 describe("navDirection", () => {
   it("pushes a session opened from any list", () => {
@@ -35,6 +35,12 @@ describe("navDirection", () => {
     expect(navDirection("session", "inbox", "navigate", phone)).toBeNull();
     // A list going back to a list (the browser's history) is not a pop.
     expect(navDirection("inbox", "board", "back", phone)).toBeNull();
+  });
+
+  it("swaps pages without a second slide under the sessions drawer", () => {
+    const drawer = { ...phone, drawer: true };
+    expect(navDirection("board", "session", "navigate", drawer)).toBeNull();
+    expect(navDirection("session", "board", "back", drawer)).toBeNull();
   });
 
   it("plays nothing on a replace", () => {

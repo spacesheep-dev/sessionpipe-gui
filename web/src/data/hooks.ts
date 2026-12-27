@@ -450,7 +450,7 @@ export const needsYouNow = (
  *  menu bar count. Every session in that state, the Board's filters or not, less one
  *  hidden on this device and one whose every prompt has its answer out, from the moment
  *  the answer went. */
-export function useNeedsYouCount(): number {
+export function useNeedsYouSessions(): SessionSummary[] {
   const store = useStore();
   const { sessions, control } = useAppState();
   const hidden = useHidden();
@@ -471,5 +471,9 @@ export function useNeedsYouCount(): number {
       ),
     [control, waiting],
   );
-  return waiting.filter((s) => needsYouNow(s, hidden, out)).length;
+  return waiting.filter((s) => needsYouNow(s, hidden, out));
+}
+
+export function useNeedsYouCount(): number {
+  return useNeedsYouSessions().length;
 }

@@ -151,6 +151,7 @@
         const title = session || (p === "/" && !seen) ? "" : titles[key] || "";
         for (const e of shell.querySelectorAll("[data-boot-title]")) e.textContent = title;
         const page = shell.querySelector(".page");
+        if (session) page.classList.add("session");
         if (!title) shell.querySelector(".bar-below").remove();
         if (title === "Board") page.classList.add("board");
         else shell.querySelector(".skeleton").remove();

@@ -20,6 +20,8 @@ export type NavDirection = "push" | "pop";
 export interface NavEnv {
   /** The phone layout (lib/device.ts). */
   phone: boolean;
+  /** The drawer slides away over the new page. */
+  drawer: boolean;
   /** The person asked for less motion. */
   reduced: boolean;
   /** document.startViewTransition exists. */
@@ -30,7 +32,7 @@ export interface NavEnv {
  *  the plain swap: nothing on a desktop, under reduced motion, without view transitions,
  *  on a popstate, on a replace, or between pages that are not a list and a session. */
 export function navDirection(from: string, to: string, kind: NavKind, env: NavEnv): NavDirection | null {
-  if (!env.phone || env.reduced || !env.supported) return null;
+  if (!env.phone || env.drawer || env.reduced || !env.supported) return null;
   if (kind === "popstate" || kind === "replace") return null;
   if (kind === "navigate" && LISTS.has(from) && DETAILS.has(to)) return "push";
   if (kind === "back" && DETAILS.has(from) && LISTS.has(to)) return "pop";

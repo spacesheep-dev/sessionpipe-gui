@@ -916,7 +916,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
     if (!bar || typeof ResizeObserver !== "function") return;
     const root = document.documentElement;
     const ro = new ResizeObserver(() => root.style.setProperty("--sess-ctl-h", `${Math.round(bar.offsetHeight)}px`));
-    ro.observe(bar);
+    ro.observe(bar, { box: "border-box" });
     return () => {
       ro.disconnect();
       root.style.removeProperty("--sess-ctl-h");

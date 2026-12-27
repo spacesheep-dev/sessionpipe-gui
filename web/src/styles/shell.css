@@ -71,7 +71,7 @@
   transition: color var(--dur-fast) var(--ease-out);
 }
 /* At most five tabs: the first four pages and More. */
-.tabbar .nav-link {
+:is(.tabbar, .drawer-pages) .nav-link {
   flex: 1 1 0;
   min-width: 0;
   padding: 0;
@@ -94,12 +94,12 @@ span.nav-glyph > svg {
 }
 /* A tab under the finger dims at once and comes back over --dur-release, as UIKit's do;
    the glyph gives a little (transform only), so a tap reads even without haptics. */
-.tabbar .nav-link {
+:is(.tabbar, .drawer-pages) .nav-link {
   transition:
     color var(--dur-fast) var(--ease-out),
     opacity var(--dur-release) linear;
 }
-.tabbar .nav-glyph {
+:is(.tabbar, .drawer-pages) .nav-glyph {
   width: 22px;
   height: 22px;
   transition: transform var(--dur-release) linear;
@@ -107,19 +107,19 @@ span.nav-glyph > svg {
 /* The selected tab stays ink at stroke 2 on both desktop and phone so the Inbox badge
    stays the sole orange singleton on the bottom bar. Press dimming targets the glyph and
    label only, never the badge, keeping pressed badge contrast at 5.9:1. */
-.tabbar .nav-link--on {
+:is(.tabbar, .drawer-pages) .nav-link--on {
   color: var(--fg);
 }
-.tabbar .nav-link--on .nav-glyph {
+:is(.tabbar, .drawer-pages) .nav-link--on .nav-glyph {
   color: var(--fg);
   stroke-width: 2;
 }
-.tabbar .nav-link:active .nav-glyph,
-.tabbar .nav-link:active .nav-label {
+:is(.tabbar, .drawer-pages) .nav-link:active .nav-glyph,
+:is(.tabbar, .drawer-pages) .nav-link:active .nav-label {
   opacity: 0.55;
   transition: none;
 }
-.tabbar .nav-link:active .nav-glyph {
+:is(.tabbar, .drawer-pages) .nav-link:active .nav-glyph {
   transform: scale(var(--press-scale));
   transition: none;
 }
@@ -1049,7 +1049,25 @@ span.nav-glyph > svg {
   .bar--large[data-collapsed] .bar-title {
     opacity: 1;
   }
+  .bar-lead:has(> .drawer-toggle) {
+    gap: 0;
+    margin-left: -12px;
+  }
+  .bar-lead .drawer-toggle {
+    position: relative;
+  }
+  .drawer-toggle-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--needs);
+    box-shadow: 0 0 0 2px var(--bg);
+  }
   .bar-actions .icon-btn,
+  .bar-lead .drawer-toggle,
   .bar-back {
     width: 44px;
     height: 44px;
@@ -1059,6 +1077,18 @@ span.nav-glyph > svg {
      tier. */
   .bar .bar-back {
     color: var(--tint);
+  }
+  .bar .bar-lead:has(> .drawer-toggle) .bar-back {
+    justify-content: center;
+    margin: 0;
+    width: 44px;
+    padding: 0;
+  }
+  .bar-lead:has(> .drawer-toggle) .bar-back-label {
+    display: none;
+  }
+  .bar .bar-lead:has(> .drawer-toggle) .bar-title {
+    max-width: calc(var(--bar-room, 100%) - 204px);
   }
   /* A text button in the bar (Pause, Add a phone…, Set up…) is the tint too, as every bar
      button item is; the icon buttons beside the title (…, compose, the bell) stay ink, so

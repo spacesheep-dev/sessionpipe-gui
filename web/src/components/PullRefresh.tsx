@@ -51,7 +51,8 @@ function ownedElsewhere(e: TouchEvent): boolean {
     return true;
   const t = e.target;
   return (
-    t instanceof Element && !!t.closest(".bar-filters, input, textarea, select, [contenteditable], .tabbar, .rail")
+    t instanceof Element &&
+    !!t.closest(".bar-filters, input, textarea, select, [contenteditable], .tabbar, .rail, .drawer, .drawer-scrim")
   );
 }
 

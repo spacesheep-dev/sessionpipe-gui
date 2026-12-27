@@ -102,7 +102,7 @@ export default defineConfig({
       // where it stands beside the system's bands (duo.spec.ts's tests tagged @webkit).
       // `npx playwright install webkit` once.
       name: "duo-webkit",
-      testMatch: /(duo(-continuity)?|time-grouping)\.spec\.ts/,
+      testMatch: /(duo(-(continuity|composer|drawer))?|time-grouping)\.spec\.ts/,
       // Asked of "project file title tags": a whole file by its name, a test by its tag.
       grep: /duo-continuity\.spec\.ts|@webkit/,
       use: { ...DUO_DEVICE, browserName: "webkit", defaultBrowserType: "webkit" },

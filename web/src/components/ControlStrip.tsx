@@ -79,7 +79,7 @@ import { hintFor } from "../lib/shortcuts";
 import { keepTab } from "../lib/split";
 import { NEW_WORDS, ThisPhone } from "../native/accountWords";
 import { ActionButton, Spinner, StateDot, WithName } from "./bits";
-import { SendIcon, StopIcon } from "./Icons";
+import { AskAgentIcon, SendIcon, StopIcon } from "./Icons";
 import "../control/control.css";
 
 // The plan reads as Markdown, whose renderer stays out of the first paint (PlanText.tsx).
@@ -313,26 +313,15 @@ function Question({
   // The prompt whose steps are all shown: another prompt starts folded.
   const [unfolded, setUnfolded] = useState<string | null>(null);
   const blockId = useId();
-  const riskBadge =
-    risk.kind === "destructive" ? (
-      <span className="ctl-risk-hazard">
-        <HazardIcon />
-        {risk.consequence}
-      </span>
-    ) : risk.kind === "unclassified" ? (
-      <span className="ctl-risk-tag">Risk unclassified</span>
-    ) : null;
-  const line = (words: ReactNode) => (
+  const line = (words: ReactNode, badge?: ReactNode) => (
     <p className="ctl-q">
       {out === "held" ? (
         <span className="dot dot--held" style={{ width: 8, height: 8 }} aria-hidden="true" />
       ) : (
         <StateDot state={out === "going" ? "working" : "needs_you"} size={8} decorative />
       )}
-      <span className="ctl-q-text">
-        {words}
-        {riskBadge}
-      </span>
+      <span className="ctl-q-text">{words}</span>
+      {badge}
     </p>
   );
   if (isPlanReview(a)) {
@@ -373,14 +362,6 @@ function Question({
       </>
     );
   }
-  if (!a.tool)
-    return line(
-      <>
-        Allow this?<span className="ctl-answer-msg"> {a.message ?? "a permission request"}</span>
-      </>,
-    );
-  const tool = <span className="ctl-tool">{toolLabel(a.tool)}</span>;
-  const msg = attentionMessage(a);
   const shown = isShellTool(a.tool) ? shownCommand(a, session.harness, input) : undefined;
   const effectiveRisk = shown ? classifyPermission(a, shown.cmd) : risk;
   const effectiveBadge =
@@ -392,16 +373,15 @@ function Question({
     ) : effectiveRisk.kind === "unclassified" ? (
       <span className="ctl-risk-tag">Risk unclassified</span>
     ) : null;
-  const lineWith = (words: ReactNode) => (
-    <p className="ctl-q">
-      {out === "held" ? (
-        <span className="dot dot--held" style={{ width: 8, height: 8 }} aria-hidden="true" />
-      ) : (
-        <StateDot state={out === "going" ? "working" : "needs_you"} size={8} decorative />
-      )}
-      <span className="ctl-q-text">{words}</span>
-    </p>
-  );
+  if (!a.tool)
+    return line(
+      <>
+        Allow this?<span className="ctl-answer-msg"> {a.message ?? "a permission request"}</span>
+      </>,
+      effectiveBadge,
+    );
+  const tool = <span className="ctl-tool">{toolLabel(a.tool)}</span>;
+  const msg = attentionMessage(a);
   if (!shown)
     return (
       <>
@@ -430,8 +410,7 @@ function Question({
     .join(" ");
   return (
     <>
-      {lineWith(<>Allow {tool} to run:</>)}
-      {effectiveBadge}
+      {line(<>Allow {tool} to run:</>, effectiveBadge)}
       {/* biome-ignore lint/a11y/useSemanticElements: lines of text, not form controls a fieldset would hold */}
       <div id={blockId} className={cmdClass} role="group" aria-label="Command" title={cut ?? undefined}>
         {(all ? steps : steps.slice(0, CMD_LINES)).map((step, i) => (
@@ -1143,6 +1122,17 @@ export function ControlStrip({
               rows={1}
               enterKeyHint={touch ? "enter" : "send"}
             />
+            {phone && offer && (
+              <button
+                type="button"
+                className="icon-btn ctl-ask-agent"
+                onClick={offer}
+                data-ctl-ask
+                aria-label="Ask another agent…"
+              >
+                <AskAgentIcon />
+              </button>
+            )}
             {working && (
               <button
                 type="button"
@@ -1170,7 +1160,7 @@ export function ControlStrip({
           </div>
         </div>
       )}
-      {(reason || offer) && !folded && (
+      {(reason || (!phone && offer)) && !folded && (
         <p className="ctl-foot" data-reason={reason?.kind} data-ask-held={ask && stream && !phone ? "" : undefined}>
           {reason && (
             <span
@@ -1184,7 +1174,7 @@ export function ControlStrip({
             </span>
           )}
           {reason?.action}
-          {offer && (
+          {!phone && offer && (
             <button type="button" className="btn btn--ghost btn--sm ctl-ask-agent" onClick={offer} data-ctl-ask>
               Ask another agent…
             </button>

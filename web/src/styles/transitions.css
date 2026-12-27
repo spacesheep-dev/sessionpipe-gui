@@ -6,12 +6,14 @@
    same way in reverse. The router sets data-nav="push|pop" on <html> for the transition's
    life and drives it through document.startViewTransition; without it (an older WebKit),
    on a desktop, under reduced motion, or on a popstate the browser already animated (its
-   own back, the native edge swipe) the page just swaps. The tab bar, the bar and a banner
-   carry names of their own, so they are not in the page that slides: the tab bar stays
-   put, the bar cross-fades as iOS's does. */
+   own back, the native edge swipe) the page just swaps. The tab bar slides with the
+   list. The page bar and banners cross-fade independently. */
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   .tabbar {
     view-transition-name: tabbar;
+  }
+  html[data-nav] .tabbar {
+    view-transition-name: none;
   }
   .main > .page > .bar {
     view-transition-name: bar;

@@ -14,8 +14,8 @@
 // pull retries. The wide sidebar ends with what each account has left (UsageGlance.tsx);
 // where those lines are not drawn Usage is a row, and the phone reaches it as More › Usage.
 // Between the pages and the usage lines, the labelled sidebar and the touch app's sidebar
-// list the sessions as a tree the person can arrange (SessionTree.tsx); the icon rail and
-// the phone list none: the phone has the Board.
+// list the sessions as a tree the person can arrange (SessionTree.tsx). A compact phone
+// keeps its tree in a drawer.
 
 import { sessionKey } from "@shared/api";
 import type { InstalledTheme } from "@shared/theme-api";
@@ -34,7 +34,7 @@ import {
 } from "react";
 import { ComposeButton, NewSessionHost, useNewFromUrl, useStandaloneNewKey } from "../control/NewSession";
 import { newSessionOpen, openNewSession } from "../control/newSessionState";
-import { useAppState, useNeedsYouCount, useStore, useStreamMark } from "../data/hooks";
+import { useAppState, useNeedsYouSessions, useStore, useStreamMark } from "../data/hooks";
 import {
   onPhoneLayout,
   phoneLayout,
@@ -103,6 +103,7 @@ import { openPalette } from "./Palette";
 import { PULL_PAGES, PullRefresh } from "./PullRefresh";
 import { GearIcon, QuickSettings } from "./QuickSettings";
 import { SessionPanel } from "./SessionPanel";
+import { DrawerContext, SessionsDrawer } from "./SessionsDrawer";
 import { SessionTree } from "./SessionTree";
 import { Settings } from "./Settings";
 import { ShortcutHelp } from "./ShortcutHelp";
@@ -532,7 +533,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         : route.name === "workflow" || route.name === "workflowRun"
           ? "workflows"
           : route.name;
-  const needs = useNeedsYouCount();
+  const waiting = useNeedsYouSessions();
+  const needs = waiting.length;
   // The Setup entry, with its orange dot, while this machine (and only from this machine:
   // elsewhere the status is 403) still has steps to go.
   const setup = useSetupStatus();
@@ -566,7 +568,8 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   useEffect(() => {
     restoreSplit();
   }, []);
-  const splitOpen = useSplitKey() !== null;
+  const splitKey = useSplitKey();
+  const splitOpen = splitKey !== null;
   const splitWidth = useSplitWidth();
   // A computer's window: the icon rail at its edge, the sessions column beside it while the
   // window has room for it and the person has not hidden it, else over the page on asking.
@@ -589,13 +592,22 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   useEffect(() => {
     document.documentElement.style.setProperty("--tree-w", `${treeWidth}px`);
   }, [treeWidth]);
+  const compact = phone && !regular;
+  const [drawer, setDrawer] = useState(false);
+  const drawerOpen = compact && drawer;
+  const presence = usePresence(drawerOpen);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
   const toggleTree = useCallback(() => {
+    if (compact) {
+      setDrawer((open) => !open);
+      return;
+    }
     if (!desktop) return false;
     if (column.fits) {
       setOverlay(false);
       setSettings({ treeHidden: !treeHidden });
     } else setOverlay((o) => !o);
-  }, [desktop, column.fits, treeHidden]);
+  }, [compact, desktop, column.fits, treeHidden]);
   useShortcut("sidebar.toggle", toggleTree);
   const railMenuProps = useContextMenu(railMenu, { title: () => "sessionpipe gui" });
   // A route change moves focus to the page (not on the first paint, where Tab must start
@@ -629,6 +641,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const [announce, setAnnounce] = useState("");
   const fullPath = usePath();
   const path = fullPath.split("?")[0] ?? "/";
+  useLayoutEffect(closeDrawer, [compact, path, splitKey, closeDrawer]);
   const settingsShown = useSearchParam(SETTINGS_PARAM) !== null;
   // The path last seen, not a first-run flag: StrictMode runs the effect twice on mount.
   const lastPath = useRef(path);
@@ -678,9 +691,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const covers = wouldCover && splitOpen;
   const stillOpen = useRef(splitOpen);
   stillOpen.current = splitOpen;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const main = mainRef.current;
-    if (!main || !covers) return;
+    if (!main || !(covers || drawerOpen)) return;
     const pages = () => main.querySelectorAll<HTMLElement>(":scope > :is(.page, .theme-page)");
     const at = document.activeElement as HTMLElement | null;
     const held = at && [...pages()].some((page) => page.contains(at)) ? at : null;
@@ -689,7 +702,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
     };
     cover();
     // From the page, or from nowhere in particular: not from the rail or something open.
-    if (held || !at || at === document.body || at === main)
+    if (!drawerOpen && (held || !at || at === document.body || at === main))
       document.querySelector<HTMLElement>("aside.panel")?.focus({ preventScroll: true });
     // A page that arrives under the panel (a lazy page's code).
     const arrivals = new MutationObserver(cover);
@@ -699,9 +712,19 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       for (const el of pages()) el.removeAttribute("inert");
       const now = document.activeElement;
       const free = !now || now === document.body || (!stillOpen.current && !!now.closest("aside.panel"));
-      if (held?.isConnected && free) held.focus({ preventScroll: true });
+      if (!drawerOpen && held?.isConnected && free) held.focus({ preventScroll: true });
     };
-  }, [covers]);
+  }, [covers, drawerOpen]);
+  useLayoutEffect(() => {
+    if (!drawerOpen) return;
+    const address = location.href;
+    const trigger = mainRef.current?.querySelector<HTMLElement>("[data-drawer-toggle]");
+    document.documentElement.dataset.drawer = "";
+    return () => {
+      delete document.documentElement.dataset.drawer;
+      if (location.href === address && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [drawerOpen]);
   // A move away from a page the panel covered leaves the panel behind: the page asked for
   // is the one to see, not what was over the last. Not a redirect, nor Back and Forward,
   // which show what was there; and Settings is a window over the page, which moves no path.
@@ -745,8 +768,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const firstView = railNav.findIndex((n) => n.key.startsWith("t:") && !n.experimental);
   // The app's update, downloaded and waiting ("0.8.5 is ready"): the foot's Settings button marks it.
   const update = useReadyUpdate();
-  const splitKey = useSplitKey();
   const openKey = route.name === "session" ? sessionKey(route.harness, route.id) : splitKey;
+  const attention = route.name === "session" && waiting.some((s) => s.key !== openKey);
+  const drawerControl = useMemo(
+    () => (compact ? { open: drawerOpen, toggle: toggleTree, attention } : null),
+    [compact, drawerOpen, toggleTree, attention],
+  );
   // The column over the page closes on Esc, a click outside it, and a session opening.
   const columnRef = useRef<HTMLElement>(null);
   useEffect(() => setOverlay(false), [openKey]);
@@ -937,14 +964,26 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {/* Ahead of the page in the DOM: Esc closes the first drawn [data-dismiss]
           (lib/keys.ts), and Settings is over whatever the page has open (a file, the panel). */}
       <SettingsHost />
+      {compact && presence.mounted && (
+        <SessionsDrawer
+          openKey={openKey}
+          replace={route.name === "session"}
+          closing={presence.closing}
+          onClose={closeDrawer}
+        >
+          {tabs.map((n) => entry(n, false))}
+        </SessionsDrawer>
+      )}
       <main className={`main ${route.name === "theme" ? "main--bleed" : ""}`} id="main" ref={mainRef} tabIndex={-1}>
         <PageScrollerCtx.Provider value={mainScroll ? mainRef : null}>
           {/* Off under Settings too: the page stays mounted under it, and no a, d or Enter
               may act on a row nobody can see. */}
-          <KeysOff.Provider value={covers || settingsShown}>{children}</KeysOff.Provider>
+          <DrawerContext.Provider value={drawerControl}>
+            <KeysOff.Provider value={covers || settingsShown || drawerOpen}>{children}</KeysOff.Provider>
+          </DrawerContext.Provider>
         </PageScrollerCtx.Provider>
       </main>
-      <nav className="tabbar" aria-label="Pages">
+      <nav className="tabbar" aria-label="Pages" inert={drawerOpen}>
         {tabs.map((n) => entry(n, false))}
         <MoreTab items={more} active={active} views={views} regular={regular} />
       </nav>

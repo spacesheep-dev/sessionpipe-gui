@@ -767,8 +767,9 @@ button.wf-row:active {
     padding: 0 16px;
   }
   /* A text action in the bar (Run, Cancel): the title gives it room. */
-  .workflows .bar--inline .bar-title {
-    max-width: calc(var(--bar-room, 100%) * 0.38);
+  .workflows .bar--inline .bar-title,
+  .workflows .bar--inline .bar-lead:has(> .drawer-toggle) .bar-title {
+    max-width: min(calc(var(--bar-room, 100%) * 0.38), calc(var(--bar-room, 100%) - 204px));
   }
   .workflows .bar-actions .btn {
     padding: 0 8px;

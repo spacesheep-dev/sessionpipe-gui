@@ -496,7 +496,7 @@ async function outerBed(browser: Browser): Promise<DuoBed> {
 }
 const OUTER_ABOVE = 678 - DUO["466x678"]!.kb;
 
-test("the keyboard up on the outer display: the composer and Send stay above it, and Ask another agent… folds away until it goes", {
+test("the keyboard up on the outer display: the composer, Send and Ask stay above it", {
   tag: "@webkit",
 }, async ({ browser }) => {
   const b = await outerBed(browser);
@@ -511,7 +511,8 @@ test("the keyboard up on the outer display: the composer and Send stay above it,
     await expect(ask).toBeVisible();
     await composer(page).focus();
     await fakeKeyboard(page, DUO["466x678"]!.kb);
-    await expect(ask).toBeHidden();
+    await expect(page.locator(".sess-ctl")).toHaveCSS("height", "63px");
+    await expect(ask).toBeVisible();
     expect(await bottomOf(composer(page))).toBeLessThanOrEqual(OUTER_ABOVE);
     expect(await bottomOf(page.getByRole("button", { name: "Send" }))).toBeLessThanOrEqual(OUTER_ABOVE);
     await composer(page).blur();
@@ -1837,9 +1838,8 @@ for (const [size, insets] of BANDS) {
       await expect(allow).toBeEnabled();
       await measure("a session with a prompt");
       // Its bars are grounds from one edge of the window (or the sidebar) to the other, under
-      // the band: the page's bar, the strip the prompt and the message field stand in, the
-      // tab bar. And
-      // its title, too long to show whole, is in the middle of what the band leaves, cut
+      // the band: the page's bar and the strip holding the prompt and message field.
+      // Its title, too long to show whole, is in the middle of what the band leaves, cut
       // short of the way back before it and of the buttons after it.
       const sides = (sel: string) =>
         page.locator(sel).evaluate((el) => {
@@ -1847,11 +1847,11 @@ for (const [size, insets] of BANDS) {
           return [r.left, r.right] as [number, number];
         });
       const width = Number(size.split("x")[0]);
-      for (const bar of [".main > .page > .bar", ".sess-ctl", ...(regular ? [] : [".tabbar"])])
+      for (const bar of [".main > .page > .bar", ".sess-ctl"])
         expect(await sides(bar), `${bar}, ${where}`).toEqual([regular ? left : 0, width]);
       const [from, to] = await sides(".bar-title");
       expect((from + to) / 2, where).toBeCloseTo((left + width - right) / 2, 0);
-      expect(from, where).toBeGreaterThanOrEqual((await sides(".bar-back"))[1]);
+      expect(from, where).toBeGreaterThanOrEqual((await sides(regular ? ".bar-back" : "[data-drawer-toggle]"))[1]);
       expect(to, where).toBeLessThanOrEqual((await sides(".bar-actions"))[0]);
       await page.getByRole("button", { name: "Files", exact: true }).click();
       await expect(page.getByRole("button", { name: "Close files" })).toBeVisible();

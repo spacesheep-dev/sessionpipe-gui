@@ -71,7 +71,7 @@
 }
 @media (max-width: 719px), (pointer: coarse), (max-width: 839px) and (pointer: none) {
   .files--page {
-    bottom: calc(var(--tabbar) + var(--safe-bottom, env(safe-area-inset-bottom)));
+    padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom));
     padding-top: var(--safe-top, env(safe-area-inset-top));
     padding-right: var(--safe-right, env(safe-area-inset-right));
   }

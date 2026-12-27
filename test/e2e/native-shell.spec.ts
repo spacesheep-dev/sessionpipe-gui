@@ -1995,7 +1995,7 @@ test.describe("inside the phone app", () => {
       await expect(strip).toContainText("npm run deploy", { timeout: 15_000 });
       await expect(strip.getByRole("button", { name: /^Allow/ })).toBeVisible();
       await expect(bar).toHaveAttribute("data-collapsed", "");
-      for (const b of [tabbar, bar, strip]) await expect.poll(() => ground(b)).toEqual(SOLID);
+      for (const b of [bar, strip]) await expect.poll(() => ground(b)).toEqual(SOLID);
     } finally {
       // Cleared, so the inbox spec, which waits for nothing to be left to answer, is not
       // left waiting on this one.

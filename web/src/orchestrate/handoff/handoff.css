@@ -55,19 +55,13 @@
 }
 
 /* The strip's quiet entry point, at the right end of the line under the field. */
-.ctl-ask-agent {
+.ctl-foot > .ctl-ask-agent {
   margin-left: auto;
   color: var(--fg-3);
   white-space: nowrap;
 }
 @media (hover: hover) {
-  .ctl-ask-agent:hover:not(:disabled) {
+  .ctl-foot > .ctl-ask-agent:hover:not(:disabled) {
     color: var(--fg);
-  }
-}
-/* A thumb's target on a phone. */
-@media (max-width: 599px) {
-  .ctl-ask-agent {
-    min-height: var(--tap);
   }
 }

@@ -44,6 +44,7 @@ import "./styles/chat.css";
 import "./styles/keyboard.css";
 import "./styles/shortcuts.css";
 import "./styles/transitions.css";
+import "./styles/drawer.css";
 import "./styles/narrow.css";
 import "./styles/density.css";
 import "./styles/regular.css";

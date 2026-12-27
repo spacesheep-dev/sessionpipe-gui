@@ -254,18 +254,11 @@ html[data-size-class="regular"] .toasts--phone .toast-unlock {
   left: 16px;
 }
 
-/* With no tab bar under them, the grounds that stood on it run on under the home
-   indicator to the screen's edge, their contents kept above it: a session's docked strip
-   (on the keys when they are up); and Display's dim (its card is below). */
 html[data-size-class="regular"] .main:has(> .session) {
   padding-bottom: 0;
 }
 html[data-size-class="regular"] .main > .session {
   min-height: 100%;
-}
-html[data-size-class="regular"] .sess-ctl {
-  bottom: var(--kb, 0px);
-  padding-bottom: max(8px, calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)) - var(--kb, 0px)));
 }
 html[data-size-class="regular"] :is(.turn-head, .sx-day, .sx-progress, .hx-find) {
   top: calc(var(--bar) + var(--safe-top, env(safe-area-inset-top)) + var(--hairline));
@@ -627,10 +620,4 @@ html[data-size-class="regular"] .inbox-list {
 html[data-size-class="regular"] .timeline .marker:not(:has(button, a, [role="button"])) {
   min-height: 30px;
   align-items: center;
-}
-html[data-size-class="regular"] .sess-ctl .ctl {
-  gap: 4px;
-}
-html[data-size-class="regular"] .sess-ctl .ctl-ask {
-  padding: 1px;
 }
