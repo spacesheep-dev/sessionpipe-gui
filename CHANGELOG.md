@@ -6,6 +6,24 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.12] - 2026-12-27
+
+### Added
+
+- **Compact slide-over Sessions drawer.** Added a sidebar drawer trigger in `PageBar` across
+  compact phone and folded iPhone Duo screens with swipe-to-close, `replace` session switching
+  so Back returns to the list, an orange attention indicator on session pages, keyboard
+  `⌃⌘S` toggle, and clean unfold handoff to the regular Duo sidebar (#327).
+
+### Fixed
+
+- **Compact and unfolded touch message bar height.** Moved `Ask another agent…` into the
+  touch composer as a 44 pt icon button (stepping aside behind `More actions` and `⇧A` on
+  narrow composers while `Stop` is visible), hid the bottom tab bar on compact session and
+  transcript pages, moved the permission risk pill inline beside the question, tightened dock
+  spacing across folded and unfolded screens, and restored workflow editor title clearance
+  beside `Run` (#327).
+
 ## [0.9.11] - 2026-12-27
 
 ### Fixed
@@ -2783,7 +2801,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.11...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.12...HEAD
+[0.9.12]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.8...v0.9.9
