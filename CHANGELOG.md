@@ -6,6 +6,17 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-27
+
+### Fixed
+
+- **iPhone Duo V2 page headers, breathing room, and secondary pages.** Unified top-level
+  regular-touch pages onto one frameless 44 pt header row aligned with the sidebar top (no
+  redundant grey top-bar slab or resting divider; a subtle hairline appears while scrolled),
+  improved vertical clearance above first controls and Session metadata, simplified Triggers
+  header actions into an overflow menu, and fixed safe-area overflow on Skills, document
+  scrolling on Usage, and portrait clipping on Review and Phone (#325).
+
 ## [0.9.10] - 2026-12-23
 
 ### Added
@@ -2772,7 +2783,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.10...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.11...HEAD
+[0.9.11]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.7...v0.9.8
