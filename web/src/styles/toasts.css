@@ -273,7 +273,7 @@
   }
   .toasts--phone .toast-slot--undo {
     top: auto;
-    bottom: calc(var(--tabbar) + var(--safe-bottom, env(safe-area-inset-bottom)) + 8px);
+    bottom: calc(max(var(--tabbar) + var(--safe-bottom, env(safe-area-inset-bottom)), var(--sess-ctl-h, 0px)) + 8px);
   }
   /* No height to give back: the slots overlap. */
   .toasts--phone .toast-slot[data-closing] {

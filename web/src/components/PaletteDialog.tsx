@@ -98,7 +98,10 @@ function openDisplaySettings(): void {
     return;
   }
   const more = shown("[data-nav='more']");
-  if (!more) return;
+  if (!more) {
+    openSettings("general");
+    return;
+  }
   more.click();
   requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-nav='display']")?.click());
 }

@@ -225,37 +225,32 @@ test.describe("phone", () => {
     await expect(selected).toHaveCSS("box-shadow", "none");
   });
 
-  test("the session page keeps its control strip above the tab bar", async ({ page }) => {
+  test("the session page replaces the tab bar with its control strip", async ({ page }) => {
     await openBoard(page);
     const link = page.locator("article.card a.card-link").first();
     await link.click();
     await expect(page).toHaveURL(/\/s\//);
     await expect(page.locator("h1.sess-title")).toBeVisible();
     await expect(page.locator("ol.timeline li.turn").first()).toBeVisible();
-    await tabBarIsOn(page);
+    await expect(page.locator("nav.tabbar")).toBeHidden();
     await noSidewaysScroll(page);
     const ctl = page.locator(".sess-ctl");
     await expect(ctl).toBeVisible();
     await expect(ctl.getByRole("form", { name: "Control" })).toBeVisible();
     const check = async () => {
       const c = (await ctl.boundingBox())!;
-      const t = (await page.locator("nav.tabbar").boundingBox())!;
-      expect(c.y + c.height, `control strip bottom ${c.y + c.height} vs tab bar top ${t.y}`).toBeLessThanOrEqual(
-        t.y + 1,
-      );
-      expect(c.y + c.height, "the strip is on screen, not pushed under the fold").toBeLessThanOrEqual(t.y + 1);
+      expect(c.y + c.height).toBeCloseTo(await page.evaluate(() => innerHeight), 0);
       expect(c.y).toBeGreaterThanOrEqual(0);
     };
     await check();
-    // After scrolling to the end of the timeline the sticky strip still sits above the tabs.
+    // After scrolling to the end of the timeline the sticky strip still sits at the bottom.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await check();
-    // The input is reachable and not hidden behind the tab bar.
+    // The input is reachable.
     const input = composer(page);
     await expect(input).toBeVisible();
     const ib = (await input.boundingBox())!;
-    const tb = (await page.locator("nav.tabbar").boundingBox())!;
-    expect(ib.y + ib.height).toBeLessThanOrEqual(tb.y);
+    expect(ib.y + ib.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight));
   });
 
   test("an inbox row pushes its session's page, with Inbox behind Back; no panel survives a relaunch", async ({
@@ -274,7 +269,7 @@ test.describe("phone", () => {
     await expect(page.locator(".panel--open")).toHaveCount(0);
     expect(page.url()).not.toContain("?s=");
     expect(await page.evaluate(() => localStorage.getItem("sessionpipe-gui.splitTabs"))).toBeNull();
-    await tabBarIsOn(page);
+    await expect(page.locator("nav.tabbar")).toBeHidden();
     await noSidewaysScroll(page);
     // Back pops to the inbox.
     await page.locator(".bar-back").click();
@@ -322,7 +317,8 @@ test.describe("phone", () => {
       await expect(page.locator(".bar-back-label"), at).toHaveText("Board");
       await expect(page.locator(".panel--open"), at).toHaveCount(0);
       expect(page.url(), at).not.toContain("?s=");
-      await chrome(at, regular);
+      if (regular) await chrome(at, regular);
+      else await expect(page.locator("nav.tabbar"), at).toBeHidden();
       await noSidewaysScroll(page);
     }
   });
@@ -1128,22 +1124,19 @@ test.describe("phone: the composer", () => {
         const f = (await foot.boundingBox())!;
         const l = (await link.boundingBox())!;
         expect(f.x + f.width - (l.x + l.width), `${size.width}: at the line's end`).toBeLessThan(5);
-        // A finger 8 px over it or 12 px under it lands on it; the field's last pixel and
-        // the tab bar are still theirs.
+        // A finger 8 px over it or 12 px under it lands on it; the field keeps its last pixel.
         const hits = await link.evaluate((el) => {
           const r = el.getBoundingClientRect();
           const field = document.querySelector(".ctl-ask")!.getBoundingClientRect();
-          const tabs = document.querySelector("nav.tabbar")!.getBoundingClientRect();
           const x = r.left + r.width / 2;
           const at = (y: number) => document.elementFromPoint(x, y);
           return {
             over: at(r.top - 8) === el,
             under: at(r.bottom + 12) === el,
             field: !!at(field.bottom - 1)?.closest(".ctl-ask"),
-            tabs: !!at(tabs.top + 1)?.closest("nav.tabbar"),
           };
         });
-        expect(hits, `${size.width}`).toEqual({ over: true, under: true, field: true, tabs: true });
+        expect(hits, `${size.width}`).toEqual({ over: true, under: true, field: true });
       }
 
       // Return is a new line, and nothing goes.
@@ -1167,14 +1160,7 @@ test.describe("phone: the composer", () => {
     }
   });
 
-  // A machine that asks, as real ones do: Ask another agent… ends the line. At 390 the
-  // sentence and its way on fill the first line and the button wraps under them, 2 px
-  // below; at 320 the way on and the button share the second line. The way on's box takes
-  // no tap from the field, nor from the top of the button, which keeps all of its 44 px.
-  test("beside Ask another agent… the way on, the button and the field each keep their taps", async ({
-    context,
-    page,
-  }) => {
+  test("Ask inside the field and Unlock below it each keep their taps", async ({ context, page }) => {
     await seenSetupHere(context);
     const key = await passkeyPage(context, page);
     const d = await fakeDaemon(key, {
@@ -1195,17 +1181,17 @@ test.describe("phone: the composer", () => {
       await expect(composer(page)).toBeEnabled();
       const foot = page.locator(".ctl-foot[data-reason=passkey]");
       const link = foot.getByRole("button", { name: "Unlock now" });
-      const ask = foot.getByRole("button", { name: "Ask another agent…" });
-      for (const { size, wrapped } of [
-        { size: { width: 390, height: 844 }, wrapped: true },
-        { size: { width: 320, height: 568 }, wrapped: false },
+      const ask = page.locator(".ctl-ask").getByRole("button", { name: "Ask another agent…" });
+      for (const size of [
+        { width: 390, height: 844 },
+        { width: 320, height: 568 },
       ]) {
         await page.setViewportSize(size);
         await expect(link).toBeVisible();
         await expect(ask).toBeVisible();
         const hits = await foot.evaluate((f) => {
           const l = f.querySelector(".ctl-link")!;
-          const b = f.querySelector(".ctl-ask-agent")!;
+          const b = document.querySelector(".ctl-ask > .ctl-ask-agent")!;
           const r = l.getBoundingClientRect();
           const a = b.getBoundingClientRect();
           const field = document.querySelector(".ctl-ask")!.getBoundingClientRect();
@@ -1215,21 +1201,13 @@ test.describe("phone: the composer", () => {
           const xs = [Math.max(r.left - 6, field.left + 1), cx, Math.min(r.right + 6, field.right - 1)];
           const under = at(cx, r.bottom + 12);
           return {
-            wrapped: a.top > r.bottom,
             field: xs.every((x) => !!at(x, field.bottom - 1)?.closest(".ctl-ask")),
-            ask: [a.left + 2, a.left + a.width / 2, a.right - 2].every((x) => at(x, a.top + 2) === b),
+            ask: [a.left + 2, a.left + a.width / 2, a.right - 2].every((x) => b.contains(at(x, a.top + 2))),
             over: at(cx, r.top - 8) === l,
-            under: under === l ? "link" : under === b ? "ask" : (under?.className ?? null),
+            under: under === l,
           };
         });
-        // 12 px under the way on is the button where it wrapped under it, else the way on.
-        expect(hits, `${size.width}`).toEqual({
-          wrapped,
-          field: true,
-          ask: true,
-          over: true,
-          under: wrapped ? "ask" : "link",
-        });
+        expect(hits, String(size.width)).toEqual({ field: true, ask: true, over: true, under: true });
       }
     } finally {
       await d.stop();

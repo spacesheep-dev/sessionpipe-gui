@@ -31,6 +31,10 @@
   font-size: var(--text-md);
   line-height: var(--lh);
 }
+.ctl-q:has(+ .ctl-cmd-block) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 .ctl-q > .dot {
   margin-top: 6px;
 }
@@ -47,7 +51,6 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 8px;
   color: var(--err);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -59,7 +62,6 @@
 .ctl-risk-tag {
   display: inline-flex;
   align-items: center;
-  margin-left: 8px;
   padding: 1px 6px;
   border-radius: var(--radius-inner);
   border: var(--hairline) solid var(--line-2);
@@ -67,6 +69,10 @@
   font-size: var(--text-xs);
   font-weight: 500;
   vertical-align: middle;
+}
+.ctl-answer > :is(.ctl-risk-tag, .ctl-risk-hazard) {
+  align-self: flex-start;
+  margin-left: 8px;
 }
 /* Destructive command plane: subtle crimson tint with a 4-sided crimson border. */
 .ctl-cmd-block--destructive {
@@ -428,6 +434,9 @@
     align-items: stretch;
     gap: 8px;
   }
+  .ctl-q + .ctl-cmd-block {
+    margin-top: -4px;
+  }
   .ctl-answer > .ctl-answer-note {
     padding-left: 0;
   }
@@ -464,6 +473,10 @@
     min-height: var(--control-lg);
     font-size: var(--text-md);
   }
+  .ctl-answer > .ctl-answer-btns,
+  .ctl-answer > .ctl-approve {
+    margin-top: 0;
+  }
   /* A plan review: six lines, then Keep planning | Approve plan, as Deny | Allow. */
   .ctl-answer > .ctl-plan,
   .ctl-answer > .ctl-plan-msg {
@@ -480,11 +493,20 @@
   .ctl-ask textarea {
     font-size: max(1rem, 16px);
   }
+  .ctl-ask textarea::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  @container ctl (max-width: 420px) {
+    .ctl-ask:has(.ctl-cancel) > .ctl-ask-agent {
+      display: none;
+    }
+  }
   /* The line under the field at a footnote's size, and the way on, there and on the folded
      card (Approve this iPhone, Unlock now, Open on spacesheep.dev, How to pair), as a phone
      draws an action: the tint, and 600 against the sentence's 400, so it reads as one
      without the colour too. Under the field it ends the line, or wraps to the end of a line
-     of its own; with Ask another agent after it, that button takes the end. */
+     of its own. */
   .ctl-foot {
     font-size: var(--text-sm);
   }
@@ -496,6 +518,13 @@
   }
   .ctl-foot > :is(.ctl-link, .ctl-open-https):last-child {
     margin-inline-start: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .ctl-ask textarea {
+    min-height: 44px;
+    padding-block: calc((44px - 1em * var(--lh)) / 2);
   }
 }
 

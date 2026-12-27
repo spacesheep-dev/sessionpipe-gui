@@ -44,9 +44,11 @@ export function decisionRows(
 export const SessionDecisions = memo(function SessionDecisions({
   tree,
   groups,
+  openRow = openSession,
 }: {
   tree: Tree;
   groups: ProjectGroup[];
+  openRow?: typeof openSession;
 }) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -115,7 +117,7 @@ export const SessionDecisions = memo(function SessionDecisions({
                 }}
                 onClick={() => {
                   setExpanded(false);
-                  openSession(s.key, "primary");
+                  openRow(s.key, "primary");
                 }}
               >
                 <span>{question}</span>

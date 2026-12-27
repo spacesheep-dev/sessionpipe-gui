@@ -931,6 +931,10 @@
   .hx-foot {
     bottom: calc(var(--tabbar) + var(--safe-bottom, env(safe-area-inset-bottom)));
   }
+  /* Compact transcripts drop the tab bar with .session; .hx-foot already pads the safe area. */
+  html:not([data-size-class="regular"]) .hx-foot {
+    bottom: 0;
+  }
   .hx-msg[data-field="prompt"] {
     max-width: 88%;
   }

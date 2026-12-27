@@ -16,6 +16,7 @@ import {
 } from "@shared/api";
 import {
   type CSSProperties,
+  createContext,
   Fragment,
   type KeyboardEvent,
   memo,
@@ -25,6 +26,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -66,7 +68,7 @@ import { hrefFor, sessionPath } from "../lib/router";
 import { childTitles, SHELF_SIZE, shelfRows, shelves } from "../lib/sessionList";
 import { type SidebarGroup, setSettings, useAppSettings } from "../lib/settings";
 import { hintFor, useShortcut } from "../lib/shortcuts";
-import { howOf, openSession, openSplit } from "../lib/split";
+import { howOf, type OpenHow, openSession, openSplit } from "../lib/split";
 import { useToday } from "../lib/time";
 import { TIME_SHELF, type TimeRank, timeGroups, timeRank, timeSlots } from "../lib/timeBuckets";
 import { pushToast } from "../lib/toasts";
@@ -230,6 +232,9 @@ function Chevron() {
   return <ChevronIcon size={12} />;
 }
 
+/** A drawer owns the history entry and dismisses even on a tap of the current row. */
+export const TreeOpener = createContext<((key: SessionKey, how: OpenHow) => void) | null>(null);
+
 export const SessionTree = memo(function SessionTree({
   open,
   touch,
@@ -249,6 +254,8 @@ export const SessionTree = memo(function SessionTree({
   foot?: ReactNode;
 }) {
   const store = useStore();
+  const openFromDrawer = useContext(TreeOpener);
+  const openRow = openFromDrawer ?? openSession;
   const { sidebarGroup, focusProject } = useAppSettings();
   const mode = grouping ?? sidebarGroup;
   const focus = mode === "focus";
@@ -933,7 +940,7 @@ export const SessionTree = memo(function SessionTree({
   const openFocused = (how: "primary" | "other" | "background") => {
     const s = focusedRow();
     if (!s) return false;
-    openSession(s.key, how);
+    openRow(s.key, how);
   };
   useShortcut("list.open", () => openFocused("primary"), own);
   useShortcut("list.beside", () => openFocused("other"), own);
@@ -1318,6 +1325,7 @@ export const SessionTree = memo(function SessionTree({
   /** A click right after a drag is not a click on the row. */
   const justDragged = useRef(false);
   const onRowDown = useDragStart({
+    openRow,
     store,
     box,
     scroller,
@@ -1335,6 +1343,7 @@ export const SessionTree = memo(function SessionTree({
     setFolded,
     foldSubtree,
     onRowDown,
+    openRow,
     startRenameSession,
     setSessionDraft,
     commitSessionRename,
@@ -1345,6 +1354,7 @@ export const SessionTree = memo(function SessionTree({
     setFolded,
     foldSubtree,
     onRowDown,
+    openRow,
     startRenameSession,
     setSessionDraft,
     commitSessionRename,
@@ -1370,7 +1380,7 @@ export const SessionTree = memo(function SessionTree({
         }
         if (e.button !== 0) return;
         e.preventDefault();
-        openSession(key, howOf(e));
+        latest.current.openRow(key, howOf(e));
       },
       startRename: (s) => latest.current.startRenameSession(s),
       changeRenameDraft: (v) => latest.current.setSessionDraft(v),
@@ -1578,7 +1588,7 @@ export const SessionTree = memo(function SessionTree({
               <PlusCircleIcon size={touch ? 20 : 16} className="stree-new-glyph" />
               <span>New session</span>
             </button>
-            {!time && (
+            {(!time || openFromDrawer) && (
               <button
                 type="button"
                 className="icon-btn stree-head-btn"
@@ -1596,7 +1606,7 @@ export const SessionTree = memo(function SessionTree({
         )}
       </div>
       {between}
-      <SessionDecisions tree={tree} groups={groups} />
+      <SessionDecisions tree={tree} groups={groups} openRow={openRow} />
       <div className="stree-body">
         <div
           className="stree-scroll"
@@ -2475,9 +2485,10 @@ function StartingRows({
 
 function StartingRow({ a, touch, up }: { a: ControlActivity; touch: boolean; up?: string }) {
   const key = a.session!;
+  const openRow = useContext(TreeOpener) ?? openSession;
   const { harness, id } = splitKey(key);
   const title = (a.text ?? "").split("\n")[0]!.trim().slice(0, 120) || "New session";
-  const menu = useContextMenu(() => [{ label: "Open", run: () => openSession(key, "primary") }], {
+  const menu = useContextMenu(() => [{ label: "Open", run: () => openRow(key, "primary") }], {
     title: () => title,
   });
   return (
@@ -2500,7 +2511,7 @@ function StartingRow({ a, touch, up }: { a: ControlActivity; touch: boolean; up?
         onClick={(e) => {
           if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
-          openSession(key, "primary");
+          openRow(key, "primary");
         }}
         onDragStart={(e) => e.preventDefault()}
         draggable={false}
@@ -2719,6 +2730,7 @@ const RowLine = memo(function RowLine({
 }: Omit<RowProps, "n" | "lifted"> & { s: SessionSummary; level: number; placed: boolean }) {
   const store = useStore();
   const rowRef = useRef<HTMLAnchorElement>(null);
+  const openFromDrawer = useContext(TreeOpener);
   const titleRef = useRef<HTMLSpanElement>(null);
   const title = sessionTitle(s);
   const menu = useContextMenu(
@@ -2728,6 +2740,7 @@ const RowLine = memo(function RowLine({
         surface: "list",
         under: under?.(s.key) ?? NO_ROWS,
         inTree: true,
+        onOpenPage: openFromDrawer ? () => openFromDrawer(s.key, "primary") : undefined,
         onRename: touch ? undefined : () => actions.startRename(s),
       }),
     {
@@ -2912,6 +2925,7 @@ interface Live {
 }
 
 function useDragStart(o: {
+  openRow: (key: SessionKey, how: OpenHow) => void;
   store: ReturnType<typeof useStore>;
   box: RefObject<HTMLDivElement | null>;
   scroller: RefObject<HTMLDivElement | null>;
@@ -3120,7 +3134,7 @@ function useDragStart(o: {
             ref.current.justDragged.current = false;
           }, 0);
           ref.current.setDrag(null);
-          openSession(key, howOf(lastEvent));
+          ref.current.openRow(key, howOf(lastEvent));
           return;
         }
       }

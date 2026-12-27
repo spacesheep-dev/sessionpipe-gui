@@ -239,7 +239,7 @@ test("the sheet dims the whole window, as New session's does: a click on the sid
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 
-  test("a phone's sheet covers the tab bar, and a tablet's is a form sheet over a dim that covers its sidebar", async ({
+  test("a phone's sheet covers the composer, and a tablet's is a form sheet over a dim that covers its sidebar", async ({
     page,
   }) => {
     const name = `ho-full-${tag()}`;
@@ -249,19 +249,18 @@ test.describe("on a touch screen", () => {
     await postTurn(sink, { ...s, machine: name }, "The totals are summed once.");
 
     for (const [size, pages, beside] of [
-      [{ width: 390, height: 844 }, "nav.tabbar", "sheet"],
+      [{ width: 390, height: 844 }, ".sess-ctl", "sheet"],
       [{ width: 834, height: 1194 }, "nav.rail", "scrim"],
     ] as const) {
       await page.setViewportSize(size);
       await page.goto(`${CONTROL_BASE}/s/${s.harness}/${s.id}`);
       await expect(page.locator(".ctl textarea")).toBeVisible();
-      const tabbar = await centre(page, pages);
-      expect(await under(page, tabbar)).toBe("page");
+      const covered = await centre(page, pages);
+      expect(await under(page, covered)).toBe("page");
       await page.locator("[data-ctl-ask]").click();
       await expect(sheet(page)).toBeVisible();
       expect(await sheet(page).evaluate((el) => el.closest(".sess-ctl") === null)).toBe(true);
-      // Nothing of the page takes a tap beside it (the bar's ⋯, the composer), nor the tab
-      // bar or the sidebar under it: on a phone the sheet is the whole screen, edge to edge;
+      // Nothing of the page takes a tap beside it (the bar's ⋯, the composer), nor the sidebar under it: on a phone the sheet is the whole screen, edge to edge;
       // on a tablet a sheet of at most 540 in the middle, over a dim that puts it away.
       await page.evaluate(() =>
         Promise.allSettled(
@@ -277,7 +276,7 @@ test.describe("on a touch screen", () => {
         expect(box.width).toBeLessThanOrEqual(540);
         expect(Math.abs(box.x + box.width / 2 - size.width / 2)).toBeLessThanOrEqual(1);
       }
-      for (const at of [tabbar, { x: size.width - 4, y: 24 }, { x: size.width - 4, y: size.height - 120 }])
+      for (const at of [covered, { x: size.width - 4, y: 24 }, { x: size.width - 4, y: size.height - 120 }])
         expect(await under(page, at), `${at.x},${at.y} at ${size.width}`).toBe(beside);
       await sheet(page).locator("[data-hs-cancel]").click();
       await expect(sheet(page)).toHaveCount(0);

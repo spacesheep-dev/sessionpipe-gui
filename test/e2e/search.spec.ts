@@ -614,6 +614,24 @@ test.describe("search: the phone", () => {
       .first()
       .tap();
     await expect(page.getByRole("search", { name: "Find in this session" })).toBeVisible();
+    // With the tab bar hidden on compact transcripts, .hx-foot sits flush at the viewport edge.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--safe-bottom", "34px");
+      window.scrollTo(0, 120);
+    });
+    await expect(page.locator(".hx-foot")).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const f = document.querySelector(".hx-foot")!.getBoundingClientRect();
+          const bottomHit = document.elementFromPoint(f.left + f.width / 2, window.innerHeight - 2);
+          return {
+            flush: f.bottom >= window.innerHeight - 0.5 && f.bottom <= window.innerHeight + 0.5,
+            inFoot: !!bottomHit?.closest(".hx-foot"),
+          };
+        }),
+      )
+      .toEqual({ flush: true, inFoot: true });
   });
 
   test("Cancel beside the field while it is in use ends the search: the words, the keyboard, and the title and the filters back; the clear button takes a finger's 44", async ({

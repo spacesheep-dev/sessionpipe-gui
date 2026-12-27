@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+html[data-drawer] {
+  overflow: hidden;
+}
+
+.drawer-scrim,
+.drawer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+}
+.drawer-scrim {
+  background: var(--scrim);
+  touch-action: none;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.drawer {
+  --drawer-left: var(--safe-left, env(safe-area-inset-left));
+  right: auto;
+  width: min(calc(320px + var(--drawer-left)), calc(100% - var(--safe-right, env(safe-area-inset-right)) - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-top, env(safe-area-inset-top)) 8px 0 calc(8px + var(--drawer-left));
+  background: var(--chrome);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+.drawer,
+.drawer .stree-scroll {
+  touch-action: pan-y;
+}
+.drawer[data-dragging] {
+  transform: translateX(var(--drawer-x));
+  transition: none;
+}
+.drawer-scrim[data-closing],
+.drawer[data-closing] {
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-in);
+  pointer-events: none;
+}
+.drawer[data-closing] {
+  transform: translateX(-100%);
+}
+.drawer-scrim[data-closing] {
+  opacity: 0;
+}
+@starting-style {
+  .drawer {
+    transform: translateX(-100%);
+  }
+  .drawer-scrim {
+    opacity: 0;
+  }
+}
+
+.drawer-bar {
+  flex: none;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.drawer .drawer-x {
+  width: 44px;
+  height: 44px;
+}
+.drawer .stree-head {
+  margin: calc(-1 * var(--bar)) 48px 0 0;
+}
+.drawer .stree-new {
+  margin: 0;
+}
+.drawer .stree--time {
+  --time-head: 44px;
+}
+.drawer-pages {
+  display: flex;
+  flex: none;
+  border-top: var(--hairline) solid var(--line);
+  margin: 0 -8px 0 calc(-8px - var(--drawer-left));
+  padding: 0 0 var(--safe-bottom, env(safe-area-inset-bottom)) var(--drawer-left);
+  height: calc(50px + var(--safe-bottom, env(safe-area-inset-bottom)));
+}

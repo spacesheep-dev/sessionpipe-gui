@@ -97,23 +97,20 @@
     position: absolute;
     inset: -11px 0;
   }
-  /* The way on in the line under the composer or on the folded card, and Machines' Approve
-     this iPhone: a 19 px line to the eye, 45 to a finger. The line takes 5 px above, so the
-     box stops at the message field (the bar's 8 px gap and these 5); where the way on ends
-     it, 5 below too, so the box stops at the tab bar (the strip's 8 px and these 5) or at
-     Deny | Allow. Ask another agent… is drawn over the box: wrapped under the way on, it
-     keeps all of its 44 px. */
+  /* The link reaches 13 px above and below the line. Its padding plus the gap
+     keeps those taps clear of the field, the buttons and the bottom edge. */
   .ctl-foot:has(> :is(.ctl-link, .ctl-open-https)) {
-    padding-top: 5px;
+    padding-top: 9px;
   }
-  .ctl-foot:has(> :is(.ctl-link, .ctl-open-https):last-child),
+  .ctl-foot:has(> :is(.ctl-link, .ctl-open-https):last-child) {
+    padding-bottom: 5px;
+  }
   .ctl-answer-note:has(> :is(.ctl-link, .ctl-open-https)) {
     padding-block: 5px;
   }
   .ctl-link,
   .ctl-open-https,
-  .link[data-setup],
-  .ctl-ask-agent {
+  .link[data-setup] {
     position: relative;
   }
   .ctl-link::before,

@@ -1407,7 +1407,8 @@ test.describe("what else an account shows", () => {
       await page.goto(`${b.server.url}/s/claude-code/s-invoice`);
       await expect(page.getByText("Found the loop.").first()).toBeVisible();
       const foot = page.locator(".ctl-foot[data-reason='unapproved']");
-      await expect(foot).toHaveText(/^This iPhone can't send yet\.\s*Approve this iPhone\s*Ask another agent…$/);
+      await expect(foot).toHaveText(/^This iPhone can't send yet\.\s*Approve this iPhone$/);
+      await expect(page.locator(".ctl-ask [data-ctl-ask]")).toHaveAccessibleName("Ask another agent…");
       await expect(foot.getByRole("link", { name: "Approve this iPhone" })).toHaveAttribute("href", "/add-device");
       await expect(page.getByText(/doesn't trust/)).toHaveCount(0);
       // Ask another agent: nothing on it could ask, so it is the way to approve the phone.
@@ -2033,8 +2034,10 @@ test.describe("what else an account shows", () => {
       await expect(line).toHaveCount(0);
       await expect(box).toHaveValue("Run the tests first.");
       // Ask another agent: no note ahead either, and the same line while Face ID is up.
+      // At 390px with Stop showing, the inline Ask icon steps aside; open it via More actions.
       await box.fill("");
-      await page.locator("[data-ctl-ask]").click();
+      await page.locator(".main .bar [aria-label='More actions']").click();
+      await page.getByRole("menuitem", { name: "Ask another agent…" }).click();
       const sheet = page.locator("[data-handoff]");
       // All is well: the foot says nothing, and its line is there for what comes.
       await expect(sheet.locator("[data-hs-text]")).toBeVisible();

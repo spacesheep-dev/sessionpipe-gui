@@ -15,6 +15,7 @@ import {
   Fragment,
   isValidElement,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -25,7 +26,8 @@ import { useStore } from "../data/hooks";
 import { usePhoneLayout, useRegular } from "../lib/device";
 import { useStuck } from "../lib/motion";
 import { SearchInput } from "./bits";
-import { BackIcon } from "./Icons";
+import { BackIcon, SidebarToggleIcon } from "./Icons";
+import { DrawerContext } from "./SessionsDrawer";
 import { listBehind, useConnection } from "./Shell";
 
 /** The phone's subtitle line under a large title: the meta, or while the stream is down
@@ -169,6 +171,7 @@ export function PageBar({
   const bigTitle = phone && large;
   const regular = useRegular();
   const compactTitle = bigTitle && !regular;
+  const drawer = useContext(DrawerContext);
   const bar = useRef<HTMLElement>(null);
   useStuck(bigTitle && regular ? bar : null);
   const big = useRef<HTMLDivElement>(null);
@@ -197,6 +200,20 @@ export function PageBar({
       >
         <div className="bar-lead">
           {back}
+          {phone && !regular && drawer && (
+            <button
+              type="button"
+              className="icon-btn drawer-toggle"
+              data-drawer-toggle=""
+              aria-label={drawer.attention ? "Show sessions, another session needs you" : "Show sessions"}
+              aria-expanded={drawer.open}
+              aria-controls="sessions-drawer"
+              onClick={drawer.toggle}
+            >
+              <SidebarToggleIcon />
+              {drawer.attention && <span className="drawer-toggle-dot" aria-hidden="true" />}
+            </button>
+          )}
           <h1 className={`bar-title ${titleClassName}`}>{title}</h1>
           {phone ? null : <BarMeta meta={meta} connSaid={connSaid} />}
         </div>
@@ -233,7 +250,7 @@ const LIST_TITLE: Record<string, string> = {
 
 /** The chevron back to where the page was opened from. `label` names that page; a session
  *  page leaves it out and gets the list it was opened from (Shell.tsx). On a desktop the
- *  label is the tooltip; on a phone it stands beside the chevron in the tint, as iOS's
+ *  label is the tooltip; on regular touch it stands beside the chevron in the tint, as iOS's
  *  back button does, cut with an ellipsis before it reaches the title. */
 export function BackButton({ onClick, label }: { onClick: () => void; label?: string }) {
   const phone = usePhoneLayout();

@@ -60,6 +60,7 @@ const emit = () => {
 /** What the device says of a move right now (lib/transitions.ts decides with it). */
 const navEnv = () => ({
   phone: phoneLayout(),
+  drawer: document.documentElement.hasAttribute("data-drawer"),
   reduced: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
   supported: "startViewTransition" in document,
 });

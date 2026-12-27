@@ -86,6 +86,7 @@ export interface SessionMenuContext {
   under?: readonly SessionSummary[];
   /** Opened from the sidebar session tree: arrangement moves return focus to the row. */
   inTree?: boolean;
+  onOpenPage?: () => void;
   /** Inline rename handler when the surface supports editing the title in place. */
   onRename?: () => void;
   /** After a successful forget, beyond the default (close its tab, leave its page). */
@@ -114,14 +115,14 @@ export function sessionItems(s: SessionSummary, ctx: SessionMenuContext): MenuIt
   const besideFirst = phone ? getSettings().openSessions === "beside" : primary === "beside";
   const openPage: MenuItem | null = onItsPage
     ? null
-    : { label: "Open as page", action: keyFor("page"), run: () => navigate(path) };
+    : { label: "Open as page", action: keyFor("page"), run: ctx.onOpenPage ?? (() => navigate(path)) };
   const openBeside: MenuItem | null =
     isActiveTab || onItsPage
       ? null
       : {
           label: phone ? "Preview" : "Open beside",
           action: keyFor("beside"),
-          run: () => openSplit(s.key),
+          run: (phone && ctx.onOpenPage) || (() => openSplit(s.key)),
         };
   const open: MenuList = besideFirst ? [openBeside, openPage] : [openPage, openBeside];
   const kids = ctx.children ?? [];

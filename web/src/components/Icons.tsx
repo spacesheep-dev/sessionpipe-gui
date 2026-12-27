@@ -439,6 +439,15 @@ export function BackIcon({ size = 18, className }: IconProps) {
   );
 }
 
+export function AskAgentIcon({ size = 18, className }: IconProps) {
+  return (
+    <Svg size={size} vb={20} className={className}>
+      <path d="M14 8V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h.5v3L8 12h.5" />
+      <path d="M10.5 8H16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-.5v2.5l-3-2.5h-2a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Z" />
+    </Svg>
+  );
+}
+
 /** Upward send arrow for the composer. */
 export function SendIcon({ size = 16, className }: IconProps) {
   return (

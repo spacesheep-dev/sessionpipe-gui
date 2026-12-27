@@ -414,6 +414,68 @@ export function useSheetDrag(
   }, [ref, handle, enabled]);
 }
 
+/** Claim a left swipe only after it clears the tap slop. Vertical movement scrolls
+ *  the tree, and a long press gives the row its own drag. */
+export function useDrawerDrag(ref: RefObject<HTMLElement | null>, onClose: () => void, enabled: boolean): void {
+  useEffect(() => {
+    const drawer = ref.current;
+    if (!drawer || !enabled) return;
+    let start: PointerEvent | null = null;
+    let dragging = false;
+    const down = (e: PointerEvent) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      if (e.pointerType === "mouse" && e.target instanceof Element && e.target.closest("[data-tree-row]")) return;
+      start = e;
+    };
+    // A held row opens its menu before it lifts. The lift clears data-pressed
+    // in the same event that schedules React to draw data-dragging.
+    const held = () => {
+      if (!dragging) start = null;
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== start?.pointerId) return;
+      const dx = e.clientX - start.clientX;
+      if (!dragging) {
+        const dy = Math.abs(e.clientY - start.clientY);
+        if (Math.max(Math.abs(dx), dy) < 6) return;
+        if (-dx <= dy || drawer.querySelector(".stree[data-dragging], .stree [data-pressed]")) {
+          start = null;
+          return;
+        }
+        dragging = true;
+        drawer.setPointerCapture(e.pointerId);
+        drawer.dataset.dragging = "";
+      }
+      drawer.style.setProperty("--drawer-x", `${Math.min(0, dx)}px`);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== start?.pointerId) return;
+      const distance = start.clientX - e.clientX;
+      const elapsed = Math.max(1, e.timeStamp - start.timeStamp);
+      start = null;
+      if (!dragging) return;
+      dragging = false;
+      delete drawer.dataset.dragging;
+      drawer.style.removeProperty("--drawer-x");
+      if (e.type === "pointerup" && (distance > drawer.offsetWidth * 0.4 || distance / elapsed > 0.5)) onClose();
+    };
+    drawer.addEventListener("pointerdown", down);
+    drawer.addEventListener("contextmenu", held, true);
+    drawer.addEventListener("pointermove", move);
+    drawer.addEventListener("pointerup", up);
+    drawer.addEventListener("pointercancel", up);
+    return () => {
+      drawer.removeEventListener("pointerdown", down);
+      drawer.removeEventListener("contextmenu", held, true);
+      drawer.removeEventListener("pointermove", move);
+      drawer.removeEventListener("pointerup", up);
+      drawer.removeEventListener("pointercancel", up);
+      delete drawer.dataset.dragging;
+      drawer.style.removeProperty("--drawer-x");
+    };
+  }, [ref, onClose, enabled]);
+}
+
 // ----- the header that grows its hairline once content is under it -----
 
 /** Sets `data-stuck` on a sticky element while it is pinned with content scrolled under

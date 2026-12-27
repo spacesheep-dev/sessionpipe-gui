@@ -410,13 +410,13 @@ function ownPageKey(): SessionKey | null {
 export function openSession(
   key: SessionKey,
   how: OpenHow,
-  opts: { from?: Rect; hash?: string; keep?: boolean } = {},
+  opts: { from?: Rect; hash?: string; keep?: boolean; replace?: boolean } = {},
 ): void {
   const here = ownPageKey() === key;
   const way = here ? "page" : openWay(how);
   if (way === "page") {
     const over = overSettings();
-    if (!here || over) navigate(tabPath(key), { replace: over });
+    if (!here || over) navigate(tabPath(key), { replace: over || opts.replace });
     if (!opts.hash) return;
     history.replaceState(history.state, "", `${location.pathname}${location.search}${opts.hash}`);
     // The page already open reads the hash as it moves; a page just opened reads it on arrival.
