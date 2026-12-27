@@ -2,7 +2,8 @@
 // The page's title band, the first child of every `.page`: the page's one h1, a short
 // live fact beside it, the page's tools (search, filters) and actions (icon buttons, the
 // "⋯" menu) at the right. Sticky and opaque, --bar tall, its hairline in line with the
-// sidebar's and the panel's (styles/shell.css). On a phone it is a 44 px navigation bar
+// sidebar's and the panel's (styles/shell.css). Regular touch keeps the h1 beside the actions and
+// scrolls the tools underneath it. A compact phone has a 44 px navigation bar
 // over an iOS large title: the bar's own title fades in once the large one scrolls under
 // it, and the tools sit below the large title, scrolling with the page. The line under
 // the large title is the bar's subtitle slot: the page's meta, or, while the stream is
@@ -21,7 +22,8 @@ import {
 } from "react";
 import { useBehind } from "../account/current";
 import { useStore } from "../data/hooks";
-import { usePhoneLayout } from "../lib/device";
+import { usePhoneLayout, useRegular } from "../lib/device";
+import { useStuck } from "../lib/motion";
 import { SearchInput } from "./bits";
 import { BackIcon } from "./Icons";
 import { listBehind, useConnection } from "./Shell";
@@ -165,13 +167,14 @@ export function PageBar({
 }) {
   const phone = usePhoneLayout();
   const bigTitle = phone && large;
+  const regular = useRegular();
+  const compactTitle = bigTitle && !regular;
+  const bar = useRef<HTMLElement>(null);
+  useStuck(bigTitle && regular ? bar : null);
   const big = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState(!bigTitle);
+  const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    if (!bigTitle) {
-      setCollapsed(true);
-      return;
-    }
+    if (!compactTitle) return;
     const el = big.current;
     if (!el || typeof IntersectionObserver !== "function") return;
     const barH = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")) || 44;
@@ -184,12 +187,13 @@ export function PageBar({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [bigTitle]);
+  }, [compactTitle]);
   return (
     <>
       <header
+        ref={bar}
         className={`bar ${bigTitle ? "bar--large" : "bar--inline"} ${className}`}
-        data-collapsed={collapsed && phone ? "" : undefined}
+        data-collapsed={phone && (!large || (compactTitle && collapsed)) ? "" : undefined}
       >
         <div className="bar-lead">
           {back}
@@ -201,7 +205,7 @@ export function PageBar({
       </header>
       {phone && (bigTitle || meta || tools) ? (
         <div className="bar-below">
-          {bigTitle ? (
+          {compactTitle ? (
             <div className="bar-large" ref={big} aria-hidden="true">
               {title}
             </div>

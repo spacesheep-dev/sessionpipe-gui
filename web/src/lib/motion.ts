@@ -418,10 +418,10 @@ export function useSheetDrag(
 
 /** Sets `data-stuck` on a sticky element while it is pinned with content scrolled under
  *  it (a section header under the page bar), for its hairline. */
-export function useStuck(ref: RefObject<HTMLElement | null>): void {
+export function useStuck(ref: RefObject<HTMLElement | null> | null): void {
   const pageScrollRef = usePageScrollerRef();
   useEffect(() => {
-    const el = ref.current;
+    const el = ref?.current;
     if (!el) return;
     const box = pageScrollRef?.current ?? null;
     const target: EventTarget = box ?? window;
@@ -441,6 +441,7 @@ export function useStuck(ref: RefObject<HTMLElement | null>): void {
     window.addEventListener("resize", on);
     return () => {
       cancelAnimationFrame(raf);
+      el.removeAttribute("data-stuck");
       target.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
     };

@@ -792,6 +792,13 @@ test("regular Duo fits short pages and shows more sessions when the list grows",
     await page.goto(b.server.url);
     await expect(page.locator(".board .card-row").nth(6)).toBeVisible();
     const main = page.locator("main");
+    const bar = main.locator(".board > .bar--large");
+    const title = bar.locator("h1.bar-title");
+    await expect(title).toBeVisible();
+    await expect(title).toHaveCSS("opacity", "1");
+    await expect(main.locator(".board .bar-large")).toBeHidden();
+    await expect(bar).toHaveCSS("background-image", "none");
+    await expect(bar).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
     const visible = (selector: string) =>
       page.locator(selector).evaluateAll(
         (rows) =>
@@ -817,7 +824,11 @@ test("regular Duo fits short pages and shows more sessions when the list grows",
       const filter = await boxOf(page.locator(".board .search"));
       expect(filter.bottom - filter.top).toBe(36);
       expect((await boxOf(page.locator(".board .bar-filters"))).left).toBeGreaterThanOrEqual(filter.right);
-      await expect(page.locator(".board .bar-large")).toHaveCSS("font-size", "22px");
+      await expect(title).toHaveCSS("font-size", "22px");
+      const heading = await boxOf(title);
+      const actions = await boxOf(bar.locator(".bar-actions"));
+      expect(heading.right).toBeLessThanOrEqual(actions.left);
+      expect((heading.top + heading.bottom) / 2).toBeCloseTo((actions.top + actions.bottom) / 2, 0);
       await expect(page.locator(".board-view-bar .seg")).toHaveCSS("height", "32px");
       await expect(page.locator(".rail [data-tree-row]").first()).toHaveCSS("height", "36px");
       await expect(page.locator(".rail .stree-label").first()).toHaveCSS("height", "28px");
@@ -840,6 +851,13 @@ test("regular Duo fits short pages and shows more sessions when the list grows",
     await main.focus();
     for (const scrollTop of [200, 0]) {
       await main.evaluate((el, top) => (el.scrollTop = top), scrollTop);
+      if (scrollTop) {
+        await expect(bar).toHaveAttribute("data-stuck", "");
+        await expect(bar).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+      } else {
+        await expect(bar).not.toHaveAttribute("data-stuck");
+        await expect(bar).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+      }
       await page.locator(".board").evaluate((target) => {
         for (const [type, clientY] of [
           ["touchstart", 200],
@@ -1044,7 +1062,7 @@ for (const [size, insets] of REGULAR) {
           rail: box("nav.rail").right,
           glyph: box("nav.rail .nav-glyph").left,
           mark: box("nav.rail .rail-brand .mark").left,
-          title: box(".bar-large").left,
+          title: box(".bar--large .bar-title").left,
         };
       });
       expect(sides.glyph, where).toBeGreaterThanOrEqual(left + 8);
@@ -1567,7 +1585,7 @@ test("on a tablet on its side each page reads down one column: its title starts 
     ] as const) {
       await page.goto(`${b.server.url}${path}`);
       await expect(page.locator(row).first(), path).toBeVisible();
-      const title = await startOf(page.locator(".bar-large"));
+      const title = await startOf(page.locator(".bar--large .bar-title"));
       expect(Math.abs(title - (await startOf(page.locator(row)))), path).toBeLessThanOrEqual(1);
       expect(Math.abs(title - column), path).toBeLessThanOrEqual(1);
       // The bar's ground runs on from the sidebar to the window's edge.
@@ -1696,7 +1714,7 @@ for (const [size, insets] of BANDS) {
       await b.approve();
       expect(await shapeOf(page)).toEqual({ size, insets });
       await measure("Board");
-      // The gutter is inside what the band leaves: the large title starts 16 pt from it and
+      // The gutter is inside what the band leaves: the page title starts 16 pt from it and
       // a row's age ends 16 pt from it, where they are 16 pt from the window's edge without
       // one. (With the larger of the two for a margin, the age stood flush against the band.)
       // Where the window has room (the inner display turned) the sidebar stands beside the
@@ -1704,14 +1722,14 @@ for (const [size, insets] of BANDS) {
       const [, right, , band] = insets;
       const regular = (await page.locator("html").getAttribute("data-size-class")) === "regular";
       const left = regular ? await page.locator("nav.rail").evaluate((el) => el.getBoundingClientRect().right) : band;
-      const edges = await page.evaluate(() => {
+      const edges = await page.evaluate((regular) => {
         const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
         return {
-          title: box(".bar-large").left,
+          title: box(regular ? ".bar--large .bar-title" : ".bar-large").left,
           age: box("article.card .card-time").right,
           width: innerWidth,
         };
-      });
+      }, regular);
       expect(edges.title, where).toBe(left + 16);
       expect(edges.age, where).toBeLessThanOrEqual(edges.width - right - 16);
       expect(edges.age, where).toBeGreaterThan(edges.width - right - 20);

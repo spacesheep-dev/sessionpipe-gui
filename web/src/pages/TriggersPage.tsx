@@ -13,9 +13,11 @@ import type {
 } from "@shared/api";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CopyButton, HarnessGlyph, Segmented } from "../components/bits";
+import { MoreButton } from "../components/ContextMenu";
 import { PlusIcon, RefreshIcon, ShieldInfoIcon } from "../components/Icons";
 import { PageBar } from "../components/PageBar";
 import { useMachines } from "../data/hooks";
+import { useRegular } from "../lib/device";
 import { Link } from "../lib/router";
 import { buildLocalNoticeCurl, buildTriggerAddLine, type TriggerDraft } from "../lib/triggerLine";
 import {
@@ -138,6 +140,7 @@ function presetDraft(kind: "local-build" | "task-card" | "weekly-clock", receive
 }
 
 export function Triggers() {
+  const regular = useRegular();
   const machines = useMachines();
   const [snap, setSnap] = useState<LocalTriggersSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -389,13 +392,15 @@ export function Triggers() {
         meta={summaryLine}
         actions={
           <div className="triggers-bar-actions">
-            <button
-              type="button"
-              className={`btn btn--sm ${pane === "notice" ? "btn--accent" : ""}`}
-              onClick={() => setPane("notice")}
-            >
-              Send notice
-            </button>
+            {!regular && (
+              <button
+                type="button"
+                className={`btn btn--sm ${pane === "notice" ? "btn--accent" : ""}`}
+                onClick={() => setPane("notice")}
+              >
+                Send notice
+              </button>
+            )}
             <button
               type="button"
               className={`btn btn--sm ${pane === "builder" ? "btn--accent" : "btn--primary"}`}
@@ -403,27 +408,41 @@ export function Triggers() {
             >
               <PlusIcon /> New rule
             </button>
-            {snap?.on ? (
-              <button
-                type="button"
-                className="btn btn--sm"
-                disabled={busy}
-                onClick={handleTurnOff}
-                title="Stop all trigger rules on this computer immediately"
-              >
-                Turn off
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="btn btn--sm btn--icon"
-              disabled={loading}
-              onClick={() => void load()}
-              aria-label="Refresh triggers"
-              title="Refresh"
-            >
-              <RefreshIcon />
-            </button>
+            {regular ? (
+              <MoreButton
+                label="Trigger actions"
+                title={() => "Triggers"}
+                build={() => [
+                  { label: "Send notice", run: () => setPane("notice") },
+                  { label: "Refresh", disabled: loading, run: load },
+                  snap?.on && { label: "Turn off", danger: true, disabled: busy, run: handleTurnOff },
+                ]}
+              />
+            ) : (
+              <>
+                {snap?.on ? (
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    disabled={busy}
+                    onClick={handleTurnOff}
+                    title="Stop all trigger rules on this computer immediately"
+                  >
+                    Turn off
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn--sm btn--icon"
+                  disabled={loading}
+                  onClick={() => void load()}
+                  aria-label="Refresh triggers"
+                  title="Refresh"
+                >
+                  <RefreshIcon />
+                </button>
+              </>
+            )}
           </div>
         }
       />
