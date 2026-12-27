@@ -136,21 +136,6 @@ test.describe("Compact sessions drawer", { tag: "@webkit" }, () => {
       });
       expect(phases).toEqual(["idle", "idle", "idle"]);
     }
-    if (browserName === "chromium") {
-      // CDP sends real touch input, including the browser's pan-y gesture arbitration.
-      const cdp = await bed.context.newCDPSession(page);
-      const row = (await notes(page).boundingBox())!;
-      const y = row.y + row.height / 2;
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 280, y }] });
-      for (let x = 260; x >= 80; x -= 20) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await cdp.detach();
-      await closed(page);
-      await expect(page).toHaveURL(`${bed.server.url}/`);
-      await open(page);
-    }
     await page.mouse.move(290, 410);
     await page.mouse.down();
     await page.mouse.move(100, 410, { steps: 8 });
@@ -158,6 +143,22 @@ test.describe("Compact sessions drawer", { tag: "@webkit" }, () => {
     await page.mouse.up();
     await closed(page);
     await expect(toggle(page)).toBeFocused();
+    if (browserName === "chromium") {
+      await open(page);
+      // CDP sends real touch input, including the browser's pan-y gesture arbitration.
+      const cdp = await bed.context.newCDPSession(page);
+      const row = (await notes(page).boundingBox())!;
+      const y = row.y + row.height / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 280, y, id: 1 }] });
+      for (let x = 260; x >= 80; x -= 20) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+      await closed(page);
+      await expect(page).toHaveURL(`${bed.server.url}/`);
+      await expect(toggle(page)).toBeFocused();
+    }
   });
 
   test("dragging a held session to the left moves the row alone", async ({ bed }) => {
