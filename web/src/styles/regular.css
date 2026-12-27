@@ -177,12 +177,61 @@ html[data-size-class="regular"] .icon-btn.compose-btn--phone {
   display: none;
 }
 
-/* The page beside the sidebar has the system's band at its right alone: its bar's title
-   and "N new" stand in the middle of what that leaves. */
+/* The sidebar and the page share a single 44 pt row. Keep the page ground opaque
+   under the safe area, drawing a separator only when rows pass underneath. */
+html[data-size-class="regular"] .bar--large {
+  flex-wrap: nowrap;
+}
+html[data-size-class="regular"] .main .bar.bar--large,
+html[data-size-class="regular"] .main .session > .sess-bar {
+  background: var(--bg);
+  box-shadow: none;
+  border-bottom-color: transparent;
+}
+html[data-size-class="regular"] :is(.machines, .usage, .connect) > .bar--large {
+  margin-bottom: -16px;
+}
+html[data-size-class="regular"] .main .page--grouped > .bar--large {
+  background: var(--grouped-ground);
+}
+html[data-size-class="regular"] .main .bar--large[data-stuck],
+html[data-size-class="regular"] .main .session > .sess-bar {
+  border-bottom-color: var(--line);
+}
+html[data-size-class="regular"] .bar--large .bar-title {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  opacity: 1;
+  font-family: var(--font-display);
+  font-size: max(22px, 1.25rem);
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+html[data-size-class="regular"] .main .bar--large .bar-actions .btn {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  color: var(--tint-fg);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-size-class="regular"] .main .bar--large .bar-actions .btn:active:not(:disabled) {
+  background: var(--press);
+  box-shadow: none;
+}
+html[data-size-class="regular"] .boot .bar-below,
+html[data-size-class="regular"] .bar--large + .bar-below:empty,
+html[data-size-class="regular"] .inbox .bar-tools:where(:has(> .bar-filters:empty)),
+html[data-size-class="regular"] .inbox .bar-below:not(:has(.bar-sub, .bar-filters > *)) {
+  display: none;
+}
+
+/* Only the right band remains beside the sidebar. The detail title and "N new" stand in the middle of what that leaves. */
 html[data-size-class="regular"] .main > .page > .bar {
   --bar-room: calc(100% - var(--safe-right, env(safe-area-inset-right)));
 }
-html[data-size-class="regular"] .main > .page > :is(.bar--inline, .bar--large) .bar-title,
+html[data-size-class="regular"] .main > .page > .bar--inline .bar-title,
 html[data-size-class="regular"] .main > .session > .sess-ctl > .sess-new {
   left: calc(50% - var(--safe-right, env(safe-area-inset-right)) / 2);
 }
@@ -218,7 +267,7 @@ html[data-size-class="regular"] .sess-ctl {
   bottom: var(--kb, 0px);
   padding-bottom: max(8px, calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)) - var(--kb, 0px)));
 }
-html[data-size-class="regular"] .turn-head {
+html[data-size-class="regular"] :is(.turn-head, .sx-day, .sx-progress, .hx-find) {
   top: calc(var(--bar) + var(--safe-top, env(safe-area-inset-top)) + var(--hairline));
 }
 html[data-size-class="regular"] .qs-scrim {
@@ -355,6 +404,8 @@ html[data-size-class="regular"] {
   overscroll-behavior: contain;
 }
 html[data-size-class="regular"] .main {
+  /* Keep absolutely positioned accessibility labels inside the pane scroller. */
+  position: relative;
   container-type: inline-size;
   --column-in: max(0px, (100cqi - var(--measure-read)) / 2);
 }
@@ -372,6 +423,7 @@ html[data-size-class="regular"] .main > .page:not(.session) > .bar {
 /* And a session's line under its bar (its machine and folder) starts where Back and the
    messages do. */
 html[data-size-class="regular"] .main > .session > .bar-below {
+  margin-top: 8px;
   padding-inline: var(--column-in);
 }
 /* Settings spans the safe width. Only the section beside its tabs needs a reading measure. */
@@ -416,7 +468,7 @@ html[data-size-class="regular"] .rail-icons {
 html[data-size-class="regular"] .rail-nav.rail-nav--pad {
   flex: none;
   overflow: visible;
-  padding: 0 0 4px;
+  padding: 8px 0 4px;
 }
 html[data-size-class="regular"] .rail-nav--pad .more {
   display: contents;
@@ -471,15 +523,57 @@ html[data-size-class="regular"] .usage-line .glance-line {
   font-size: var(--text-md);
 }
 
-html[data-size-class="regular"] .bar-large {
-  font-size: max(22px, 1.25rem);
-}
-html[data-size-class="regular"] :is(.board, .inbox) .bar-below {
-  gap: 6px;
-}
-html[data-size-class="regular"] :is(.board, .inbox) .bar-sub {
+/* Undo the compact title's negative margins. Metadata stays with its title,
+   while fields and the first section start a full gutter below the row. */
+html[data-size-class="regular"] .page > .bar--large + .bar-below,
+html[data-size-class="regular"] .bar--large + .bar-below .bar-sub,
+html[data-size-class="regular"] .sx--phone .sx-phonefield {
   margin-top: 0;
 }
+html[data-size-class="regular"] .page > .bar--large + .bar-below:where(:has(.bar-sub)) {
+  margin-block: -8px;
+}
+
+/* These two workbenches scroll their lists internally. Their rows supply the
+   gutter, so reserve only the system bands around the workspace. */
+html[data-size-class="regular"] .main:has(> :is(.skills-page, .triggers-page)) {
+  padding: 0 var(--inset-r) var(--safe-bottom, env(safe-area-inset-bottom)) 0;
+}
+html[data-size-class="regular"] .main > :is(.skills-page, .triggers-page) {
+  height: 100%;
+  gap: 16px;
+  padding-inline: 0;
+}
+html[data-size-class="regular"] .main > :is(.skills-page, .triggers-page) > .bar.bar--large {
+  margin: 0;
+  padding-inline: var(--gutter);
+}
+html[data-size-class="regular"] .main > :is(.skills-page, .triggers-page) > .bar-below {
+  padding-inline: var(--gutter);
+}
+html[data-size-class="regular"] .triggers-subbar .seg {
+  grid-auto-columns: auto;
+}
+html[data-size-class="regular"] .triggers-subbar .seg-opt {
+  height: auto;
+  min-height: var(--tap);
+  white-space: normal;
+  text-align: center;
+}
+html[data-size-class="regular"] .skills-inspector {
+  inset-block: var(--safe-top, env(safe-area-inset-top)) var(--safe-bottom, env(safe-area-inset-bottom));
+  right: var(--inset-r);
+}
+
+/* The sidebar takes part of the viewport even in portrait. Size long session
+   links and the phone setup instructions against the space that remains. */
+html[data-size-class="regular"] .rv-table td:first-child .rv-link {
+  max-width: calc(100cqi - 160px);
+}
+html[data-size-class="regular"] .ph-row {
+  flex-wrap: wrap;
+}
+
 html[data-size-class="regular"] .board .bar-tools {
   align-items: center;
 }
