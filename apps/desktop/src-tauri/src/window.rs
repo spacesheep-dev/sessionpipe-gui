@@ -69,6 +69,7 @@ pub fn features() -> Vec<&'static str> {
         // Only macOS has a notifier (macos/notify.rs). Elsewhere app_notify_* answer
         // "denied", so the page would show a switch that can only be refused.
         f.push("notifications");
+        f.push("speech");
     }
     if cfg!(feature = "identity") {
         f.push("signer");
@@ -391,6 +392,7 @@ mod tests {
             features().contains(&"notifications"),
             cfg!(target_os = "macos")
         );
+        assert_eq!(features().contains(&"speech"), cfg!(target_os = "macos"));
         assert!(features().contains(&"tray"));
         assert!(features().contains(&"appIcon"));
     }

@@ -6,6 +6,7 @@
   "permissions": [
     "core:event:default",
     "identity:default",
+    "speech:default",
     "notification:allow-is-permission-granted",
     "barcode-scanner:allow-check-permissions",
     "barcode-scanner:allow-request-permissions",

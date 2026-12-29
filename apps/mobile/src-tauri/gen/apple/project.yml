@@ -80,6 +80,8 @@ targets:
         # The QR scanner (tauri-plugin-barcode-scanner refuses to scan without this key).
         NSCameraUsageDescription: sessionpipe uses the camera to read your computer's code and to take photos you send to a session.
         NSFaceIDUsageDescription: Face ID signs what you send to your computers, so only you can.
+        NSMicrophoneUsageDescription: sessionpipe uses your microphone for voice dictation into agent sessions.
+        NSSpeechRecognitionUsageDescription: sessionpipe uses Apple Speech Recognition to transcribe your voice dictation into text.
         NSBonjourServices: [_sessionpipe._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -109,11 +111,13 @@ targets:
     dependencies:
       - framework: libapp.a
         embed: false
+      - sdk: AVFoundation.framework
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: Security.framework
+      - sdk: Speech.framework
       - sdk: UIKit.framework
       - sdk: WebKit.framework
     preBuildScripts:

@@ -35,6 +35,10 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID signs what you send to your computers, so only you can.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>sessionpipe uses your microphone for voice dictation into agent sessions.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>sessionpipe uses Apple Speech Recognition to transcribe your voice dictation into text.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>sessionpipe uses the camera to read your computer's code and to take photos you send to a session.</string>
 	<key>NSLocalNetworkUsageDescription</key>

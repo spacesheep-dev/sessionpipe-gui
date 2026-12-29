@@ -80,10 +80,11 @@ fn csp_matches_the_spec_and_no_global_tauri() {
 
 /// The macOS release ships the Touch ID signer (`--features identity`), and only the macOS
 /// one: Linux and Windows build without it. Its Secure Enclave keys and login-keychain items
-/// need no entitlement (checked with a Developer ID, hardened-runtime build), so
-/// Entitlements.plist stays empty and the app needs no provisioning profile.
+/// need no entitlement, so Entitlements.plist carries only `com.apple.security.device.audio-input`
+/// (standard Hardened Runtime microphone access for Apple Speech dictation, needing no
+/// provisioning profile), and Info.plist carries the matching usage descriptions.
 #[test]
-fn the_macos_release_carries_the_signer_and_no_entitlement() {
+fn the_macos_release_carries_the_signer_and_audio_input_entitlement_only() {
     let read =
         |p: &str| std::fs::read_to_string(dir().join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let wf = read("../../../.github/workflows/desktop-release.yml");
@@ -101,7 +102,18 @@ fn the_macos_release_carries_the_signer_and_no_entitlement() {
     let plist = read("Entitlements.plist").replace("\r\n", "\n");
     let dict = &plist[plist.find("<dict>").unwrap()..];
     assert!(
-        dict.starts_with("<dict>\n</dict>"),
-        "Entitlements.plist names an entitlement"
+        dict.starts_with(
+            "<dict>\n\t<key>com.apple.security.device.audio-input</key>\n\t<true/>\n</dict>"
+        ),
+        "Entitlements.plist must contain only com.apple.security.device.audio-input"
+    );
+    let info = read("Info.plist").replace("\r\n", "\n");
+    assert!(
+        info.contains("<key>NSMicrophoneUsageDescription</key>"),
+        "Info.plist missing NSMicrophoneUsageDescription"
+    );
+    assert!(
+        info.contains("<key>NSSpeechRecognitionUsageDescription</key>"),
+        "Info.plist missing NSSpeechRecognitionUsageDescription"
     );
 }

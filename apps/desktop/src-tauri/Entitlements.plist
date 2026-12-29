@@ -2,15 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Hardened runtime entitlements for sessionpipe (Developer ID, outside the Mac App Store).
-  Deliberately empty: no get-task-allow (no debugger attach in a release), no
-  disable-library-validation, no JIT (WebKit's JIT runs in Apple's WebContent process, not
-  ours), no sandbox. Device keys live in the login keychain (NATIVE-SPEC §5.3), which needs
-  no keychain-access-groups entitlement and so no provisioning profile. The release ships
-  the Touch ID signer; checked 2026-10-27 with a Developer ID, hardened-runtime build and
-  this file: Secure Enclave keys made with and without .userPresence, a signature, and the
-  login keychain's add, read and delete all work.
+  Only com.apple.security.device.audio-input is set (a standard Hardened Runtime entitlement
+  for microphone dictation via Apple Speech, needing no provisioning profile): no
+  get-task-allow (no debugger attach in a release), no disable-library-validation, no JIT
+  (WebKit's JIT runs in Apple's WebContent process, not ours), no sandbox. Device keys live
+  in the login keychain (NATIVE-SPEC §5.3), which needs no keychain-access-groups entitlement
+  and so no provisioning profile. The release ships the Touch ID signer; checked 2026-10-27
+  with a Developer ID, hardened-runtime build: Secure Enclave keys made with and without
+  .userPresence, a signature, and the login keychain's add, read and delete all work.
 -->
 <plist version="1.0">
 <dict>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

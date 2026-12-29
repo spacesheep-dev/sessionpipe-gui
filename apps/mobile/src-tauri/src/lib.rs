@@ -524,7 +524,7 @@ mod notifications {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let entry = now_ms();
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(sp_speech::init());
     // The signer: sp-identity on iOS (registered in setup, with the Hub); the status-only
     // stand-in elsewhere (identity.rs).
     #[cfg(not(target_os = "ios"))]
