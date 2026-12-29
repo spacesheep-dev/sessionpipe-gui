@@ -26,6 +26,7 @@ export type Feature =
   | "vibrancy"
   | "haptics"
   | "scanner"
+  | "speech"
   /** The `acct_*` commands are here, and a spacesheep account can be the receiver. */
   | "account"
   /** The shell takes the page's needs-you list for an account (`acct_needs`). */
@@ -67,6 +68,7 @@ const FEATURES: readonly string[] = [
   "vibrancy",
   "haptics",
   "scanner",
+  "speech",
   "account",
   "account-needs",
 ];

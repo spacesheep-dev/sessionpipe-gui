@@ -52,8 +52,9 @@ import {
 } from "../control/Attachments";
 import type { AnswerOut } from "../control/answers";
 import { httpsHere, wrongOriginHere, wrongOriginHref } from "../control/api";
-
+import { DictateButton, DictationTray, useDictation } from "../control/Dictation";
 import { deviceWords, setupLabel, signerKind, signerLabel } from "../control/signer";
+import { mergeTranscript } from "../control/speech";
 import { PHONE_HTTP_WORDS, plainHttpHere } from "../control/webauthn";
 import { receiptWords } from "../control/words";
 import { answerLate, useAnswerClock } from "../lib/answerWindow";
@@ -481,11 +482,15 @@ export function ControlStrip({
   onDraft,
 }: ControlStripProps) {
   const [text, setText] = useState(() => readDraft(session.key));
+  const textNow = useRef(text);
+  textNow.current = text;
   // The same strip shown for another session takes that session's own draft.
   const [draftOf, setDraftOf] = useState(session.key);
   if (draftOf !== session.key) {
     setDraftOf(session.key);
-    setText(readDraft(session.key));
+    const nextDraft = readDraft(session.key);
+    textNow.current = nextDraft;
+    setText(nextDraft);
   }
   const [busy, setBusy] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -501,18 +506,6 @@ export function ControlStrip({
     const t = window.setTimeout(() => writeDraft(session.key, text), 300);
     return () => window.clearTimeout(t);
   }, [session.key, text]);
-  // "Edit and send again" on a message that didn't make it: its words come back here;
-  // the Files drawer's "Put in composer" adds its review under what is already typed.
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ key: string; text: string; append?: boolean }>).detail;
-      if (d?.key !== session.key) return;
-      setText((cur) => (d.append && cur.trim() ? `${cur.replace(/\s+$/, "")}\n\n${d.text}` : d.text));
-      requestAnimationFrame(() => field.current?.focus());
-    };
-    window.addEventListener("sp:compose", on);
-    return () => window.removeEventListener("sp:compose", on);
-  }, [session.key]);
   const paired = !!control;
   const phone = usePhoneLayout();
   const touch = useTouchKeys();
@@ -622,16 +615,46 @@ export function ControlStrip({
   const review = open.find(
     (a) => isPlanReview(a) && answerable(a) && !late(a) && answers?.[a.attentionId]?.status !== "closed",
   );
-  const tooLong = text.trim().length > NOTE_MAX;
-  // Approve plan carries no note (an allow reaches Claude Code with none), so while the
-  // composer holds one it waits: the words would otherwise stay behind as the next prompt.
-  const noted = !!review && !!text.trim();
   // A prompt whose card says why it can't be answered from here (`offWhy`): one that is not
   // late, waiting in a terminal, a question, or answered already.
   const asks = open.some((a) => answerable(a) && !isQuestion(a) && !late(a) && !answers?.[a.attentionId]);
   // Inside the hour a new device waits, with such a prompt: the card says the hour, once,
   // with the way to answer it on spacesheep, and the line under the field does not.
   const hourOnCard = paired && !!blockedSays && !wrong && asks;
+  // The phone, unpaired, not approved or inside the hour, with a prompt to answer: one state,
+  // one sentence (on the card), and no composer. A desktop keeps its field and the line under
+  // it, and so does the phone where every prompt is late: that card says only that it is too late.
+  const folded = phone && asks && ((((!paired && !catching) || approve) && !blocked) || hourOnCard);
+  const dictation = useDictation({
+    enabled: enabled && !busy && !folded,
+    resetKey: session.key,
+    onCommit: (chunk) => {
+      const next = mergeTranscript(textNow.current, chunk);
+      textNow.current = next;
+      setText(next);
+      tellDraft(draftWith(next));
+      keepTab(session.key);
+    },
+  });
+  // "Edit and send again" on a message that didn't make it: its words come back here;
+  // the Files drawer's "Put in composer" adds its review under what is already typed.
+  const cancelDictation = dictation.cancel;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ key: string; text: string; append?: boolean }>).detail;
+      if (d?.key !== session.key) return;
+      cancelDictation();
+      setText((cur) => (d.append && cur.trim() ? `${cur.replace(/\s+$/, "")}\n\n${d.text}` : d.text));
+      requestAnimationFrame(() => field.current?.focus());
+    };
+    window.addEventListener("sp:compose", on);
+    return () => window.removeEventListener("sp:compose", on);
+  }, [session.key, cancelDictation]);
+  const effectiveText = dictation.interim ? mergeTranscript(text, dictation.interim) : text;
+  const tooLong = effectiveText.trim().length > NOTE_MAX;
+  // Approve plan carries no note (an allow reaches Claude Code with none), so while the
+  // composer holds one it waits: the words would otherwise stay behind as the next prompt.
+  const noted = !!review && !!effectiveText.trim();
   // One reason at a time, most fundamental first (the wrong address or an insecure page
   // come before pairing, which needs the right address too), each with its one way out; none when
   // sending simply works (the composer then carries no caption at all).
@@ -789,10 +812,6 @@ export function ControlStrip({
       };
     return null;
   })();
-  // The phone, unpaired, not approved or inside the hour, with a prompt to answer: one state,
-  // one sentence (on the card), and no composer. A desktop keeps its field and the line under
-  // it, and so does the phone where every prompt is late: that card says only that it is too late.
-  const folded = phone && asks && ((((!paired && !catching) || approve) && !blocked) || hourOnCard);
   // A card note's sentence and its way on: on the phone the link takes a line of its own;
   // wider, it follows a "·" that never starts a line.
   const withWay = (sentence: string, way: ReactNode): ReactNode =>
@@ -855,9 +874,10 @@ export function ControlStrip({
       </Link>,
     )
   ) : null;
+  const hasText = !!text.trim() || !!dictation.interim.trim();
   const canSend = review
-    ? enabled && !busy && !!text.trim() && !tooLong && answers?.[review.attentionId]?.status !== "sent"
-    : enabled && !busy && !att.failed && (!!text.trim() || att.items.length > 0);
+    ? enabled && !busy && hasText && !tooLong && answers?.[review.attentionId]?.status !== "sent"
+    : enabled && !busy && !att.failed && (hasText || att.items.length > 0);
   // While a picture didn't upload nothing is sent: Send says what to do about it.
   const sendBlocked = !review && enabled ? att.failed : null;
 
@@ -875,15 +895,34 @@ export function ControlStrip({
       .finally(() => setBusy(null));
   };
   // Keep planning with what the composer says; once it went, the composer is clear again.
-  const keep = (id: string, attentionId: string) =>
-    run(id, keepPlanning(attentionId, text), () => {
+  const keep = (id: string, attentionId: string, body?: string) => {
+    let noteText = body;
+    if (noteText === undefined) {
+      const pending = dictation.finish();
+      noteText = pending ? mergeTranscript(text, pending) : text;
+      if (pending) {
+        textNow.current = noteText;
+        setText(noteText);
+        tellDraft(draftWith(noteText));
+      }
+    }
+    run(id, keepPlanning(attentionId, noteText), () => {
       setText("");
       writeDraft(session.key, "");
     });
+  };
   const sendText = () => {
+    if (!canSend) return;
+    const pending = dictation.finish();
+    const merged = pending ? mergeTranscript(text, pending) : text;
+    if (pending) {
+      textNow.current = merged;
+      setText(merged);
+      tellDraft(draftWith(merged));
+    }
     // The press is Send's, so its own spinner says it, not Keep planning's.
-    if (review) return canSend ? keep("prompt", review.attentionId) : undefined;
-    const t = text.trim();
+    if (review) return keep("prompt", review.attentionId, merged);
+    const t = merged.trim();
     if (!t && att.items.length === 0) return;
     // What is signed: the message and its pictures, as files or as the block of paths (null
     // while an upload runs or one failed).
@@ -1097,6 +1136,7 @@ export function ControlStrip({
       {!folded && (
         <div className="ctl-field">
           <AttachmentTray att={att} />
+          <DictationTray dictation={dictation} />
           <div className="ctl-ask">
             {att.offered && (
               <AttachButton
@@ -1122,6 +1162,7 @@ export function ControlStrip({
               rows={1}
               enterKeyHint={touch ? "enter" : "send"}
             />
+            <DictateButton dictation={dictation} disabled={!enabled || !!busy} />
             {phone && offer && (
               <button
                 type="button"
