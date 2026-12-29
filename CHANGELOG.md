@@ -6,6 +6,16 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.13] - 2026-12-30
+
+### Added
+
+- **Voice-to-text dictation in chat composers and native Apple apps.** Added a microphone
+  dictation button and live interim transcript tray to the session composer (`ControlStrip`)
+  and `NewSessionSheet` on desktop and mobile, using the shared `sp-speech` Apple
+  `SFSpeechRecognizer` Tauri plugin in the macOS and iOS apps and falling back to the
+  browser Web Speech API on the web (#329).
+
 ## [0.9.12] - 2026-12-27
 
 ### Added
@@ -2801,7 +2811,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.12...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.13...HEAD
+[0.9.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.9...v0.9.10
