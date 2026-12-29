@@ -912,7 +912,8 @@ export function ControlStrip({
     });
   };
   const sendText = () => {
-    if (!canSend) return;
+    // The press is Send's, so its own spinner says it, not Keep planning's.
+    if (review) return canSend ? keep("prompt", review.attentionId) : undefined;
     const pending = dictation.finish();
     const merged = pending ? mergeTranscript(text, pending) : text;
     if (pending) {
@@ -920,8 +921,6 @@ export function ControlStrip({
       setText(merged);
       tellDraft(draftWith(merged));
     }
-    // The press is Send's, so its own spinner says it, not Keep planning's.
-    if (review) return keep("prompt", review.attentionId, merged);
     const t = merged.trim();
     if (!t && att.items.length === 0) return;
     // What is signed: the message and its pictures, as files or as the block of paths (null
