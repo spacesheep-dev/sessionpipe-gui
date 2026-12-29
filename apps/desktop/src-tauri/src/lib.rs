@@ -70,6 +70,7 @@ pub fn run() {
     lifecycle::logging::install();
 
     let builder = lifecycle::plugins(tauri::Builder::default())
+        .plugin(sp_speech::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

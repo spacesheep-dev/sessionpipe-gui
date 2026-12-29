@@ -23,6 +23,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-dialog = "2"
 sp-receivers = { path = "../../crates/sp-receivers" }
+sp-speech = { path = "../../crates/sp-speech" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["sync", "time"] }

@@ -144,6 +144,9 @@ impl ShellInfo {
             features.push("account");
             features.push("account-needs");
         }
+        if matches!(os, Os::Ios) {
+            features.push("speech");
+        }
         ShellInfo {
             v: 1,
             platform: os.name(),
@@ -364,7 +367,7 @@ mod tests {
         assert_eq!(
             v,
             serde_json::json!({
-                "v": 1, "platform": "ios", "appVersion": "0.2.0", "features": ["notifications", "signer", "haptics", "scanner", "account", "account-needs"],
+                "v": 1, "platform": "ios", "appVersion": "0.2.0", "features": ["notifications", "signer", "haptics", "scanner", "account", "account-needs", "speech"],
                 "receiver": { "id": "abcdefghij", "name": "studio-mac", "origin": "http://127.0.0.1:7823", "local": true },
                 "rxBase": "rx://localhost/abcdefghij"
             })
@@ -499,6 +502,16 @@ mod tests {
                 .features
                 .contains(&"scanner"));
         }
+    }
+
+    #[test]
+    fn native_speech_is_advertised_on_ios_only() {
+        assert!(ShellInfo::new(Os::Ios, "0.2.0", None)
+            .features
+            .contains(&"speech"));
+        assert!(!ShellInfo::new(Os::Android, "0.2.0", None)
+            .features
+            .contains(&"speech"));
     }
 
     #[test]

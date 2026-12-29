@@ -25,6 +25,9 @@ http = "1"
 tokio = { version = "1", features = ["sync", "time"] }
 # The network: shell's crate, shared with the Mac app (receivers, rx:, streams, needs-you).
 sp-receivers = { path = "../../crates/sp-receivers" }
+# Native Apple speech recognition on iOS; UnsupportedBackend on Android/host so the
+# capability (`speech:default`) resolves everywhere.
+sp-speech = { path = "../../crates/sp-speech" }
 # Local notifications (used on iOS; a dependency everywhere so the capability resolves in
 # host `cargo test`).
 tauri-plugin-notification = "2.7"

@@ -31,5 +31,9 @@
 	     page forces Light or Dark, and the bar's text flips with it. -->
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>sessionpipe uses your microphone for voice dictation into agent sessions.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>sessionpipe uses Apple Speech Recognition to transcribe your voice dictation into text.</string>
 </dict>
 </plist>

@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Voice-to-text dictation (control/Dictation.tsx): the mic icon button inside a composer
+   and the live interim / error tray sitting above or below the textarea. Neutrals only,
+   matching tokens.css and attachments.css: --needs orange stays reserved for needs-you
+   and focus rings. */
+
+.dict-btn {
+  color: var(--fg-3);
+}
+
+.dict-tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px 6px 12px;
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--bg-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--lh);
+}
+.ctl-field > .dict-tray {
+  border-radius: var(--radius-inner) var(--radius-inner) 0 0;
+}
+.ctl-field > .att + .dict-tray {
+  border-top: var(--hairline) solid var(--line);
+  border-radius: 0;
+}
+
+.dict-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dict-dot {
+    animation: breathe 1.6s var(--ease-inout) infinite;
+  }
+}
+
+.dict-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 4.5em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
+}
+.dict-text--placeholder {
+  color: var(--fg-3);
+}
+
+.dict-tray--err {
+  background: var(--bg-2);
+}
+.dict-tray--err .dict-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--err);
+}
+
+.dict-x.icon-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--fg-3);
+}
+@media (pointer: coarse) {
+  .dict-x.icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}

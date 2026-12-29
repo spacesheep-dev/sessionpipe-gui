@@ -3551,6 +3551,7 @@ dependencies = [
  "serde_json",
  "sp-identity",
  "sp-receivers",
+ "sp-speech",
  "tauri",
  "tauri-build",
  "tauri-plugin-deep-link",
@@ -3717,6 +3718,17 @@ dependencies = [
  "sha2",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "sp-speech"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "apps/crates/sp-receivers/**"
+      - "apps/crates/sp-speech/**"
       - "web/src/native/**"
       - ".github/workflows/mobile.yml"
   workflow_dispatch:

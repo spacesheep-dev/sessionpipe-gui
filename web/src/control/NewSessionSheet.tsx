@@ -69,6 +69,7 @@ import {
 import { ControlError, controlApi, wrongOriginHere } from "./api";
 import { uuid } from "./bytes";
 import { type CommandFields, sendCommand } from "./command";
+import { DictateButton, DictationTray, useDictation } from "./Dictation";
 import {
   folderChoices,
   formatFolder,
@@ -109,6 +110,7 @@ import { firstMessage, type ProjectExcerpt, projectExcerpt } from "./projectCont
 import { keepSentPicture } from "./sentPictures";
 import { HEIC_FILE_NOTE, pictureType, SHRINKING_WORDS, ShrinkRefused, type Shrunk, shrinkImage } from "./shrink";
 import { canSign, isCancel, setupLabel, signerKind, signHint, tapWords } from "./signer";
+import { mergeTranscript } from "./speech";
 import { machineBlocked, startGate } from "./startGate";
 import { nounFor, spacesheepName, uploadWords } from "./uploadWords";
 import { notSentWords, PERMISSION_LABEL } from "./words";
@@ -386,6 +388,14 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   // This device isn't approved: nothing on the form could start anywhere, so the sheet is
   // the way to approve it (the draft is kept as it is, for when it can).
   const unapproved = listed.some((x) => why(x)?.kind === "approve");
+  // No machine paired here yet: nothing to fill in, one way on (Connect pairs one).
+  const noMachine = !!snapshotAt && !listed.some((x) => x.control);
+  // Nothing to fill in: no machine, or nothing on the form could start (not approved).
+  const form = !noMachine && !unapproved;
+  const dictation = useDictation({
+    enabled: !busy && !closing && form && !gate,
+    onCommit: (chunk) => setText((prev) => mergeTranscript(prev, chunk, { maxLength: TEXT_MAX })),
+  });
   const harnesses = c?.harnesses ?? [];
   const opts = harness ? c?.start?.[harness] : undefined;
   // On an inherit machine the default ("As your own sessions") is one of the choices.
@@ -687,6 +697,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     ...[...candidates.values()].filter((x) => !eligible.some((y) => y.key === x.key)),
   ].slice(0, 5);
   const combined = firstMessage(text, eligible);
+  const effectiveText = dictation.interim ? mergeTranscript(text, dictation.interim, { maxLength: TEXT_MAX }) : text;
+  const effectiveCombined = dictation.interim ? firstMessage(effectiveText, eligible) : combined;
   // ----- start -----
   const canStart =
     !!m &&
@@ -696,8 +708,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     !!harness &&
     harnesses.includes(harness) &&
     folderCheck.ok &&
-    !!text.trim() &&
-    combined.length <= TEXT_MAX &&
+    (!!text.trim() || !!dictation.interim.trim()) &&
+    effectiveCombined.length <= TEXT_MAX &&
     !uploading &&
     !fileErrors &&
     (takesFiles || files.length === 0) &&
@@ -742,12 +754,25 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     if (!canStart || !m || !c || !rp || !harness || !folderCheck.ok) return;
     // A held start's confirm is on its way: a second press would be a second session.
     if (held.confirming()) return;
+    const pending = dictation.finish();
+    const merged = pending ? mergeTranscript(text, pending, { maxLength: TEXT_MAX }) : text;
+    if (pending) setText(merged);
+    const messageText = firstMessage(merged, eligible);
+    if (!messageText || messageText.length > TEXT_MAX) return;
     setBusy(true);
     setError(null);
     held.drop();
     const sid = uuid();
     const kept = files.flatMap((f) => (f.entry ? [f.entry] : []));
-    const keyAtSend = sheetKey;
+    const keyAtSend = JSON.stringify([
+      machine,
+      harness,
+      folder,
+      permission,
+      model,
+      messageText,
+      files.map((f) => f.key),
+    ]);
     const sent: Sent = {
       machine: m.name,
       machineId: c.machineId,
@@ -758,7 +783,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     const fields: CommandFields = {
       kind: "start",
       session: sessionKey(harness, sid),
-      text: combined,
+      text: messageText,
       cwd: folderCheck.path,
       // Only what this machine's hello advertised (CONTROL.md §2): an older daemon
       // ignores a field it does not know and would run at its own mode.
@@ -805,6 +830,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   };
 
   const discard = () => {
+    dictation.cancel();
     if (!target.projectKey) saveDraft(null);
     setText("");
     for (const stop of stops.current.values()) stop.abort();
@@ -827,7 +853,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     if (gate?.kind === "machine") return { text: gate.long, approve: gate.approve };
     if (!harness) return { text: harnesses.length ? "Choose an agent" : `${m.name} hasn't said which agents it runs.` };
     if (!folderCheck.ok) return { text: folderCheck.reason };
-    if (combined.length > TEXT_MAX) return { text: "Shorten the message or remove an excerpt.", tone: "err" };
+    if (effectiveCombined.length > TEXT_MAX) return { text: "Shorten the message or remove an excerpt.", tone: "err" };
     if (note) return { text: note };
     const failedFile = files.find((f) => f.failed);
     if (failedFile?.failed) return { text: failedFile.failed.words, tone: "err" };
@@ -1090,6 +1116,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     </div>
   );
 
+  const dictateButton = <DictateButton dictation={dictation} className="ns-mic" disabled={busy || !!gate} />;
+
   const message = (
     <div className="ns-text-wrap">
       <textarea
@@ -1104,6 +1132,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
         rows={phone ? 6 : target.projectKey ? 3 : 5}
         data-ns-text
       />
+      <DictationTray dictation={dictation} className="ns-dict-tray" />
+      {phone && dictation.supported && <div className="ns-text-foot">{dictateButton}</div>}
       {!target.projectKey && text.length >= COUNTER_AT && (
         <span className="ns-count num" aria-live="polite">
           {text.length.toLocaleString()} / {TEXT_MAX.toLocaleString()}
@@ -1368,7 +1398,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
   );
   const fixedNote = fixed?.note ? <span className="ns-aside">{fixed.note}</span> : null;
   const startKeys = hintFor("newSession.start");
-  const hasDraft = Boolean(text.trim() || files.length > 0);
+  const hasDraft = Boolean(text.trim() || dictation.interim.trim() || files.length > 0);
   // Not approved yet: the way on is Approve this iPhone; the draft stays for when it can.
   const approveHere = () => {
     close();
@@ -1417,8 +1447,6 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
     </p>
   );
 
-  // No machine paired here yet: nothing to fill in, one way on (Connect pairs one).
-  const noMachine = !!snapshotAt && !listed.some((x) => x.control);
   const pairOne = () => {
     close();
     // A computer joins a spacesheep account on spacesheep; Machines says where.
@@ -1461,8 +1489,6 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
       Pair a machine that runs sessionpipe, and you can start Claude Code, Codex or Gemini on it from here.
     </EmptyState>
   );
-  // Nothing to fill in: no machine, or nothing on the form could start (not approved).
-  const form = !noMachine && !unapproved;
 
   if (phone)
     return withFormScrim(
@@ -1526,7 +1552,7 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
               <div className="ns-group-foot">
                 <HeldNotice h={held} focusBack={startButton} />
                 {statusLine}
-                {(text || files.length > 0) && (
+                {(text || dictation.interim || files.length > 0) && (
                   <button type="button" className="ns-discard" onClick={discard}>
                     Discard draft
                   </button>
@@ -1586,7 +1612,8 @@ export function Sheet({ target, closing }: { target: NewSessionTarget; closing: 
             {chips}
             <div className="ns-opts">
               {fileButton}
-              {fileButton && (showPermission || fixed || showModel) && (
+              {dictateButton}
+              {(fileButton || dictation.supported) && (showPermission || fixed || showModel) && (
                 <span className="ns-opts-sep" aria-hidden="true" />
               )}
               {showPermission && (
