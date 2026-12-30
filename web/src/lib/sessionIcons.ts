@@ -49,15 +49,22 @@ function load() {
 }
 
 const frozen = load();
+const dirty = new Map<string, Frozen>();
 let saving = false;
-function save() {
+function save(key: string, entry: Frozen) {
+  dirty.set(key, entry);
   if (saving) return;
   saving = true;
-  // A board can mount hundreds of rows together. Write one snapshot for the batch.
+  // A board can mount hundreds of rows together. Merge only newly frozen entries into
+  // storage so entries wiped on account disconnect are never written back.
   queueMicrotask(() => {
     saving = false;
+    const batch = new Map(dirty);
+    dirty.clear();
+    const persisted = load();
+    for (const [k, v] of batch) remember(persisted, k, v);
     try {
-      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(frozen)));
+      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(persisted)));
     } catch {
       // The choices still hold for this page.
     }
@@ -87,7 +94,7 @@ function subscribe(key: string, listener: () => void) {
 function freeze(key: string, entry: Frozen): undefined {
   if (read(key)) return;
   remember(frozen, key, entry);
-  save();
+  save(key, entry);
   const row = mounted.get(key);
   if (row) {
     row.entry = entry;

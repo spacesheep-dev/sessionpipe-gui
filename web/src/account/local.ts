@@ -21,7 +21,11 @@
 /** One value per session: the key is this and the session's key. */
 export const SESSION_KEYED: readonly string[] = ["sessionpipe-gui.draft:", "sessionpipe-gui.draft-pictures:"];
 /** One value for many sessions: an object keyed by session, or a list of `[session, …]`. */
-export const SESSION_LISTS: readonly string[] = ["sessionpipe-gui.hidden", "sessionpipe-gui.agentsOpen"];
+export const SESSION_LISTS: readonly string[] = [
+  "sessionpipe-gui.hidden",
+  "sessionpipe-gui.agentsOpen",
+  "sessionpipe-gui.session-icons.v1",
+];
 /** One value per account: the key is this, a name, a dot and the account's id. */
 export const ACCOUNT_KEYED = "sessionpipe-gui.account.";
 /** Of no session: exact keys, and prefixes (ending in a dot). */
@@ -52,6 +56,12 @@ const keysOf = (s: Kept): string[] => {
   return keys;
 };
 
+const matchesSession = (mine: ReadonlySet<string>, key: string): boolean => {
+  if (mine.has(key)) return true;
+  const bar = key.indexOf("|");
+  return bar >= 0 && mine.has(key.slice(bar + 1));
+};
+
 /** Removes what is kept here of these sessions, and of no other: their drafts, and their
  *  entries in the lists. What was removed or rewritten, by key. */
 export function forgetLocal(sessions: Iterable<string>, local: Kept | null = storage()): string[] {
@@ -79,12 +89,14 @@ export function forgetLocal(sessions: Iterable<string>, local: Kept | null = sto
       let next: unknown;
       let left = 0;
       if (Array.isArray(v)) {
-        next = v.filter((x) => !(Array.isArray(x) ? mine.has(String(x[0])) : mine.has(String(x))));
+        next = v.filter(
+          (x) => !(Array.isArray(x) ? matchesSession(mine, String(x[0])) : matchesSession(mine, String(x))),
+        );
         left = (next as unknown[]).length;
         if (left === v.length) continue;
       } else if (v && typeof v === "object") {
         const entries = Object.entries(v as Record<string, unknown>);
-        const kept = entries.filter(([key]) => !mine.has(key));
+        const kept = entries.filter(([key]) => !matchesSession(mine, key));
         if (kept.length === entries.length) continue;
         next = Object.fromEntries(kept);
         left = kept.length;
