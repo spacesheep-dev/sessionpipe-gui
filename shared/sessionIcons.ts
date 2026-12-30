@@ -47,7 +47,7 @@ const library = {
   chart: ["teal", "Metrics", /\b(?:charts?|perf|performance|metrics?|profiling|latency|benchmarks?|analytics)\b/i],
   plug: ["purple", "Integration", /\b(?:plug|plugins?|stripe|webhooks?|sockets?|payments?|integrations?)\b/i],
   doc: ["slate", "Documentation", /\b(?:docs?|documents?|documentation|postmortem|report|brief|readme|markdown|md)\b/i],
-  terminal: ["slate", "Terminal", /\b(?:terminal|shell|continuous integration|ci|cli|pipelines?)\b/i],
+  terminal: ["slate", "Terminal", /\b(?:terminal|shell|bash|continuous integration|ci|cli|pipelines?)\b/i],
   cloud: ["blue", "Cloud", /\b(?:cloud|docker|k8s|kubernetes|aws|infra(?:structure)?|servers?|clusters?)\b/i],
   key: ["ochre", "Credentials", /\b(?:keys?|credentials?|secrets?|passwords?|encrypt(?:ion)?)\b/i],
   flame: ["ochre", "Incident", /\b(?:flame|fire|crash(?:es|ed)?|outages?|incidents?|panic|sev[ -]?1)\b/i],
@@ -70,6 +70,7 @@ interface Subject {
 }
 export interface SubjectMatch extends Subject {
   score: number;
+  tier: 1 | 2;
 }
 export function isSubjectIconId(id: unknown): id is SubjectIconId {
   return typeof id === "string" && Object.hasOwn(library, id);
@@ -83,27 +84,38 @@ export const SUBJECTS: readonly Subject[] = Object.keys(library).filter(isSubjec
 export function classifySessionSubject(s: SessionSummary, lens: Tier | null): SubjectMatch | null {
   const tier = Math.min(lens ?? 3, s.maxTier);
   if (tier < 1) return null;
-  const sources: [string, number][] = [];
-  function add(text: string | undefined, weight: number) {
-    if (text) sources.push([text.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " "), weight]);
-  }
-  add(s.repo, 4);
-  add(s.branch, 5);
-  add([...s.recentTools.map((t) => t.tool), s.currentTool?.tool].join(" "), 4);
+  // Repeated hints about the workspace should never outweigh the task itself.
   if (tier >= 2) {
-    add(s.title, 8);
-    add(s.progress?.user, 6);
-    add(s.lastUser, 5);
+    const task = bestSubject(2, [
+      [s.title, 8],
+      [s.progress?.user, 6],
+      [s.lastUser, 5],
+    ]);
+    if (task) return task;
   }
+  const tools = [...s.recentTools.map((t) => t.tool), s.currentTool?.tool].join(" ");
+  return bestSubject(1, [
+    [s.repo, 4],
+    [s.branch, 5],
+    [tools, 4],
+  ]);
+}
+
+function bestSubject(tier: 1 | 2, fields: [string | undefined, number][]): SubjectMatch | null {
+  const sources = fields.map(([value, weight]) => ({
+    text: (value ?? "").replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " "),
+    weight,
+  }));
   let best: SubjectMatch | null = null;
   for (const { id, tone, label } of SUBJECTS) {
     let score = 0;
-    for (const [text, weight] of sources) {
+    for (const { text, weight } of sources) {
+      if (!text) continue;
       if (library[id][2].test(text)) score += weight;
       else if (id === "bug" && /\bfix(?:ed|es|ing)?\b/i.test(text)) score++;
       else if (id === "wrench" && /\bupdat(?:e|es|ed|ing)\b/i.test(text)) score++;
     }
-    if (score >= 4 && (!best || score > best.score)) best = { id, tone, label, score };
+    if (score >= 4 && (!best || score > best.score)) best = { id, tone, label, score, tier };
   }
   return best;
 }
@@ -132,14 +144,16 @@ export function subjectFingerprint(s: SessionSummary, lens: Tier | null): string
 // A question, instruction or prediction is not a report. Keep the evidence in one
 // clause so "the build failed, but tests now pass" is read in order.
 const uncertain =
-  /\b(?:no|not|never|without|if|whether|unless|once|when|until|before|could|would|should|might|may|will|can|must|to be|please|0 failed|zero failed|ensure|check|verify|waiting to|ready to|plan to|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t|didn['’]t)\b/i;
+  /\b(?:no|nothing|not|never|without|if|whether|unless|once|when|until|before|yesterday|previously|could|would|should|might|may|will|can|must|to be|please|(?:0|zero)(?: (?:tests?|checks?))? failed|ensure|check|verify|waiting to|ready to|plan to|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t|didn['’]t)\b/i;
 const failure =
   /\b(?:(?:failed|failing)(?=\s*(?:$|to\b|with\b|on\b|in\b|at\b|after\b|:))|timed out|aborted|couldn['’]t (?:finish|complete)|unable to (?:finish|complete)|exited with (?:code |status )?[1-9]\d*)\b/i;
 const recovery =
-  /\b(?:passed|passing|succeeded|fixed|resolved|recovered|now (?:pass(?:es)?|green)|all (?:tests |checks )?pass)\b/i;
-// Require a verb, not an adjective such as "review merged PRs".
-const shipped =
-  /(?:^|\b(?:i|we|is|are|was|were|has|have|been|just|successfully|now|already|(?:pr|pull request)\s*#?\d+)\s+)\b(?:merged|shipped|released|published)\b|\b(?:merged|shipped|released|published)\s*$/i;
+  /\b(?:passed|passing|succeeded|fixed|resolved|recovered|now (?:pass(?:es)?|green)|(?:all|everything) is green|(?:tests|checks) pass)\b/i;
+const mergedPr = /^(?:the )?(?:pr|pull request)\b(?:\s*#?\d+)?\s+(?:(?:was|is|has been) )?merged\b/i;
+const mergedChange =
+  /^(?:(?:i|we) (?:have )?)?(?:successfully )?merged\s+(?:(?:the )?(?:pr|pull request)\b|(?:(?:branch )?\S+\s+)?(?:into|to)\s+`?(?:main|master|develop|release)\b)/i;
+const mergedBranch =
+  /^(?:the )?(?:branch|changes?|patch|it) (?:was|were|has been|have been) (?:successfully )?merged (?:into|to) `?(?:main|master|develop|release)\b/i;
 const closedPr = /\b(?:closed|declined|withdrawn|abandoned|no longer open)\b/i;
 const openPr =
   /\b(?:pr|pull request)\b(?:\s*#?\d+)?\s*(?:(?:is|remains|still|now|was|has been)\s+)*(?:open(?:ed)?|awaiting review|pending review|ready for review|waiting for review)\b|\b(?:opened|created|submitted)\s+(?:(?:a|the)\s+)?(?:pr|pull request)\b/i;
@@ -148,28 +162,27 @@ export function deriveSessionOutcome(s: SessionSummary, lens: Tier | null): Conf
   if (s.state !== "done" && s.state !== "idle") return null;
   const tier = Math.min(lens ?? 3, s.maxTier);
   if (tier < 1) return null;
-  if (s.recentTools.at(-1)?.ok === false || s.flags.some((f) => f.kind === "error_streak")) return "failed";
-  if (tier < 2) return null;
+  let failed = s.recentTools.at(-1)?.ok === false || s.flags.some((f) => f.kind === "error_streak");
+  if (tier < 2) return failed ? "failed" : null;
 
-  let failed = false;
   let merged = false;
   let pr = false;
-  for (const [text, assistant] of [
-    [s.title, false],
-    [s.lastAssistant, true],
-  ] as const) {
-    for (const part of text?.split(/[!;,\n]+|\.(?=\s|$)|\b(?:but|then|and|however)\b/i) ?? []) {
-      const clause = part.trim();
-      const closed = closedPr.test(clause);
-      if (closed) pr = false;
-      if (clause.includes("?") || uncertain.test(clause)) continue;
-      if (assistant) {
-        if (failure.test(clause)) failed = true;
-        else if (recovery.test(clause)) failed = false;
-      }
-      if (shipped.test(clause)) merged = true;
-      if (!closed && openPr.test(clause)) pr = true;
-    }
+  for (const part of s.lastAssistant?.split(/[!;,\n]+|\.(?=\s|$)|\b(?:but|then|and|however)\b/i) ?? []) {
+    const clause = part.trim();
+    const closed = closedPr.test(clause);
+    if (closed) pr = false;
+    if (clause.includes("?") || uncertain.test(clause)) continue;
+    if (failure.test(clause)) failed = true;
+    else if (
+      mergedPr.test(clause) ||
+      mergedChange.test(clause) ||
+      mergedBranch.test(clause) ||
+      (pr && /^merged it$/i.test(clause))
+    ) {
+      merged = true;
+      failed = false;
+    } else if (recovery.test(clause)) failed = false;
+    if (!closed && openPr.test(clause)) pr = true;
   }
   return failed ? "failed" : merged ? "merged" : pr ? "open_pr" : null;
 }

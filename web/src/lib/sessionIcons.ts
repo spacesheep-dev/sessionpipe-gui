@@ -20,16 +20,14 @@ const MAX = 600;
 const CONCURRENCY = 3;
 const harness: SessionIcon = { kind: "harness" };
 
-type Frozen =
-  | { tier: 1 | 2; icon: Extract<SessionIcon, { kind: "builtin" }> }
-  | { tier: 2; icon: Extract<SessionIcon, { kind: "forged" }> };
+type Frozen = { tier: 2; icon: Exclude<SessionIcon, { kind: "harness" }> };
 
 function parseFrozen(raw: unknown): Frozen | null {
   if (!raw || typeof raw !== "object" || !("tier" in raw) || !("icon" in raw)) return null;
   const { tier, icon } = raw;
-  if ((tier !== 1 && tier !== 2) || !icon || typeof icon !== "object" || !("kind" in icon)) return null;
+  if (tier !== 2 || !icon || typeof icon !== "object" || !("kind" in icon)) return null;
   if (icon.kind === "builtin" && "id" in icon && isSubjectIconId(icon.id)) return { tier, icon: builtinIcon(icon.id) };
-  if (icon.kind !== "forged" || tier !== 2 || !("recipe" in icon)) return null;
+  if (icon.kind !== "forged" || !("recipe" in icon)) return null;
   const recipe = parseForgedIconRecipe(icon.recipe);
   return recipe && { tier, icon: { kind: "forged", recipe } };
 }
@@ -184,20 +182,19 @@ export function resolveSessionIcon(
   if (saved && saved.tier <= tier) return { icon: saved.icon };
 
   const match = classifySessionSubject(s, lens);
-  if (match) {
+  if (match?.tier === 2) {
     const icon = builtinIcon(match.id);
-    // A lower lens may show a temporary metadata match without replacing the frozen subject.
-    if (saved) return { icon };
-    const fromMetadata = tier === 1 || classifySessionSubject(s, 1)?.id === match.id;
-    return { icon, commit: () => freeze(scoped(s), { tier: fromMetadata ? 1 : 2, icon }) };
+    return { icon, commit: () => freeze(scoped(s), { tier: 2, icon }) };
   }
-  if (tier < 2 || accountMode()) return { icon: harness };
+  // Repo and tool hints can arrive before the first title or prompt.
+  const icon = match ? builtinIcon(match.id) : harness;
+  if (tier < 2 || accountMode()) return { icon };
   const fingerprint = subjectFingerprint(s, lens);
-  if (!fingerprint || attempted.get(fingerprint) === null) return { icon: harness };
+  if (!fingerprint || attempted.get(fingerprint) === null) return { icon };
   const prompt = subjectPrompt(s, lens);
-  if (!prompt) return { icon: harness };
+  if (!prompt) return { icon };
   return {
-    icon: harness,
+    icon,
     commit: () =>
       enqueue({ fingerprint, prompt }, (recipe) => freeze(scoped(s), { tier: 2, icon: { kind: "forged", recipe } })),
   };
