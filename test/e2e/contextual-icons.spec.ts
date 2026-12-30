@@ -104,8 +104,9 @@ test("live tool and repository hints yield to the first title across reloads", a
   const signals = [
     { tool: "WebSearch", repo: "studio/atlas", subject: "search" },
     { tool: "shell", repo: "studio/atlas", subject: "terminal" },
-    { tool: "Bash", repo: "acme/ios-app", subject: "phone" },
-  ].map((signal) => ({ ...signal, session: new Session(`early-${signal.subject}`) }));
+    { tool: "Bash", repo: "studio/atlas", subject: "terminal" },
+    { tool: "Edit", repo: "acme/ios-app", subject: "phone" },
+  ].map((signal) => ({ ...signal, session: new Session(`early-${signal.tool}`) }));
   await send(
     page,
     receiver,

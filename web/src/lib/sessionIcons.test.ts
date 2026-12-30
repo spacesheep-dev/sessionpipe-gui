@@ -75,6 +75,7 @@ it("locks the first confident match across turns and reloads without storing the
 it.each([
   { hint: { currentTool: { tool: "WebSearch", since: "" } }, id: "search" },
   { hint: { currentTool: { tool: "shell", since: "" } }, id: "terminal" },
+  { hint: { currentTool: { tool: "Bash", since: "" } }, id: "terminal" },
   { hint: { repo: "acme/ios-app", currentTool: { tool: "Bash", since: "" } }, id: "phone" },
   { hint: { repo: "acme/ios-app", branch: "fix/ios", currentTool: { tool: "Mobile", since: "" } }, id: "phone" },
 ])("upgrades provisional $id metadata when the first title arrives", async ({ hint, id }) => {
