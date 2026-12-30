@@ -142,18 +142,42 @@ describe("confirmed outcomes", () => {
       expect(deriveSessionOutcome(session({ state, recentTools: [bad], lastAssistant: "Merged" }), null)).toBeNull();
     }
   });
-  it("checks the final tool and current error streak before text", () => {
+  it("checks the final tool and current error streak without treating a title as an outcome", () => {
     const s = session({ state: "idle", recentTools: [bad], title: "PR #8 merged" });
     expect(deriveSessionOutcome(s, 1)).toBe("failed");
     expect(deriveSessionOutcome(s, 3)).toBe("failed");
     s.recentTools.push({ tool: "Bash", ok: true });
     expect(deriveSessionOutcome(s, 1)).toBeNull();
-    expect(deriveSessionOutcome(s, 2)).toBe("merged");
+    expect(deriveSessionOutcome(s, 2)).toBeNull();
     s.flags.push({ kind: "error_streak", since: "", detail: "" });
     expect(deriveSessionOutcome(s, null)).toBe("failed");
   });
+  it.each(["Merged cells render wrong", "PR #42 is open for review."])("ignores the title %s", (title) => {
+    expect(deriveSessionOutcome(session({ title }), null)).toBeNull();
+  });
+  it.each([
+    ["Merged PR #4. All tests pass.", "merged"],
+    ["All tests pass.", null],
+    ["Tests passed.", null],
+    ["Everything is green.", null],
+    ["Fixed and passing.", null],
+    ["Tests passed yesterday.", "failed"],
+    ["PR #4 was not merged.", "failed"],
+  ])("reconciles a failed tool with the final report %s", (lastAssistant, result) => {
+    const s = session({ recentTools: [bad], lastAssistant });
+    expect(deriveSessionOutcome(s, 1)).toBe("failed");
+    expect(deriveSessionOutcome(s, 2)).toBe(result);
+  });
   it.each([
     ["Tests failed", "failed"],
+    ["The tests failed with a timeout. I corrected the mock and everything is green.", null],
+    ["Tests passed, nothing failed.", null],
+    ["Nothing failed.", null],
+    ["No tests failed.", null],
+    ["Zero failures.", null],
+    ["The build didn't fail.", null],
+    ["Build failed. Merged PR #4.", "merged"],
+    ["Merged PR #4. Deployment failed.", "failed"],
     ["Build failed, then tests passed.", null],
     ["Tests failed and now pass.", null],
     ["Tests failed and are now passing.", null],
@@ -161,8 +185,18 @@ describe("confirmed outcomes", () => {
     ["Review merged PRs", null],
     ["Use published packages", null],
     ["Show shipped orders", null],
-    ["The update has been published to npm.", "merged"],
-    ["The change was merged after review.", "merged"],
+    ["I merged the two helper functions into one.", null],
+    ["Published the migration guide.", null],
+    ["The update has been published to npm.", null],
+    ["The change was merged after review.", null],
+    ["Merged PR #4.", "merged"],
+    ["I merged the pull request.", "merged"],
+    ["Pull request #12 was merged.", "merged"],
+    ["PR #4 is merged.", "merged"],
+    ["Merged feature/auth into develop.", "merged"],
+    ["PR #4 was not merged.", null],
+    ["Has PR #4 been merged?", null],
+    ["Review the merged PR.", null],
     ["I opened a PR and merged it.", "merged"],
     ["PR #42 is open for review.", "open_pr"],
     ["PR #42 merged into main.", "merged"],
@@ -175,9 +209,9 @@ describe("confirmed outcomes", () => {
     ["Fixed the failed build.", null],
     ["PR #2 is open. Build failed.", "failed"],
     ["PR #2 is open. Merged into main.", "merged"],
-    ["I shipped the patch.", "merged"],
-    ["Released 1.2.3", "merged"],
-    ["Published to npm.", "merged"],
+    ["I shipped the patch.", null],
+    ["Released 1.2.3", null],
+    ["Published to npm.", null],
     ["PR #9 is awaiting review.", "open_pr"],
     ["Opened a pull request for review.", "open_pr"],
     ["PR #9 is open.", "open_pr"],

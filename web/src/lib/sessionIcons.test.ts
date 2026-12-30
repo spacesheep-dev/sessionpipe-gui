@@ -72,11 +72,59 @@ it("locks the first confident match across turns and reloads without storing the
   expect(reloaded(next, automatic).icon).toEqual(first.icon);
 });
 
-it("keeps metadata matches visible at Tier 1 and gives settings and overrides precedence", async () => {
+it.each([
+  { hint: { currentTool: { tool: "WebSearch", since: "" } }, id: "search" },
+  { hint: { currentTool: { tool: "shell", since: "" } }, id: "terminal" },
+  { hint: { repo: "acme/ios-app", currentTool: { tool: "Bash", since: "" } }, id: "phone" },
+  { hint: { repo: "acme/ios-app", branch: "fix/ios", currentTool: { tool: "Mobile", since: "" } }, id: "phone" },
+])("upgrades provisional $id metadata when the first title arrives", async ({ hint, id }) => {
+  const resolve = await load();
+  const early = { ...session(""), ...hint };
+  const plan = resolve(early, automatic);
+  expect(plan.icon).toMatchObject({ id });
+  plan.commit?.();
+  const titled = resolve({ ...early, title: "Refresh expired OAuth tokens" }, automatic);
+  expect(titled.icon).toMatchObject({ id: "lock" });
+  titled.commit?.();
+  await Promise.resolve();
+  const reloaded = await load();
+  expect(reloaded(session("Voice input"), automatic).icon).toMatchObject({ id: "lock" });
+  expect(reloaded(early, { ...automatic, lens: 1 }).icon).toMatchObject({ id });
+});
+
+it("upgrades old tier 1 cache entries, even when the title agrees with the early hint", async () => {
+  const s = { ...session("Voice input"), branch: "feat/voice" };
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({ [`${location.origin}|${s.key}`]: { tier: 1, icon: { kind: "builtin", id: "phone" } } }),
+  );
+  const resolve = await load();
+  const next = resolve(s, automatic);
+  expect(next.icon).toMatchObject({ id: "mic" });
+  next.commit?.();
+  expect(resolve(session("Database"), automatic).icon).toMatchObject({ id: "mic" });
+  expect(resolve(session(), { ...automatic, lens: 1 }).icon.kind).toBe("harness");
+});
+
+it("lets a forged subject replace a temporary repo hint", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ok()),
+  );
+  const resolve = await load();
+  const s = { ...session(), repo: "acme/ios-app" };
+  const plan = resolve(s, automatic);
+  expect(plan.icon).toMatchObject({ id: "phone" });
+  plan.commit?.();
+  await vi.waitFor(() => expect(resolve(s, automatic).icon.kind).toBe("forged"));
+  expect(resolve(s, { ...automatic, lens: 1 }).icon).toMatchObject({ id: "phone" });
+});
+
+it("uses visible metadata at Tier 1 and gives settings and overrides precedence", async () => {
   const resolve = await load();
   const s = { ...session("Voice dictation"), branch: "feat/voice" };
   resolve(s, automatic).commit?.();
-  expect(resolve(session(), { ...automatic, lens: 1 }).icon).toMatchObject({ id: "mic" });
+  expect(resolve(s, { ...automatic, lens: 1 }).icon).toMatchObject({ id: "mic" });
   const manual = { kind: "builtin", id: "cloud" } satisfies SessionIconOverride;
   expect(resolve(s, { ...automatic, override: manual }).icon).toMatchObject(manual);
   expect(resolve(s, { ...automatic, override: { kind: "harness" } }).icon.kind).toBe("harness");

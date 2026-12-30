@@ -77,13 +77,7 @@ async function open(page: Page, app: App, withMiss = false) {
   add("child", "Compare query plans", "The index cuts the scan time in half.", 18, "studio/relay");
   add("palette", "Check dark mode contrast", "All text meets the contrast target.", 26, "studio/relay");
   add("done", "Update the migration docs", "Published the migration guide.", 35, "studio/relay");
-  for (let i = 0; i < events.length; i += 20) {
-    const response = await page.request.post(app.url + ROUTES.events, {
-      headers: { "sessionpipe-protocol": "1", authorization: `Bearer ${app.config().sinkToken}` },
-      data: { events: events.slice(i, i + 20) },
-    });
-    expect(response.status()).toBe(202);
-  }
+  await send(page, app, events);
   const now = new Date().toISOString();
   const read = Object.fromEntries(settled.map((key) => [key, now]));
   expect((await page.request.patch(app.url + ROUTES.ui.marks, { data: { read } })).ok()).toBeTruthy();
@@ -95,6 +89,57 @@ async function open(page: Page, app: App, withMiss = false) {
   await expect(card(page, "auth")).toBeVisible();
 }
 
+async function send(page: Page, app: App, events: ProtocolEvent[]) {
+  for (let i = 0; i < events.length; i += 20) {
+    const response = await page.request.post(app.url + ROUTES.events, {
+      headers: { "sessionpipe-protocol": "1", authorization: `Bearer ${app.config().sinkToken}` },
+      data: { events: events.slice(i, i + 20) },
+    });
+    expect(response.status()).toBe(202);
+  }
+}
+
+test("live tool and repository hints yield to the first title across reloads", async ({ page, receiver }) => {
+  await open(page, receiver);
+  const signals = [
+    { tool: "WebSearch", repo: "studio/atlas", subject: "search" },
+    { tool: "shell", repo: "studio/atlas", subject: "terminal" },
+    { tool: "Bash", repo: "acme/ios-app", subject: "phone" },
+  ].map((signal) => ({ ...signal, session: new Session(`early-${signal.subject}`) }));
+  await send(
+    page,
+    receiver,
+    signals.flatMap(({ session, tool, repo }) => [
+      session.ev("session.started", { source: "startup" }, { session: { repo } }),
+      session.ev("turn.started", { turn_id: "t1", prompt_chars: 0 }, { session: { repo } }),
+      session.ev("tool.started", { tool, call_id: "first" }, { session: { repo } }),
+    ]),
+  );
+  for (const { session, subject } of signals) {
+    await expect(card(page, session.id).locator(".session-icon")).toHaveAttribute("data-subject", subject);
+  }
+  const title = "Refresh expired OAuth tokens";
+  await send(
+    page,
+    receiver,
+    signals.map(({ session, tool, repo }) =>
+      session.ev(
+        "tool.ended",
+        { tool, call_id: "first", ok: true },
+        { session: { repo, title, title_source: "custom" } },
+      ),
+    ),
+  );
+  for (const { session } of signals) {
+    await expect(card(page, session.id).locator(".card-title")).toContainText(title);
+    await expect(card(page, session.id).locator(".session-icon")).toHaveAttribute("data-subject", "lock");
+  }
+  await page.reload();
+  for (const { session } of signals) {
+    await expect(card(page, session.id).locator(".session-icon")).toHaveAttribute("data-subject", "lock");
+  }
+});
+
 async function capture(page: Page, name: string) {
   const dir = process.env.SPGUI_ICON_SHOTS;
   if (!dir) return;
@@ -102,11 +147,20 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: path.join(dir, `${name}.png`), animations: "disabled", scale: "css" });
 }
 
+async function checkDivider(page: Page) {
+  const item = card(page, "tests");
+  const divider = await item
+    .locator(".card-row")
+    .evaluate((el) => el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el, "::before").left));
+  expect(divider).toBeCloseTo(await item.locator(".card-title").evaluate((el) => el.getBoundingClientRect().left), 0);
+}
+
 async function checkAlignment(page: Page) {
   const item = card(page, "auth");
   await expect(item.locator('[data-subject="lock"]')).toBeVisible();
   const left = (selector: string) => item.locator(selector).evaluate((el) => el.getBoundingClientRect().left);
   expect(await left(".card-title")).toBeCloseTo(await left(".card-line"), 0);
+  await checkDivider(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => innerWidth),
   );
@@ -138,7 +192,9 @@ test("subjects, read outcomes and live lamps share the board and tree", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await capture(page, "desktop-dark-on");
   await page.locator(".group--done .group-toggle").click();
-  await expect(card(page, "done").locator('[data-outcome="merged"]')).toBeVisible();
+  await expect(card(page, "done")).toBeVisible();
+  await expect(card(page, "done").locator(".outcome-dot")).toHaveCount(0);
+  await expect(row(page, "done").locator(".outcome-dot")).toHaveCount(0);
   await row(page, "auth").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Mark as unread" }).click();
   await expect(row(page, "auth").locator(".stree-lamp .dot--unread")).toBeVisible();
@@ -206,6 +262,7 @@ test("both icon switches restore the classic view across reloads", async ({ page
   await page.reload();
   await check(false);
   await page.emulateMedia({ colorScheme: "light" });
+  await checkDivider(page);
   await capture(page, "desktop-light-off");
   await display.click();
   await expect(quick).not.toBeChecked();

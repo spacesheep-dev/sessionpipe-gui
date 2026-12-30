@@ -17,7 +17,7 @@ const recipe: ForgedIconRecipe = {
 };
 const text = JSON.stringify(recipe);
 const anthropic = (value = text) => Response.json({ content: [{ type: "text", text: value }] });
-const env = { ANTHROPIC_API_KEY: "test-key" };
+const env = { SESSIONPIPE_ICON_FORGE: "1", ANTHROPIC_API_KEY: "test-key" };
 const unavailable = { status: "unavailable" };
 const fresh = { status: "ok", cached: false, recipe };
 const hit = { ...fresh, cached: true };
@@ -77,9 +77,27 @@ describe("icon forge", () => {
     }
   });
 
+  it.each(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"])(
+    "never sends session text with an inherited %s alone",
+    async (key) => {
+      const fetchImpl = vi.fn<typeof fetch>();
+      for (const flag of [undefined, "0", "false", "yes"]) {
+        const store = new IconForgeStore(tmp.dir, {
+          env: { [key]: "inherited", SESSIONPIPE_ICON_FORGE: flag },
+          fetchImpl,
+        });
+        expect(await store.forge(input)).toEqual(unavailable);
+      }
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
   it("uses OpenAI chat completions and Gemini generateContent with their own credentials", async () => {
     const openai = vi.fn<typeof fetch>(async () => Response.json({ choices: [{ message: { content: text } }] }));
-    const store = new IconForgeStore(tmp.dir, { env: { OPENAI_API_KEY: "openai-test" }, fetchImpl: openai });
+    const store = new IconForgeStore(tmp.dir, {
+      env: { SESSIONPIPE_ICON_FORGE: "true", OPENAI_API_KEY: "openai-test" },
+      fetchImpl: openai,
+    });
     expect(await store.forge(input)).toEqual(fresh);
     expect(openai).toHaveBeenCalledWith(
       "https://api.openai.com/v1/chat/completions",
@@ -90,7 +108,10 @@ describe("icon forge", () => {
       }),
     );
     const gemini = vi.fn<typeof fetch>(async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] }));
-    const google = new IconForgeStore(tmp.dir, { env: { GEMINI_API_KEY: "gemini-test" }, fetchImpl: gemini });
+    const google = new IconForgeStore(tmp.dir, {
+      env: { SESSIONPIPE_ICON_FORGE: "1", GEMINI_API_KEY: "gemini-test" },
+      fetchImpl: gemini,
+    });
     expect(await google.forge({ ...input, fingerprint: "v1-gemini" })).toEqual(fresh);
     expect(gemini).toHaveBeenCalledWith(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
@@ -105,7 +126,7 @@ describe("icon forge", () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ choices: [{ message: { content: text } }] }));
     const model = { SESSIONPIPE_ICON_FORGE_MODEL: "gpt-test" };
     const dedicated = new IconForgeStore(tmp.dir, {
-      env: { ...env, ...model, SESSIONPIPE_ICON_FORGE_API_KEY: "dedicated" },
+      env: { ...model, SESSIONPIPE_ICON_FORGE_API_KEY: "dedicated", OPENAI_API_KEY: "inherited" },
       fetchImpl,
     });
     expect(await dedicated.forge(input)).toEqual(fresh);
@@ -123,7 +144,65 @@ describe("icon forge", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("never caches malformed, untrusted or unsuccessful responses", async () => {
+  it("reads the first Anthropic text block after thinking", async () => {
+    const fetchImpl = async () =>
+      Response.json({
+        content: [
+          { type: "thinking", thinking: "private" },
+          { type: "text", text },
+          { type: "text", text: "ignored" },
+        ],
+      });
+    expect(await new IconForgeStore(tmp.dir, { env, fetchImpl }).forge(input)).toEqual(fresh);
+  });
+
+  it.each(["json", ""])("accepts a complete markdown fence with language '%s'", async (language) => {
+    const fetchImpl = async () => anthropic(` \`\`\`${language}\n${text}\n\`\`\`\n`);
+    expect(await new IconForgeStore(tmp.dir, { env, fetchImpl }).forge(input)).toEqual(fresh);
+  });
+
+  it("allows four concurrent requests and still joins a duplicate at capacity", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => anthropic());
+    const store = new IconForgeStore(tmp.dir, { env, fetchImpl });
+    const requests = Array.from({ length: 100 }, (_, i) => ({ ...input, fingerprint: `subject-${i}` }));
+    const batch = requests.map((request) => store.forge(request));
+    const duplicate = store.forge(requests[0]!);
+    const results = await Promise.all(batch);
+    expect(await duplicate).toEqual(fresh);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(results.slice(0, 4)).toEqual(Array(4).fill(fresh));
+    expect(results.slice(4)).toEqual(Array(96).fill(unavailable));
+    expect(await store.forge(requests[4]!)).toEqual(fresh);
+  });
+
+  it("retries failed fingerprints only after ten minutes", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(anthropic("not JSON"))
+      .mockResolvedValueOnce(anthropic());
+    const store = new IconForgeStore(tmp.dir, { env, fetchImpl });
+    expect(await store.forge(input)).toEqual(unavailable);
+    await vi.advanceTimersByTimeAsync(599_999);
+    expect(await store.forge(input)).toEqual(unavailable);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await store.forge(input)).toEqual(fresh);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("remembers only the last 500 failed fingerprints in memory", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 429 }));
+    const store = new IconForgeStore(tmp.dir, { env, fetchImpl });
+    for (let i = 0; i <= 500; i++) await store.forge({ ...input, fingerprint: `subject-${i}` });
+    await store.forge({ ...input, fingerprint: "subject-1" });
+    expect(fetchImpl).toHaveBeenCalledTimes(501);
+    await store.forge({ ...input, fingerprint: "subject-0" });
+    expect(fetchImpl).toHaveBeenCalledTimes(502);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("never persists malformed, untrusted or unsuccessful responses", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(anthropic("not JSON"))
@@ -132,7 +211,8 @@ describe("icon forge", () => {
       .mockResolvedValueOnce(new Response("too many requests", { status: 429 }))
       .mockRejectedValueOnce(new Error("offline"));
     const store = new IconForgeStore(tmp.dir, { env, fetchImpl });
-    for (let i = 0; i < 5; i++) expect(await store.forge(input)).toEqual(unavailable);
+    for (let i = 0; i < 5; i++)
+      expect(await store.forge({ ...input, fingerprint: `invalid-${i}` })).toEqual(unavailable);
     expect(fetchImpl).toHaveBeenCalledTimes(5);
     expect(existsSync(file)).toBe(false);
   });
