@@ -143,6 +143,7 @@ import { CodeFrame, Markdown } from "./Markdown";
 import { BackButton, PageBar } from "./PageBar";
 import { foldPlan } from "./PlanText";
 import { askingFact } from "./SessionCard";
+import { SessionTitleIcon } from "./SessionIcon";
 import { answerItems, SessionLoading, type SessionViewProps } from "./SessionView";
 import { openUsage } from "./UsageGlance";
 import "../styles/lineage.css";
@@ -1446,6 +1447,7 @@ export function SessionBody({ harness, id, mode, scrollRef, onSession, onForgott
                 <>
                   <StateDot state={s?.state ?? startState} />
                   {s && <BarLabel s={s} />}
+                  {s && <SessionTitleIcon s={s} />}
                   <span className="sess-title-text">{title}</span>
                 </>
               }

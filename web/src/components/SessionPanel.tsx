@@ -66,6 +66,7 @@ import { StateDot } from "./bits";
 import { type MenuList, MoreButton, useContextMenu } from "./ContextMenu";
 import { CloseIcon, OpenPageIcon } from "./Icons";
 import { LabelDot } from "./LabelDot";
+import { SessionTitleIcon } from "./SessionIcon";
 import { answerItems, SessionView } from "./SessionView";
 
 const MOTION_MS = 240;
@@ -543,6 +544,7 @@ export function SessionPanel({ phone }: { phone: boolean }) {
             </>
           )
         )}
+        {s && !activeAgentId && <SessionTitleIcon s={s} />}
         <h2
           className={`panel-title ellipsis ${headPreview ? "panel-title--preview" : ""}`}
           aria-label={headPreview ? `${title}, preview` : undefined}

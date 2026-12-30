@@ -1407,3 +1407,31 @@ fieldset.seg {
   z-index: 1;
   background: var(--bg);
 }
+
+.session-icon--slate {
+  color: var(--fg-3);
+}
+.session-icon--blue {
+  color: var(--label-blue);
+}
+.session-icon--purple {
+  color: var(--label-purple);
+}
+.session-icon--teal {
+  color: var(--label-green);
+}
+.session-icon--ochre {
+  color: var(--label-orange);
+}
+.outcome-dot {
+  display: inline-flex;
+}
+.outcome-dot[data-outcome="merged"] {
+  color: var(--ok);
+}
+.outcome-dot[data-outcome="failed"] {
+  color: var(--err);
+}
+.outcome-dot[data-outcome="open_pr"] {
+  color: var(--work-fg);
+}

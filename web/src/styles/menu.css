@@ -89,6 +89,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.menu-label .session-icon {
+  margin-right: 8px;
+  vertical-align: middle;
+}
 /* A colour label's dot before its name (the Label submenu). */
 .menu-label .label-dot {
   margin-right: 8px;

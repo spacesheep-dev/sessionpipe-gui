@@ -162,7 +162,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 28px auto minmax(0, 1fr) auto auto;
+  grid-template-columns: var(--card-lead, 28px) auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     "lead title title foot time"
     ".    tool  line  meta meta";
@@ -173,6 +173,20 @@
   color: inherit;
   -webkit-user-select: none;
   user-select: none;
+}
+/* Keep the title and preview on the same grid line, including the narrow layout. */
+.card-link:has(> .glyph-wrap) {
+  --card-lead: 46px;
+}
+.card-link > .glyph-wrap {
+  grid-area: lead;
+  align-self: center;
+  justify-self: end;
+  margin-right: 7px;
+}
+.card-time .outcome-dot {
+  margin-right: 6px;
+  vertical-align: -1px;
 }
 .card-link:focus-visible {
   outline: none;
@@ -933,7 +947,7 @@
    it is doing, then where it runs and the counts. */
 @container board (max-width: 640px) {
   .card-link {
-    grid-template-columns: 28px auto minmax(0, 1fr) auto;
+    grid-template-columns: var(--card-lead, 28px) auto minmax(0, 1fr) auto;
     grid-template-areas:
       "lead title title time"
       ".    tool  line  line"

@@ -11,6 +11,7 @@
 // asks through. Item builders shared across surfaces live in lib/menus.ts.
 
 import type { LabelColor } from "@shared/api";
+import { builtinIcon, type SubjectIconId } from "@shared/sessionIcons";
 import {
   Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -30,6 +31,7 @@ import { reducedMotion, tokenMs, useSheetDrag } from "../lib/motion";
 import { usePath } from "../lib/router";
 import { hintFor } from "../lib/shortcuts";
 import { CheckIcon, ChevronIcon, MoreDotsIcon } from "./Icons";
+import { SubjectDrawing } from "./SessionIcon";
 import "../styles/menu.css";
 
 export type MenuItem =
@@ -49,6 +51,7 @@ export type MenuItem =
       radio?: boolean;
       /** A colour label's dot before the text (the "Label" submenu). */
       swatch?: LabelColor;
+      subject?: SubjectIconId;
     }
   | { label: string; items: MenuList; disabled?: string | boolean }
   | { sep: true }
@@ -691,6 +694,7 @@ function MenuPanel({
                 {leaf?.checked ? <Check radio={leaf.radio} /> : null}
               </span>
               <span className="menu-label">
+                {leaf?.subject && <SubjectDrawing icon={builtinIcon(leaf.subject)} />}
                 {leaf?.swatch ? <span className={`label-dot label-dot--${leaf.swatch}`} aria-hidden="true" /> : null}
                 {i.label}
               </span>
@@ -848,6 +852,7 @@ function ActionSheet({
                     onClick={() => pick(i)}
                   >
                     <span className="menu-label">
+                      {isLeaf(i) && i.subject && <SubjectDrawing icon={builtinIcon(i.subject)} />}
                       {isLeaf(i) && i.swatch ? (
                         <span className={`label-dot label-dot--${i.swatch}`} aria-hidden="true" />
                       ) : null}

@@ -15,6 +15,7 @@
 // so they stay even though nothing here is a card any more.
 import type { AgentRun, Attention, SessionFlag, SessionKey, SessionSummary } from "@shared/api";
 import { promptWords } from "@shared/attachments";
+import { deriveSessionOutcome } from "@shared/sessionIcons";
 import {
   Fragment,
   type MutableRefObject,
@@ -66,7 +67,8 @@ import { sessionItems, sessionMenuSubtitle, sessionMenuTitle } from "../lib/menu
 import { reducedMotion, tokenMs, useFlip, useHeldOrder, useListHold } from "../lib/motion";
 import { Link, sessionPath } from "../lib/router";
 import { backgroundFact, quietRun, submittedLabel } from "../lib/runs";
-import { LENSES, type Lens, setTierLens } from "../lib/settings";
+import { useSessionIcon } from "../lib/sessionIcons";
+import { LENSES, type Lens, setTierLens, useAppSettings } from "../lib/settings";
 import { useShortcut } from "../lib/shortcuts";
 import { type OpenHow, openSession, openSplit } from "../lib/split";
 import { durCoarse, ms } from "../lib/time";
@@ -76,6 +78,7 @@ import { HarnessGlyph, MidCut, Redacted, Since, StateDot } from "./bits";
 import { type MenuItem, type MenuList, openMenu, useContextMenu } from "./ContextMenu";
 import { LabelDot } from "./LabelDot";
 import { NotifyOff } from "./NotifyOff";
+import { OutcomeDot, SessionSubjectIcon } from "./SessionIcon";
 import "../styles/lineage.css";
 
 /** The row's trailing fact while the session waits on an agent it asked (sessionpipe ask,
@@ -186,6 +189,9 @@ export const SessionCard = memo(function SessionCard({
   startTitle,
 }: SessionCardProps) {
   const store = useStore();
+  const { contextualIcons } = useAppSettings();
+  const override = useSyncExternalStore(store.subscribe, () => store.get().arrangement.icons?.[s.key]);
+  const icon = useSessionIcon(s, { enabled: contextualIcons, lens, override });
   const title = !customSessionTitle(s.key) && !s.title?.trim() && startTitle ? startTitle : sessionTitle(s);
   const agents = s.agents ?? [];
   // A child session that is one of its agents shows once, as that agent's row.
@@ -322,6 +328,9 @@ export const SessionCard = memo(function SessionCard({
   // the number at the row's end already says it ("Edit · 4 m … 4 m").
   const toolAge = !!tool && slow && Date.parse(tool.since) - Date.parse(time) >= 60_000;
   const failed = showTools && lastFailed(s);
+  const outcome =
+    contextualIcons && !unread && (activity === "done" || activity === "idle") ? deriveSessionOutcome(s, lens) : null;
+  const errorShown = failed || (counts && !simple && showTools && s.counts.toolErrors > 0);
   // The counts the row no longer prints are its tooltip: "2 turns · 5 tools · 1 error".
   const tip = [title, countsLine(s, showTools)].filter(Boolean).join("\n");
   const warm = prefetchProps(store, s);
@@ -390,8 +399,7 @@ export const SessionCard = memo(function SessionCard({
           }
           aria-expanded={agents.length > 0 ? showAgents : undefined}
         >
-          {/* The person's label and unread tab follow the title, outside the heading, so
-              the lead column keeps only the state and orange is the only filled disc there. */}
+          {contextualIcons && <SessionSubjectIcon icon={icon} harness={s.harness} />}
           <span className="card-head">
             <h3
               className={`card-title ellipsis${unread && (activity === "idle" || activity === "done") ? " card-title--unread" : ""}`}
@@ -437,6 +445,7 @@ export const SessionCard = memo(function SessionCard({
             {/* One tooltip, on the whole cell: what the number measures. */}
             <span className="card-time meta-col" title={timeTip}>
               <NotifyOff s={s} />
+              {outcome && !(outcome === "failed" && errorShown) && <OutcomeDot outcome={outcome} size={10} />}
               {failed && !(counts && !simple) && <ErrorMark s={s} />}
               {frozenAt ? <Frozen iso={time} at={frozenAt} /> : <Since iso={time} coarse title={false} />}
             </span>
@@ -475,7 +484,11 @@ export const SessionCard = memo(function SessionCard({
           </span>
 
           <span className="card-meta" ref={metaRef}>
-            <HarnessGlyph name={s.harness} size="sm" />
+            {contextualIcons && icon.kind === "harness" ? (
+              <span className="sr-only">{harnessMark(s.harness).label}</span>
+            ) : (
+              <HarnessGlyph name={s.harness} size="sm" />
+            )}
             {trigger ? (
               // A rule ran it (session.triggered_by): its name after where it runs. Nothing is
               // cut while the line holds it all; where it does not, the repo gives way first

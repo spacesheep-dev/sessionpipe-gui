@@ -611,7 +611,7 @@
   pointer-events: none;
   animation: stree-chip-in var(--dur-fast) var(--ease-out) both;
 }
-.stree-chip .glyph-wrap {
+.stree-chip .glyph-wrap:not(.session-icon) {
   color: var(--fg-3);
 }
 .stree-chip-title {
@@ -1237,10 +1237,10 @@
   font-size: var(--text-xs);
   color: var(--fg-2);
 }
-.stree:not(.stree--touch) .stree-row[data-has-kids] .stree-disc {
+.stree:not(.stree--touch) .stree-row[data-has-kids] .stree-lead:not(:has(.session-icon)) .stree-disc {
   opacity: 1;
 }
-.stree:not(.stree--touch) .stree-row[data-has-kids] .stree-lead .glyph-wrap {
+.stree:not(.stree--touch) .stree-row[data-has-kids] .stree-lead .glyph-wrap:not(.session-icon) {
   opacity: 0;
 }
 .stree-decision:last-child {
