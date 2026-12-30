@@ -147,11 +147,13 @@ const uncertain =
   /\b(?:no|nothing|not|never|without|if|whether|unless|once|when|until|before|yesterday|previously|could|would|should|might|may|will|can|must|to be|please|(?:0|zero)(?: (?:tests?|checks?))? failed|ensure|check|verify|waiting to|ready to|plan to|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t|didn['’]t)\b/i;
 const failure =
   /\b(?:(?:failed|failing)(?=\s*(?:$|to\b|with\b|on\b|in\b|at\b|after\b|:))|timed out|aborted|couldn['’]t (?:finish|complete)|unable to (?:finish|complete)|exited with (?:code |status )?[1-9]\d*)\b/i;
-const recovery =
-  /\b(?:passed|passing|succeeded|fixed|resolved|recovered|now (?:pass(?:es)?|green)|(?:all|everything) is green|(?:tests|checks) pass)\b/i;
+const passing =
+  /\b(?:(?:tests?|checks?|build|suite|ci|everything|all) (?:(?:is|are|has|have|now) )*(?:pass(?:ed|es|ing)?|green|succeeded|recovered)|now (?:pass(?:es)?|green))\b/i;
+const resolved =
+  /^(?:(?:i|we) )?(?:fixed|resolved)(?: (?:it|this|the (?:issue|failure|problem|build)))?$|^(?:(?:it|this) )?(?:(?:is|are|has been|now) )*(?:passed|passing|succeeded|fixed|resolved|recovered)$/i;
 const mergedPr = /^(?:the )?(?:pr|pull request)\b(?:\s*#?\d+)?\s+(?:(?:was|is|has been) )?merged\b/i;
 const mergedChange =
-  /^(?:(?:i|we) (?:have )?)?(?:successfully )?merged\s+(?:(?:the )?(?:pr|pull request)\b|(?:(?:branch )?\S+\s+)?(?:into|to)\s+`?(?:main|master|develop|release)\b)/i;
+  /^(?:(?:i|we) (?:have )?)?(?:successfully )?merged\s+(?:(?:the )?(?:pr|pull request)(?=$|\s*#?\d+\b|\s+(?:into|to)\b)|(?:(?:branch )?\S+\s+)?(?:into|to)\s+`?(?:main|master|develop|release)\b)/i;
 const mergedBranch =
   /^(?:the )?(?:branch|changes?|patch|it) (?:was|were|has been|have been) (?:successfully )?merged (?:into|to) `?(?:main|master|develop|release)\b/i;
 const closedPr = /\b(?:closed|declined|withdrawn|abandoned|no longer open)\b/i;
@@ -181,7 +183,7 @@ export function deriveSessionOutcome(s: SessionSummary, lens: Tier | null): Conf
     ) {
       merged = true;
       failed = false;
-    } else if (recovery.test(clause)) failed = false;
+    } else if (passing.test(clause) || resolved.test(clause)) failed = false;
     if (!closed && openPr.test(clause)) pr = true;
   }
   return failed ? "failed" : merged ? "merged" : pr ? "open_pr" : null;
