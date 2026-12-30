@@ -62,6 +62,10 @@ async function open(page: Page, app: App, withMiss = false) {
     } else if (id === "mobile") {
       ev("tool.started", { tool: "Edit", call_id: "edit" });
     } else {
+      if (id === "auth") {
+        ev("tool.started", { tool: "Bash", call_id: "check" });
+        ev("tool.ended", { tool: "Bash", call_id: "check", ok: false, ms: 100 });
+      }
       ev("turn.ended", { turn_id: "t1", reason: "stop", ms: 2000 });
       ev("turn.transcript", { turn: 1, user: title, assistant });
       if (id === "done") ev("session.ended", { reason: "exit" });
@@ -200,6 +204,19 @@ test("subjects, read outcomes and live lamps share the board and tree", async ({
   await page.getByRole("menuitem", { name: "Mark as unread" }).click();
   await expect(row(page, "auth").locator(".stree-lamp .dot--unread")).toBeVisible();
   await expect(card(page, "auth").locator(".outcome-dot")).toHaveCount(0);
+});
+
+test("a confirmed merge supersedes a failed tool with or without counts", async ({ page, receiver }) => {
+  await open(page, receiver);
+  const merged = card(page, "auth");
+  await expect(merged.locator(".card-link")).toHaveAttribute("title", /1 error/);
+  await expect(merged.locator('[data-outcome="merged"]')).toBeVisible();
+  await expect(merged.locator(".card-err")).toHaveCount(0);
+  await page.getByRole("button", { name: "View options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Show counts" }).click();
+  await expect(merged.locator(".card-foot")).toBeVisible();
+  await expect(merged.locator('[data-outcome="merged"]')).toBeVisible();
+  await expect(merged.locator(".card-err")).toHaveCount(0);
 });
 
 test("a single forged recipe updates both views and follows the lens after reload", async ({ page, receiver }) => {
