@@ -74,12 +74,18 @@ receiver of this version on the folder takes one of them back, also after a rest
 
 **Network exposure.** The GUI is meant for a trusted LAN. The web bundle calls only its
 own origin, and there is no telemetry. [Contextual icons](README.md#contextual-session-icons)
-are on by default. A receiver with a supported model API key in its environment can
-automatically send up to 320 characters of a tier 2+ title or user prompt to that provider
-on a local miss. Remove those keys from the receiver environment to prevent this across
-devices. The UI key protects the forge route like other UI actions. A client with access
-to it can consume provider credits. The receiver caches validated drawing instructions
-and fingerprints. Plugins can also call out (ping-a-human calls Telegram's API), as can a
+use local matching by default. External generation requires a dedicated
+`SESSIONPIPE_ICON_FORGE_API_KEY` or explicit permission to use general provider keys
+via `SESSIONPIPE_ICON_FORGE=1` (or `true`). Leave both variables unset to keep icons
+local across all devices.
+
+With external generation enabled, the app can send up to 320 characters of a tier 2+
+title or prompt to a provider on a local miss. The UI key protects the forge route
+like other UI actions. Authorized clients can also submit their own prompts, repository
+and tool names and consume provider credits. The receiver caches validated drawing
+instructions and fingerprints.
+
+Plugins can also call out (ping-a-human calls Telegram's API), as can a
 spacesheep account you connect in Settings → Data. Connecting sends this machine's name
 and the GUI's version to the spacesheep
 account's origin (spacesheep.dev) to get the four-digit code. Once connected, every

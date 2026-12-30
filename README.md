@@ -485,9 +485,9 @@ and secrets are redacted before the outbox. The GUI shows what arrived and nothi
    where sending does, instead of offering to enrol a new device.
 4. **Setup is local.** Setup's actions, token rotation and plugin settings answer only on
    this machine.
-5. **Network requests.** The web app calls only its own origin. The server can contact a
-   model provider for [contextual session icons](#contextual-session-icons) when it inherits
-   an API key. Enabled plugins can also call out (ping-a-human talks to Telegram). Connecting
+5. **Nothing phones home by default.** The web app calls only its own origin. The server
+   contacts a model provider only if you enable [external icon generation](#contextual-session-icons).
+   Enabled plugins can also call out (ping-a-human talks to Telegram). Connecting
    a spacesheep account in Settings → Data lets the server poll its relay and send messages.
    When you install an extension from a URL, the `view add` CLI makes that request.
    [SECURITY.md](SECURITY.md) has the details.
@@ -516,17 +516,22 @@ Other sessionpipe receivers: [spacesheep.dev](https://spacesheep.dev) (hosted, t
 
 ## Contextual session icons
 
-The first confident subject stays on this device. Choose **Icon** in a session's menu to
+Icons are on by default. The app checks 26 local subjects. A tool or repository can
+suggest a temporary icon until a title or prompt identifies the task. The first
+confirmed subject stays on this device. Choose **Icon** in a session's menu to
 pick a different subject, use the harness mark or return to Automatic. Manual choices
 sync through the receiver. Turn icons off per device in **Settings → General** or **Display**.
 
-Icons are on by default. The app checks 26 local subjects first. For misses at tier 2 or
-higher, the receiver may send up to 320 characters of the session title or user text to
-a model provider. This can incur charges. It happens automatically if the receiver
-inherits `SESSIONPIPE_ICON_FORGE_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
-`GEMINI_API_KEY`. To keep generation offline for all devices, start the receiver without
-those keys. With no key, a miss uses a cached drawing or the harness mark. Account mode
-skips generation entirely.
+**External generation is off by default.** To enable it, start the receiver with either
+of these settings in its environment.
+
+- Set `SESSIONPIPE_ICON_FORGE_API_KEY` to a dedicated provider key.
+- Set `SESSIONPIPE_ICON_FORGE=1` (or `true`) to allow the receiver to use
+  `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. Those keys alone do nothing.
+
+Once enabled, a tier 2+ task without a local match or cached drawing can send up to
+320 characters of the session title or user text to the provider. This can incur
+charges. Account mode skips generation entirely.
 
 The dedicated key takes priority. An unrecognized dedicated key defaults to Anthropic
 unless the model name identifies a provider. Set `SESSIONPIPE_ICON_FORGE_MODEL` to select a model.
@@ -653,8 +658,9 @@ Antigravity and Gemini CLI on this machine.
 <details>
 <summary><b>Does anything leave my machine?</b></summary>
 
-Search runs here, on files here. There is no telemetry or analytics. A receiver with a
-model API key can send a short title or user excerpt for [contextual session icons](#contextual-session-icons).
+Search runs here, on files here. There is no telemetry or analytics. If you enable
+[external icon generation](#contextual-session-icons), a model provider may receive
+a short title or user excerpt.
 Enabled plugins and a connected spacesheep account can also send data over the network.
 The `view add` CLI fetches extensions you install from a URL. Each machine's sink tier
 determines what it sends to the receiver.

@@ -8,6 +8,8 @@ import { docFile } from "./docFile.js";
 
 const REQUEST_MAX = 4096;
 const CACHE_MAX = 500;
+const CONCURRENCY = 4;
+const FAILURE_TTL_MS = 10 * 60_000;
 const FILE_MAX = 4 * 1024 * 1024;
 const unavailable: IconForgeResponse = { status: "unavailable" };
 
@@ -70,6 +72,7 @@ function credentials(env: NodeJS.ProcessEnv): Credentials | null {
     const provider = identified ?? requested ?? "anthropic";
     return { provider, key: dedicated, model: override || models[provider] };
   }
+  if (env.SESSIONPIPE_ICON_FORGE !== "1" && env.SESSIONPIPE_ICON_FORGE !== "true") return null;
   const keys = {
     anthropic: env.ANTHROPIC_API_KEY?.trim(),
     openai: env.OPENAI_API_KEY?.trim(),
@@ -134,7 +137,11 @@ function modelText(provider: Provider, raw: unknown): unknown {
   if (!record(raw)) return;
   switch (provider) {
     case "anthropic":
-      return first(raw.content)?.text;
+      if (!Array.isArray(raw.content)) return;
+      for (const block of raw.content) {
+        if (record(block) && block.type === "text" && typeof block.text === "string") return block.text;
+      }
+      return;
     case "openai": {
       const message = first(raw.choices)?.message;
       return record(message) ? message.content : undefined;
@@ -149,6 +156,7 @@ function modelText(provider: Provider, raw: unknown): unknown {
 export class IconForgeStore {
   private readonly keep;
   private readonly cache = new Map<string, ForgedIconRecipe>();
+  private readonly retryAfter = new Map<string, number>();
   private readonly pending = new Map<string, Promise<IconForgeResponse>>();
 
   constructor(
@@ -182,12 +190,23 @@ export class IconForgeStore {
     if (recipe) return { status: "ok", cached: true, recipe };
     const existing = this.pending.get(id);
     if (existing) return existing;
+    if (this.pending.size >= CONCURRENCY) return unavailable;
+    const retry = this.retryAfter.get(id);
+    if (retry !== undefined) {
+      if (Date.now() < retry) return unavailable;
+      this.retryAfter.delete(id);
+    }
     const config = credentials(this.options.env ?? process.env);
     if (!config) return unavailable;
     const task = this.generate(input, config);
     this.pending.set(id, task);
     try {
-      return await task;
+      const result = await task;
+      if (result.status === "unavailable") {
+        this.retryAfter.set(id, Date.now() + FAILURE_TTL_MS);
+        if (this.retryAfter.size > CACHE_MAX) this.retryAfter.delete(this.retryAfter.keys().next().value!);
+      }
+      return result;
     } finally {
       this.pending.delete(id);
     }
@@ -211,7 +230,9 @@ export class IconForgeStore {
         signal.addEventListener("abort", () => resolve(null), { once: true }),
       );
       const text = modelText(provider, await Promise.race([output, aborted]));
-      const recipe = typeof text === "string" ? parseForgedIconRecipe(JSON.parse(text)) : null;
+      if (typeof text !== "string") return unavailable;
+      const json = text.trim().replace(/^```(?:json)?([\s\S]*)```$/i, "$1");
+      const recipe = parseForgedIconRecipe(JSON.parse(json));
       if (!recipe) return unavailable;
       this.cache.set(input.fingerprint, recipe);
       if (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value!);
