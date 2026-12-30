@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   ARRANGEMENT_FOLDER_NAME_MAX,
   ARRANGEMENT_FOLDERS_MAX,
+  ARRANGEMENT_ICONS_MAX,
   ARRANGEMENT_PINNED_MAX,
   ARRANGEMENT_PLACED_MAX,
   ARRANGEMENT_TITLE_MAX,
@@ -433,5 +434,39 @@ describe("project shelves", () => {
       starredProjects: [web],
       projectOverrides: { [A]: api },
     });
+  });
+});
+
+describe("session icon overrides", () => {
+  const lock = { kind: "builtin", id: "lock" };
+  const icons = { [A]: lock, [B]: { kind: "harness" } };
+  it("merges, clears and forgets individual overrides without bumping rev on a no-op", () => {
+    const doc = applyArrangement(EMPTY_ARRANGEMENT, { icons }, all);
+    expect(doc.icons).toEqual(icons);
+    expect(applyArrangement(doc, { icons: { [A]: { ...lock } } }, all)).toBe(doc);
+    const cleared = applyArrangement(doc, { icons: { [B]: null } }, () => false);
+    expect(cleared.icons).toEqual({ [A]: lock });
+    expect(forgetInArrangement(cleared, A)).toEqual({ ...EMPTY_ARRANGEMENT, rev: 3 });
+  });
+
+  it("refuses invalid patches and salvages only valid overrides on load", () => {
+    const invalid = { bad: lock, [C]: { kind: "builtin", id: "constructor" } };
+    for (const patch of [
+      [],
+      invalid,
+      { [A]: invalid[C] },
+      { [A]: { kind: "harness", id: "lock" } },
+      { [A]: { kind: "forged" } },
+    ]) {
+      expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { icons: patch }, all))).toBe("400 malformed");
+    }
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { icons }, () => false))).toBe("404 not_found");
+    expect(cleanArrangement({ icons: { ...icons, ...invalid } }).icons).toEqual(icons);
+  });
+
+  it("caps both the patch result and the restored document", () => {
+    const many = Object.fromEntries(Array.from({ length: ARRANGEMENT_ICONS_MAX + 1 }, (_, i) => [`codex:s${i}`, lock]));
+    expect(reason(() => applyArrangement(EMPTY_ARRANGEMENT, { icons: many }, all))).toBe("413 too_many");
+    expect(Object.keys(cleanArrangement({ icons: many }).icons ?? {})).toHaveLength(ARRANGEMENT_ICONS_MAX);
   });
 });
