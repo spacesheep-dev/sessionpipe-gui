@@ -144,9 +144,12 @@ export function subjectFingerprint(s: SessionSummary, lens: Tier | null): string
 // A question, instruction or prediction is not a report. Keep the evidence in one
 // clause so "the build failed, but tests now pass" is read in order.
 const uncertain =
-  /\b(?:no|nothing|not|never|without|if|whether|unless|once|when|until|before|yesterday|previously|could|would|should|might|may|will|can|must|to be|please|(?:0|zero)(?: (?:tests?|checks?))? failed|ensure|check|verify|waiting to|ready to|plan to|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t|didn['’]t)\b/i;
-const failure =
-  /\b(?:(?:failed|failing)(?=\s*(?:$|to\b|with\b|on\b|in\b|at\b|after\b|:))|timed out|aborted|couldn['’]t (?:finish|complete)|unable to (?:finish|complete)|exited with (?:code |status )?[1-9]\d*)\b/i;
+  /\b(?:no|nothing|not|never|without|if|whether|unless|once|when|until|before|yesterday|previously|could|would|should|might|may|will|can|must|to be|please|(?:0|zero)(?: (?:tests?|checks?))? failed|ensure|verify|waiting to|ready to|plan to|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t|didn['’]t)\b/i;
+const runFailed =
+  /^(?:the )?(?:\d+ )?(?:[a-z0-9._-]+ )?(?:build|tests?|suite|ci|lint|typecheck|checks?|deploy(?:ment)?|release|migration|run|command|job|pipeline) (?:(?:has|have|still) )?(?:failed|is failing|are failing|exited with (?:code |status )?[1-9]\d*)\b/i;
+const unableToFinish =
+  /^(?:i|we) (?:couldn['’]t|could not|was unable to|were unable to|failed to) (?:finish|complete|build|deploy|merge|push)\b/i;
+const otherFailure = /\b(?:unrelated|on `?main)\b/i;
 const passing =
   /\b(?:(?:tests?|checks?|build|suite|ci|everything|all) (?:(?:is|are|has|have|now) )*(?:pass(?:ed|es|ing)?|green|succeeded|recovered)|now (?:pass(?:es)?|green))\b/i;
 const resolved =
@@ -158,7 +161,7 @@ const mergedBranch =
   /^(?:the )?(?:branch|changes?|patch|it) (?:was|were|has been|have been) (?:successfully )?merged (?:into|to) `?(?:main|master|develop|release)\b/i;
 const closedPr = /\b(?:closed|declined|withdrawn|abandoned|no longer open)\b/i;
 const openPr =
-  /\b(?:pr|pull request)\b(?:\s*#?\d+)?\s*(?:(?:is|remains|still|now|was|has been)\s+)*(?:open(?:ed)?|awaiting review|pending review|ready for review|waiting for review)\b|\b(?:opened|created|submitted)\s+(?:(?:a|the)\s+)?(?:pr|pull request)\b/i;
+  /\b(?:pr|pull request)\b(?:\s*#?\d+)?\s*(?:(?:is|remains|still|now|was|has been)\s+)*(?:open(?:ed)?|awaiting review|pending review|ready for review|waiting for review)\b|\b(?:opened|created|submitted)\s+(?:(?:a|the)\s+)?(?:pr|pull request)(?=$|\s*#?\d+\b|\s+(?:for|to|awaiting|pending|ready)\b)/i;
 
 export function deriveSessionOutcome(s: SessionSummary, lens: Tier | null): ConfirmedOutcome | null {
   if (s.state !== "done" && s.state !== "idle") return null;
@@ -173,8 +176,11 @@ export function deriveSessionOutcome(s: SessionSummary, lens: Tier | null): Conf
     const clause = part.trim();
     const closed = closedPr.test(clause);
     if (closed) pr = false;
-    if (clause.includes("?") || uncertain.test(clause)) continue;
-    if (failure.test(clause)) failed = true;
+    if (clause.includes("?")) continue;
+    // "Could not" confirms inability here, but "could" alone remains speculative.
+    const unable = clause.match(unableToFinish);
+    if (uncertain.test(unable ? clause.slice(unable[0].length) : clause)) continue;
+    if ((unable || runFailed.test(clause)) && !otherFailure.test(clause)) failed = true;
     else if (
       mergedPr.test(clause) ||
       mergedChange.test(clause) ||
@@ -184,7 +190,7 @@ export function deriveSessionOutcome(s: SessionSummary, lens: Tier | null): Conf
       merged = true;
       failed = false;
     } else if (passing.test(clause) || resolved.test(clause)) failed = false;
-    if (!closed && openPr.test(clause)) pr = true;
+    if (!closed && !/\bcheck\b/i.test(clause) && openPr.test(clause)) pr = true;
   }
   return failed ? "failed" : merged ? "merged" : pr ? "open_pr" : null;
 }

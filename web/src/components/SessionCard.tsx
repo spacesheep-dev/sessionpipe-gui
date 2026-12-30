@@ -330,7 +330,7 @@ export const SessionCard = memo(function SessionCard({
   const failed = showTools && lastFailed(s);
   const outcome =
     contextualIcons && !unread && (activity === "done" || activity === "idle") ? deriveSessionOutcome(s, lens) : null;
-  const errorShown = failed || (counts && !simple && showTools && s.counts.toolErrors > 0);
+  const errorShown = outcome !== "merged" && (failed || (counts && !simple && showTools && s.counts.toolErrors > 0));
   // The counts the row no longer prints are its tooltip: "2 turns · 5 tools · 1 error".
   const tip = [title, countsLine(s, showTools)].filter(Boolean).join("\n");
   const warm = prefetchProps(store, s);
@@ -446,7 +446,7 @@ export const SessionCard = memo(function SessionCard({
             <span className="card-time meta-col" title={timeTip}>
               <NotifyOff s={s} />
               {outcome && !(outcome === "failed" && errorShown) && <OutcomeDot outcome={outcome} size={10} />}
-              {failed && !(counts && !simple) && <ErrorMark s={s} />}
+              {errorShown && !(counts && !simple) && <ErrorMark s={s} />}
               {frozenAt ? <Frozen iso={time} at={frozenAt} /> : <Since iso={time} coarse title={false} />}
             </span>
           </span>
@@ -532,7 +532,7 @@ export const SessionCard = memo(function SessionCard({
               {showTools &&
                 (s.counts.tools > 0 ? <span>{plural(s.counts.tools, "tool")}</span> : <span aria-hidden="true" />)}
               {/* An error is the glyph, never red words; its column keeps its width. */}
-              {showTools && (failed || s.counts.toolErrors > 0 ? <ErrorMark s={s} /> : <span aria-hidden="true" />)}
+              {showTools && (errorShown ? <ErrorMark s={s} /> : <span aria-hidden="true" />)}
             </span>
           )}
         </Link>
