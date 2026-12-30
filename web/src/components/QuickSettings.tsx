@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Quick settings ("Display"): one click from the sidebar's foot (a 260 px popover beside
-// it) or More › Display on a phone (a bottom sheet) to the three things a person changes
-// by eye: the appearance (System / Light / Dark), the skin (sessionpipe, Paper and any
-// installed from outside; never the internal Plain) and the text size, then one row to
-// the Settings window. Each choice is per device (web/src/lib/theme.ts). Esc closes it
+// it) or More › Display on a phone (a bottom sheet) to appearance, skin, text size and
+// contextual icons, then one row to Settings. Each choice is per device. Esc closes it
 // through the global keys (data-dismiss); it leaves as it came (pop-out beside the rail,
 // sheet-down on a phone, where it also follows a drag down). The keyboard and the
 // install line live in Settings.
@@ -13,6 +11,7 @@ import { type CSSProperties, type MouseEvent as ReactMouseEvent, useEffect, useR
 import { useFocusTrap } from "../lib/focus";
 import { usePresence, useSheetDrag } from "../lib/motion";
 import { Link, openSettings, settingsHref, usePath } from "../lib/router";
+import { setSettings, useAppSettings } from "../lib/settings";
 import { fetchSkins, type InstalledSkin, isPlain, schemeLabel, useSkins } from "../lib/skins";
 import {
   resolvedScheme,
@@ -24,7 +23,7 @@ import {
   type Theme,
   useSettings,
 } from "../lib/theme";
-import { Segmented } from "./bits";
+import { Segmented, Toggle } from "./bits";
 import { DisplaySunIcon } from "./Icons";
 
 export const APPEARANCE: { value: Theme; label: string }[] = [
@@ -131,6 +130,7 @@ export function QuickSettings({
   const { mounted, closing } = usePresence(open);
   useSheetDrag(pop, () => setOpen(false), { enabled: placement === "tabbar" && open });
   const settings = useSettings();
+  const { contextualIcons } = useAppSettings();
   const { builtins, installed, error: skinsError } = useListedSkins();
 
   useEffect(() => {
@@ -230,6 +230,14 @@ export function QuickSettings({
           <div className="qs-sect">
             <span className="qs-label">Text size</span>
             <TextSizeSlider value={settings.textSize} onChange={setTextSize} />
+          </div>
+          <div className="qs-icons">
+            Contextual icons
+            <Toggle
+              on={contextualIcons}
+              onChange={(on) => setSettings({ contextualIcons: on })}
+              label="Contextual icons"
+            />
           </div>
           <div className="qs-foot">
             <Link

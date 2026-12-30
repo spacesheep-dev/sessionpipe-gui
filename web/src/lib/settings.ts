@@ -27,6 +27,7 @@ export interface AppSettings {
   openSessions: OpenSessions;
   /** The app-wide tier lens; null = everything. Simple mode reads it as null. */
   tierLens: Lens;
+  contextualIcons: boolean;
   /** The sidebar's Usage lines (Shell.tsx UsageGlance), on this device. */
   usageInSidebar: boolean;
   /** The sessions column's width in px (SIDEBAR_MIN to SIDEBAR_MAX), dragged at its edge. */
@@ -102,6 +103,7 @@ const defaults = (phone: boolean): AppSettings => ({
   confirmForget: true,
   openSessions: phone ? "page" : "beside",
   tierLens: null,
+  contextualIcons: true,
   usageInSidebar: true,
   sidebarWidth: SIDEBAR_DEFAULT,
   treeHidden: false,
@@ -146,6 +148,7 @@ function resolve(p: Stored, d: AppSettings): AppSettings {
     confirmForget: typeof p.confirmForget === "boolean" ? p.confirmForget : d.confirmForget,
     openSessions: p.openSessions === "beside" || p.openSessions === "page" ? p.openSessions : d.openSessions,
     tierLens: isLens(p.tierLens) ? p.tierLens : d.tierLens,
+    contextualIcons: typeof p.contextualIcons === "boolean" ? p.contextualIcons : d.contextualIcons,
     usageInSidebar: typeof p.usageInSidebar === "boolean" ? p.usageInSidebar : d.usageInSidebar,
     sidebarWidth: typeof p.sidebarWidth === "number" ? sidebarClamp(p.sidebarWidth) : d.sidebarWidth,
     treeHidden: typeof p.treeHidden === "boolean" ? p.treeHidden : d.treeHidden,

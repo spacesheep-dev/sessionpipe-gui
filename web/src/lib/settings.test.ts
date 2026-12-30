@@ -23,6 +23,18 @@ async function load(stored?: object) {
 }
 const kept = () => JSON.parse(localStorage.getItem(KEY) ?? "null") as Record<string, unknown> | null;
 
+it("defaults contextual icons on, ignores malformed values and remembers either choice", async () => {
+  layout(false);
+  expect((await load()).getSettings().contextualIcons).toBe(true);
+  const settings = await load({ contextualIcons: "false", v: 2 });
+  expect(settings.getSettings().contextualIcons).toBe(true);
+  settings.setSettings({ contextualIcons: false });
+  const reloaded = await load();
+  expect(reloaded.getSettings().contextualIcons).toBe(false);
+  reloaded.setSettings({ contextualIcons: true });
+  expect((await load()).getSettings().contextualIcons).toBe(true);
+});
+
 afterEach(() => {
   delete g.matchMedia;
   localStorage.removeItem(KEY);
