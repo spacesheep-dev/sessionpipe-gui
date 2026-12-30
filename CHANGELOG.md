@@ -6,6 +6,20 @@ All notable changes to `sessionpipe-gui`. The format follows
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-31
+
+### Added
+
+- **Contextual session icons and 10px outcome lamps.** Added 26 curated bold duotone
+  subject icons across the desktop sidebar, Board, mobile drawer, and session headers,
+  paired with a 10px confirmed terminal outcome indicator (`merged`, `failed`, `open_pr`)
+  in the empty right-hand sidebar lamp slot while keeping `--needs` signal orange reserved
+  exclusively for blocked sessions. Icons are enabled by default and toggleable off in
+  Settings › General and Quick Settings (Display), support synced per-session overrides via
+  the session `Icon` menu, and optionally synthesize validated 16×16 vector recipes on
+  Tier 2+ misses when explicitly opted in via `SESSIONPIPE_ICON_FORGE_API_KEY` or
+  `SESSIONPIPE_ICON_FORGE=1` (#331).
+
 ## [0.9.13] - 2026-12-30
 
 ### Added
@@ -2811,7 +2825,8 @@ The first public release: a sessionpipe receiver with a face.
 - **Phone.** The QR code with the UI key, a responsive layout, a PWA manifest and
   service worker.
 
-[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.13...HEAD
+[Unreleased]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.14...HEAD
+[0.9.14]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/spacesheep-dev/sessionpipe-gui/compare/v0.9.10...v0.9.11
