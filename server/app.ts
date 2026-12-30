@@ -66,6 +66,7 @@ import { registerTrust } from "./tls/trust.js";
 import { ArrangementStore } from "./ui/arrangement.js";
 import { AttachmentStore } from "./ui/attachments.js";
 import { uiAuthFor } from "./ui/auth.js";
+import { type IconForgeOptions, IconForgeStore } from "./ui/iconForge.js";
 import { registerUi, uiGuard } from "./ui/index.js";
 import { watchUiKey } from "./ui/keyRenewal.js";
 import { LabelStore } from "./ui/labels.js";
@@ -82,6 +83,8 @@ export interface AppOptions {
   port?: number;
   host?: string;
   stateDir?: string;
+  /** Model credentials and transport for contextual icons. */
+  iconForge?: IconForgeOptions;
   /** Tail the local sessionpipe outbox (zero-config on the machine that runs agents). Default true. */
   outbox?: boolean;
   /** The sessionpipe state dir (or its outbox folder) to tail; default: sessionpipe's own. */
@@ -655,6 +658,7 @@ export async function createApp(opts: AppOptions = {}): Promise<App> {
     labels,
     marks,
     arrangement,
+    iconForge: new IconForgeStore(stateDir, opts.iconForge),
     limits,
     refreshLimits: () => antigravityUsage?.refresh() ?? Promise.resolve(false),
     broadcast,

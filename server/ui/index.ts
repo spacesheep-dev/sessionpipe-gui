@@ -22,6 +22,7 @@ import { registerAttachments } from "./attachments.js";
 import { uiAuth } from "./auth.js";
 import { readColorThemes } from "./colorThemes.js";
 import { registerSessionFiles } from "./files.js";
+import { type IconForgeStore, registerIconForge } from "./iconForge.js";
 import { type LabelStore, registerLabels } from "./labels.js";
 import { type LimitsStore, registerLimits } from "./limits.js";
 import { type MarkStore, registerMarks } from "./marks.js";
@@ -64,6 +65,7 @@ export interface UiDeps {
   marks?: MarkStore;
   /** How the person arranged the session tree (arrangement.ts): the same three places. */
   arrangement?: ArrangementStore;
+  iconForge?: IconForgeStore;
   /** Each account's usage limits (limits.ts): on the snapshot, on the stream, and their
    *  own routes. */
   limits?: LimitsStore;
@@ -180,6 +182,7 @@ export function registerUi(router: Router, deps: UiDeps): void {
   if (deps.labels) registerLabels(router, deps.labels, guard);
   if (deps.marks) registerMarks(router, deps.marks, guard);
   if (deps.arrangement) registerArrangement(router, deps.arrangement, guard);
+  if (deps.iconForge) registerIconForge(router, deps.iconForge, guard);
   if (deps.limits) registerLimits(router, deps.limits, guard, { refresh: deps.refreshLimits });
 
   router.post(
