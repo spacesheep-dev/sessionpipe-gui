@@ -12,6 +12,8 @@
 // the shapes below are the GUI's *readings* of them (spec §1: a receiver's readings
 // are its own, never part of the protocol).
 
+import type { ForgedIconRecipe, SessionIconOverride } from "./sessionIcons.js";
+
 export type Tier = 0 | 1 | 2 | 3;
 
 /** A protocol event as stored: the envelope, plus when it arrived here. */
@@ -1054,6 +1056,7 @@ export const ARRANGEMENT_FOLDERS_MAX = 50;
 export const ARRANGEMENT_FOLDER_NAME_MAX = 40;
 /** Custom session titles the server keeps at most. */
 export const ARRANGEMENT_TITLES_MAX = 500;
+export const ARRANGEMENT_ICONS_MAX = 500;
 /** Longest custom session title (characters after trimming). */
 export const ARRANGEMENT_TITLE_MAX = 120;
 /** A custom folder's id: lowercase slug or generated id, 1..40 chars. */
@@ -1084,6 +1087,8 @@ export interface Arrangement {
   inFolder?: Record<SessionKey, string>;
   /** Custom session titles set by the person (display only). Omitted when empty for v1 compat. */
   titles?: Record<SessionKey, string>;
+  /** Only explicit selections travel between devices. */
+  icons?: Record<SessionKey, SessionIconOverride>;
   /** Project keys in the order they were starred on this receiver. */
   starredProjects?: string[];
   /** Display only. A session's real machine, folder and lineage never change. */
@@ -1101,10 +1106,20 @@ export interface ArrangementPatch {
   folders?: ArrangementFolder[];
   inFolder?: Record<SessionKey, string | null>;
   titles?: Record<SessionKey, string | null>;
+  icons?: Record<SessionKey, SessionIconOverride | null>;
   /** Merge individual stars so changes to different projects compose. */
   starredProjects?: Record<string, boolean>;
   projectOverrides?: Record<SessionKey, string | null>;
 }
+
+export interface IconForgeRequest {
+  fingerprint: string;
+  prompt: string;
+  repo?: string;
+  tools?: string[];
+}
+
+export type IconForgeResponse = { status: "ok"; cached: boolean; recipe: ForgedIconRecipe } | { status: "unavailable" };
 
 export const EMPTY_ARRANGEMENT: Arrangement = Object.freeze({ rev: 0, placed: {}, pinned: [] }) as Arrangement;
 
@@ -2175,6 +2190,7 @@ export const ROUTES = {
   caCert: "/ca.crt",
   ui: {
     info: "/api/ui/info",
+    iconForge: "/api/ui/session-icons/forge",
     snapshot: "/api/ui/snapshot",
     stream: "/api/ui/stream",
     /** GET /api/ui/sessions/:harness/:id?after=|before=<seq>&tail=1&limit=<n>&slim=1 → SessionDetail;

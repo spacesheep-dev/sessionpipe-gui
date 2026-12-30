@@ -70,8 +70,10 @@ demo data; never commit a screenshot taken from a real state dir.
 - Module ownership and the contracts between modules are in
   [ARCHITECTURE.md](ARCHITECTURE.md). A change to `shared/api.ts` is a change to the wire
   contract: say so in the PR and update both sides.
-- No telemetry, no outbound request from the server, nothing in the web bundle that
-  calls anywhere but its own origin.
+- No telemetry. The web bundle calls only its own origin. Keep the server offline by
+  default. [External icon generation](README.md#contextual-session-icons) requires an
+  explicit opt-in via `SESSIONPIPE_ICON_FORGE_API_KEY` or `SESSIONPIPE_ICON_FORGE=1`.
+  Test provider calls with an injected fetch implementation and a fake environment.
 - Secrets never land in the repo: tests use obvious fakes (`spg_test_…`, `uik_…`),
   fixtures use `example.com`, `acme/*` repos and `10.0.0.x` / `192.168.1.x` addresses.
 

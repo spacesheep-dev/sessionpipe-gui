@@ -589,6 +589,13 @@ function General() {
             ]}
           />
         </Row>
+        <Row label="Contextual session icons" hint="Show a subject icon and confirmed outcome on each session.">
+          <Toggle
+            on={s.contextualIcons}
+            onChange={(contextualIcons) => setSettings({ contextualIcons })}
+            label="Contextual session icons"
+          />
+        </Row>
         <Row label="Usage in the sidebar" hint="This device only.">
           <Toggle
             on={s.usageInSidebar}

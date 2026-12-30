@@ -73,10 +73,21 @@ the secrets), and no
 receiver of this version on the folder takes one of them back, also after a restart.
 
 **Network exposure.** The GUI is meant for a trusted LAN. The web bundle calls only its
-own origin, and there is no telemetry. The server makes outbound requests only for what
-you turn on: a plugin, which runs in the server process once installed or enabled
-(ping-a-human calls Telegram's API); and a spacesheep account you connect (Settings →
-Data). Connecting sends this machine's name and the GUI's version to the spacesheep
+own origin, and there is no telemetry. [Contextual icons](README.md#contextual-session-icons)
+use local matching by default. External generation requires a dedicated
+`SESSIONPIPE_ICON_FORGE_API_KEY` or explicit permission to use general provider keys
+via `SESSIONPIPE_ICON_FORGE=1` (or `true`). Leave both variables unset to keep icons
+local across all devices.
+
+With external generation enabled, the app can send up to 320 characters of a tier 2+
+title or prompt to a provider on a local miss. The UI key protects the forge route
+like other UI actions. Authorized clients can also submit their own prompts, repository
+and tool names and consume provider credits. The receiver caches validated drawing
+instructions and fingerprints.
+
+Plugins can also call out (ping-a-human calls Telegram's API), as can a
+spacesheep account you connect in Settings → Data. Connecting sends this machine's name
+and the GUI's version to the spacesheep
 account's origin (spacesheep.dev) to get the four-digit code. Once connected, every
 request there carries the account's key: the server polls the relay, lists its machines
 and jobs, forwards the messages you send and, when you approve the app on spacesheep

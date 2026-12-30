@@ -125,6 +125,7 @@ test("the app's device key: asked for, approved from a browser, key.add delivere
     await expect(row.locator("[data-no-prompt]")).toContainText("sessionpipe control pair", { timeout: 15_000 });
     await shot(browserPage, "2-browser-no-passkey-prompt");
     await browserPage.reload();
+    await expect(row).toBeVisible();
     const target = row.getByRole("combobox", { name: "Machine to trust it on" });
     if (await target.count()) {
       await target.click();

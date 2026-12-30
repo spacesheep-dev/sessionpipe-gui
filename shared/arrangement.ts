@@ -7,6 +7,7 @@
 import {
   ARRANGEMENT_FOLDER_NAME_MAX,
   ARRANGEMENT_FOLDERS_MAX,
+  ARRANGEMENT_ICONS_MAX,
   ARRANGEMENT_PINNED_MAX,
   ARRANGEMENT_PLACED_MAX,
   ARRANGEMENT_TITLE_MAX,
@@ -19,6 +20,7 @@ import {
   type LabelColor,
   type SessionKey,
 } from "./api.js";
+import { isSubjectIconId, type SessionIconOverride } from "./sessionIcons.js";
 
 /** A session key in the store's shape: a harness name, a colon, the session's id (the
  *  receiver's own envelope rules, server/receiver/validate.ts). */
@@ -42,6 +44,7 @@ const FIELDS = new Set<string>([
   "folders",
   "inFolder",
   "titles",
+  "icons",
   "starredProjects",
   "projectOverrides",
 ]);
@@ -92,6 +95,14 @@ export function isProjectKey(value: unknown): value is string {
   );
 }
 
+function parseIconOverride(raw: unknown): SessionIconOverride | null {
+  if (!isObject(raw)) return null;
+  const fields = Object.keys(raw).length;
+  if (raw.kind === "harness" && fields === 1) return { kind: "harness" };
+  if (raw.kind === "builtin" && fields === 2 && isSubjectIconId(raw.id)) return { kind: "builtin", id: raw.id };
+  return null;
+}
+
 function buildDoc(
   rev: number,
   placed: Record<SessionKey, SessionKey | null>,
@@ -101,6 +112,7 @@ function buildDoc(
   titles: Record<SessionKey, string>,
   starredProjects: string[],
   projectOverrides: Record<SessionKey, string>,
+  icons: Record<SessionKey, SessionIconOverride>,
 ): Arrangement {
   const out: Arrangement = { rev, placed, pinned };
   if (folders.length > 0) out.folders = folders;
@@ -108,6 +120,7 @@ function buildDoc(
   if (Object.keys(titles).length > 0) out.titles = titles;
   if (starredProjects.length) out.starredProjects = starredProjects;
   if (Object.keys(projectOverrides).length) out.projectOverrides = projectOverrides;
+  if (Object.keys(icons).length) out.icons = icons;
   return out;
 }
 
@@ -256,6 +269,29 @@ export function applyArrangement(
     if (Object.keys(titles).length > ARRANGEMENT_TITLES_MAX) throw new ArrangementError(413, "too_many");
   }
   if (!sameStringRecord(doc.titles, titles)) changed = true;
+  const icons = { ...doc.icons };
+  if (patch.icons !== undefined) {
+    if (!isObject(patch.icons)) throw new ArrangementError(400, "malformed");
+    for (const [key, raw] of Object.entries(patch.icons)) {
+      if (!isSessionKey(key)) throw new ArrangementError(400, "malformed");
+      const old = icons[key];
+      if (raw === null) {
+        if (old) {
+          delete icons[key];
+          changed = true;
+        }
+        continue;
+      }
+      const icon = parseIconOverride(raw);
+      if (!icon) throw new ArrangementError(400, "malformed");
+      if (!known(key)) throw new ArrangementError(404, "not_found");
+      if (old?.kind === icon.kind && (old.kind === "harness" || (icon.kind === "builtin" && old.id === icon.id)))
+        continue;
+      icons[key] = icon;
+      changed = true;
+    }
+    if (Object.keys(icons).length > ARRANGEMENT_ICONS_MAX) throw new ArrangementError(413, "too_many");
+  }
   const stars = new Set(doc.starredProjects);
   if (p.starredProjects !== undefined) {
     if (!isObject(p.starredProjects)) throw new ArrangementError(400, "malformed");
@@ -285,7 +321,7 @@ export function applyArrangement(
   }
   if (Object.keys(overrides).length > ARRANGEMENT_PLACED_MAX) throw new ArrangementError(413, "too_many");
   if (!sameStringRecord(doc.projectOverrides, overrides)) changed = true;
-  return changed ? buildDoc(doc.rev + 1, placed, pinned, folders, inFolder, titles, [...stars], overrides) : doc;
+  return changed ? buildDoc(doc.rev + 1, placed, pinned, folders, inFolder, titles, [...stars], overrides, icons) : doc;
 }
 
 /** The arrangement once the store forgot `key`: its own placement, its pin, its folder
@@ -295,13 +331,23 @@ export function forgetInArrangement(doc: Arrangement, key: SessionKey): Arrangem
   const pinnedHere = doc.pinned.includes(key);
   const inFolderHere = !!doc.inFolder && has(doc.inFolder, key);
   const titleHere = !!doc.titles && has(doc.titles, key);
-  if (!has(doc.placed, key) && !pinnedHere && !inFolderHere && !titleHere && !doc.projectOverrides?.[key]) return doc;
+  if (
+    !has(doc.placed, key) &&
+    !pinnedHere &&
+    !inFolderHere &&
+    !titleHere &&
+    !doc.icons?.[key] &&
+    !doc.projectOverrides?.[key]
+  )
+    return doc;
   const placed = { ...doc.placed };
   delete placed[key];
   const inFolder = { ...(doc.inFolder ?? {}) };
   delete inFolder[key];
   const titles = { ...(doc.titles ?? {}) };
   delete titles[key];
+  const icons = { ...doc.icons };
+  delete icons[key];
   const overrides = { ...doc.projectOverrides };
   delete overrides[key];
   return buildDoc(
@@ -313,6 +359,7 @@ export function forgetInArrangement(doc: Arrangement, key: SessionKey): Arrangem
     titles,
     doc.starredProjects ?? [],
     overrides,
+    icons,
   );
 }
 
@@ -379,5 +426,16 @@ export function cleanArrangement(raw: unknown): Arrangement {
         overrides[key] = id;
     }
   }
-  return buildDoc(rev, placed, pinned, folders, inFolder, titles, stars, overrides);
+  const icons: Record<SessionKey, SessionIconOverride> = {};
+  if (isObject(r.icons)) {
+    let count = 0;
+    for (const [key, value] of Object.entries(r.icons)) {
+      if (!isSessionKey(key)) continue;
+      const icon = parseIconOverride(value);
+      if (!icon) continue;
+      icons[key] = icon;
+      if (++count === ARRANGEMENT_ICONS_MAX) break;
+    }
+  }
+  return buildDoc(rev, placed, pinned, folders, inFolder, titles, stars, overrides, icons);
 }

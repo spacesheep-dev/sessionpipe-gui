@@ -14,6 +14,7 @@ import {
   type SessionSummary,
   splitKey,
 } from "@shared/api";
+import { type ConfirmedOutcome, deriveSessionOutcome, type SessionIconOverride } from "@shared/sessionIcons";
 import {
   type CSSProperties,
   createContext,
@@ -65,8 +66,9 @@ import { sessionItems, sessionMenuSubtitle, sessionMenuTitle, sessionRowTip } fr
 import { calmNextCommit, reducedMotion, useFlip, useHeldOrder, useListHold } from "../lib/motion";
 import { groupByProject, type ProjectGroup, projectOf, projectStart } from "../lib/projects";
 import { hrefFor, sessionPath } from "../lib/router";
+import { useSessionIcon } from "../lib/sessionIcons";
 import { childTitles, SHELF_SIZE, shelfRows, shelves } from "../lib/sessionList";
-import { type SidebarGroup, setSettings, useAppSettings } from "../lib/settings";
+import { effectiveLens, type Lens, type SidebarGroup, setSettings, useAppSettings } from "../lib/settings";
 import { hintFor, useShortcut } from "../lib/shortcuts";
 import { howOf, type OpenHow, openSession, openSplit } from "../lib/split";
 import { useToday } from "../lib/time";
@@ -111,6 +113,7 @@ import { ChevronIcon, MachineIcon, MoreDotsIcon, NewFolderIcon, PinIcon, PlusCir
 import { useLabelKeys } from "./LabelDot";
 import { Select } from "./Select";
 import { SessionDecisions } from "./SessionDecisions";
+import { OutcomeDot, SessionSubjectIcon, SessionTitleIcon } from "./SessionIcon";
 import "../styles/sidetree.css";
 
 /** Rows under one parent shown before Show N more. */
@@ -138,7 +141,7 @@ interface Drawn {
 interface Drag {
   key: SessionKey;
   title: string;
-  harness: string;
+  s: SessionSummary;
   target: Target | null;
   touch: boolean;
   /** Where the pointer was at the lift: the chip's first place. */
@@ -152,7 +155,19 @@ const chipPos = (x: number, y: number, touch: boolean): string =>
     : `translate(${Math.round(x + 16)}px, ${Math.round(y - 14)}px)`;
 
 /** The lamp at a row's end: the board's glyph where the state asks for one. */
-function Lamp({ s, unread, rolled, size }: { s: SessionSummary; unread: boolean; rolled?: Loud; size: number }) {
+function Lamp({
+  s,
+  unread,
+  rolled,
+  size,
+  outcome,
+}: {
+  outcome: ConfirmedOutcome | null;
+  s: SessionSummary;
+  unread: boolean;
+  rolled?: Loud;
+  size: number;
+}) {
   // From under a folded row: the loudest there, drawn as its own row would draw it.
   if (rolled === "needs_you" || rolled === "working" || rolled === "stale")
     return <StateDot state={rolled} size={size} decorative />;
@@ -162,7 +177,7 @@ function Lamp({ s, unread, rolled, size }: { s: SessionSummary; unread: boolean;
     return <StateDot state={s.state} size={size} decorative />;
   // News unread: the Board's own mark for it, the glyph drawn as an ink disc.
   if (unread) return <StateDot state={s.state} size={size} decorative unread />;
-  return null;
+  return outcome ? <OutcomeDot outcome={outcome} size={size} /> : null;
 }
 
 /** Rolled-up lamp for a collapsed custom folder or project group. */
@@ -174,7 +189,7 @@ function GroupLamp({ loud, size }: { loud: Loud; size: number }) {
 }
 
 /** What a screen reader hears after the title. */
-const stateWords = (s: SessionSummary, unread: boolean): string =>
+const stateWords = (s: SessionSummary, unread: boolean, outcome: ConfirmedOutcome | null): string =>
   s.state === "needs_you"
     ? ", needs you"
     : s.state === "working"
@@ -183,7 +198,9 @@ const stateWords = (s: SessionSummary, unread: boolean): string =>
         ? ", stale"
         : unread
           ? ", unread"
-          : "";
+          : outcome
+            ? `, ${outcome === "open_pr" ? "open PR" : outcome}`
+            : "";
 
 const loudWords = (l: Loud): string =>
   l === "needs_you"
@@ -256,7 +273,9 @@ export const SessionTree = memo(function SessionTree({
   const store = useStore();
   const openFromDrawer = useContext(TreeOpener);
   const openRow = openFromDrawer ?? openSession;
-  const { sidebarGroup, focusProject } = useAppSettings();
+  const settings = useAppSettings();
+  const { sidebarGroup, focusProject, contextualIcons } = settings;
+  const lens = effectiveLens(settings);
   const mode = grouping ?? sidebarGroup;
   const focus = mode === "focus";
   const time = mode === "time";
@@ -1429,6 +1448,9 @@ export const SessionTree = memo(function SessionTree({
       <TreeRow
         key={key}
         n={n}
+        contextualIcons={contextualIcons}
+        lens={lens}
+        iconOverride={arrangement.icons?.[key]}
         group={group}
         folderId={folderId}
         ariaLevel={ariaLevel}
@@ -1970,7 +1992,7 @@ export const SessionTree = memo(function SessionTree({
             data-touch={drag.touch ? "" : undefined}
             style={{ transform: chipPos(drag.x, drag.y, drag.touch) }}
           >
-            <HarnessGlyph name={drag.harness} size="sm" decorative />
+            <SessionTitleIcon s={drag.s} chip />
             <span className="stree-chip-title">{drag.title}</span>
           </div>,
           document.body,
@@ -2623,6 +2645,9 @@ interface RowActions {
 }
 
 interface RowProps {
+  contextualIcons: boolean;
+  lens: Lens;
+  iconOverride?: SessionIconOverride;
   n: TreeNode;
   group: Group;
   folderId?: string;
@@ -2664,6 +2689,9 @@ function TreeRow({ children, ...p }: RowProps & { children?: ReactNode }) {
     <div role="none" className="stree-item" data-flip={p.n.s.key} data-lifted={p.lifted ? "" : undefined}>
       <RowLine
         s={p.n.s}
+        contextualIcons={p.contextualIcons}
+        lens={p.lens}
+        iconOverride={p.iconOverride}
         level={p.n.level}
         ariaLevel={p.ariaLevel}
         placed={p.n.placed}
@@ -2699,6 +2727,9 @@ function TreeRow({ children, ...p }: RowProps & { children?: ReactNode }) {
 
 /** The row itself: drawn again only when one of these changes (memo). */
 const RowLine = memo(function RowLine({
+  contextualIcons,
+  lens,
+  iconOverride,
   s,
   level,
   ariaLevel,
@@ -2779,10 +2810,12 @@ const RowLine = memo(function RowLine({
     </span>
   );
   const desc = !away && s.machine ? `Runs on ${s.machine}` : "";
+  const icon = useSessionIcon(s, { enabled: contextualIcons, lens, override: iconOverride });
+  const outcome = contextualIcons && !rolled && !unread ? deriveSessionOutcome(s, lens) : null;
   const agent = harnessMark(s.harness).label;
   const rowName =
     `${title}${summary ? ` ${summary}` : ""}${context ? ` ${context}` : ""}` +
-    `${stateWords(s, unread)}${inside}` +
+    `${stateWords(s, unread, outcome)}${inside}` +
     `${agent ? `, ${agent}` : ""}` +
     `${placed ? ", placed by you" : ""}` +
     `${away && s.machine ? `, on ${s.machine}` : ""}`;
@@ -2810,7 +2843,7 @@ const RowLine = memo(function RowLine({
         style={{ "--lvl": level } as CSSProperties}
       >
         <span className="stree-lead">
-          <HarnessGlyph name={s.harness} size={touch ? "md" : "sm"} decorative />
+          <SessionSubjectIcon icon={icon} harness={s.harness} small={!touch} />
         </span>
         <input
           ref={renameInputRef}
@@ -2839,7 +2872,7 @@ const RowLine = memo(function RowLine({
           }}
         />
         <span className="stree-lamp">
-          <Lamp s={s} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
+          <Lamp s={s} outcome={outcome} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
         </span>
       </div>
     );
@@ -2891,7 +2924,7 @@ const RowLine = memo(function RowLine({
       {...menu}
     >
       <span className="stree-lead">
-        <HarnessGlyph name={s.harness} size={touch ? "md" : "sm"} decorative />
+        <SessionSubjectIcon icon={icon} harness={s.harness} small={!touch} />
         {!touch && disclose}
       </span>
       <span ref={titleRef} className="stree-title" dir="auto" aria-hidden="true">
@@ -2907,7 +2940,7 @@ const RowLine = memo(function RowLine({
       {!touch && away && s.machine && <AwayMark />}
       {touch && disclose}
       <span className="stree-lamp">
-        <Lamp s={s} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
+        <Lamp s={s} outcome={outcome} unread={unread} rolled={rolled} size={touch ? 12 : 10} />
       </span>
     </a>
   );
@@ -3100,7 +3133,7 @@ function useDragStart(o: {
       }
       closeMenu(false, { immediate: true });
       const s = session;
-      ref.current.setDrag({ key, title: sessionTitle(s), harness: s.harness, target: null, touch, x: at.x, y: at.y });
+      ref.current.setDrag({ key, title: sessionTitle(s), s, target: null, touch, x: at.x, y: at.y });
       if (touch) haptic("selection");
       requestAnimationFrame(() => {
         place();

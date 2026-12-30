@@ -141,6 +141,8 @@
   position: relative;
 }
 .card-row {
+  --card-lead: 28px;
+  --card-inset: 8px;
   position: relative;
   display: flex;
   align-items: center;
@@ -148,12 +150,15 @@
   border-radius: var(--radius);
   transition: background-color var(--dur-fast) var(--ease-out);
 }
+.card-row:where(:has(> .card-link > .glyph-wrap)) {
+  --card-lead: 46px;
+}
 /* Hairlines between rows, inset to the text, gone next to a highlighted row. */
 .card + .card > .card-row::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 36px;
+  left: calc(var(--card-inset) + var(--card-lead));
   right: 0;
   border-top: var(--hairline) solid var(--line);
   pointer-events: none;
@@ -162,17 +167,27 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 28px auto minmax(0, 1fr) auto auto;
+  grid-template-columns: var(--card-lead) auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     "lead title title foot time"
     ".    tool  line  meta meta";
   align-content: center;
   row-gap: 2px;
   min-height: calc(var(--row-sm) * 2 - 12px);
-  padding: 8px 0 8px 8px;
+  padding: 8px 0 8px var(--card-inset);
   color: inherit;
   -webkit-user-select: none;
   user-select: none;
+}
+.card-link > .glyph-wrap {
+  grid-area: lead;
+  align-self: center;
+  justify-self: end;
+  margin-right: 7px;
+}
+.card-time .outcome-dot {
+  margin-right: 6px;
+  vertical-align: -1px;
 }
 .card-link:focus-visible {
   outline: none;
@@ -933,7 +948,7 @@
    it is doing, then where it runs and the counts. */
 @container board (max-width: 640px) {
   .card-link {
-    grid-template-columns: 28px auto minmax(0, 1fr) auto;
+    grid-template-columns: var(--card-lead) auto minmax(0, 1fr) auto;
     grid-template-areas:
       "lead title title time"
       ".    tool  line  line"

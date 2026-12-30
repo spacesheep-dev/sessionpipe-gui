@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* ---------- quick settings (Display) ---------- */
 /* A 260 px popover beside the sidebar's foot: Appearance as a segmented control, the
-   skins as a radio list (a check column, a small swatch, the name), the text size, then
+   skins as a radio list (a check column, a small swatch, the name), text size, icons, then
    one row to the Settings window. On a phone the same groups in a bottom sheet above the
    tab bar. The lens chip's picker borrows .qs-row, .qs-label and .qs-note. */
 
@@ -153,6 +153,22 @@
 .qs-theme-hint {
   color: var(--fg-3);
   font-size: var(--text-xs);
+}
+
+.qs-icons {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+/* The whole row toggles the switch, including the space around the track on a phone. */
+.qs-icons .toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 /* The one row to the Settings window, a hairline above it. */
@@ -316,6 +332,13 @@
     padding: 10px 16px 4px;
     font-weight: 400;
     font-size: var(--text-sm);
+  }
+  .qs--tabbar .qs-icons {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: var(--radius-pop);
+    background: var(--bg-2);
+    font-size: max(1rem, 16px);
   }
   .qs--tabbar .qs-foot {
     margin: 0;

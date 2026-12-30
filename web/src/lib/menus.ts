@@ -9,6 +9,7 @@
 // to this session. A surface adds its own groups around these. Builders run when a menu
 // opens, so they read the current URL and settings, never a stale render.
 import { type AgentRun, isEmptySession, type SessionSummary, splitKey } from "@shared/api";
+import { type SessionIconOverride, SUBJECTS } from "@shared/sessionIcons";
 import type { MenuItem, MenuList } from "../components/ContextMenu";
 import { confirmAction, tidy } from "../components/ContextMenu";
 import { openNewSession } from "../control/newSessionState";
@@ -28,6 +29,7 @@ import { hrefFor, navigate, SPLIT_ACTIVE_PARAM, SPLIT_PARAM, sessionPath } from 
 import { getSettings } from "./settings";
 import { closeTab, openSplit, openWay, parseSplit } from "./split";
 import { since } from "./time";
+import { pushToast } from "./toasts";
 
 export { copyText };
 
@@ -91,6 +93,41 @@ export interface SessionMenuContext {
   onRename?: () => void;
   /** After a successful forget, beyond the default (close its tab, leave its page). */
   onForgotten?: () => void;
+}
+
+const iconChoices = [...SUBJECTS].sort((a, b) => a.label.localeCompare(b.label));
+
+function iconMenu(store: Store, key: SessionSummary["key"]): MenuItem {
+  const chosen = store.get().arrangement.icons?.[key];
+  const choose = (icon: SessionIconOverride | null) => async () => {
+    try {
+      await store.patchArrangement({ icons: { [key]: icon } });
+    } catch {
+      pushToast({
+        id: `icon-failed|${key}`,
+        kind: "error",
+        sticky: false,
+        title: "Couldn't save the session icon. Try again.",
+        label: "error",
+        at: Date.now(),
+      });
+    }
+  };
+  return {
+    label: "Icon",
+    items: [
+      { label: "Automatic", radio: true, checked: !chosen, run: choose(null) },
+      { label: "Harness mark", radio: true, checked: chosen?.kind === "harness", run: choose({ kind: "harness" }) },
+      { sep: true },
+      ...iconChoices.map(({ id, label }) => ({
+        label,
+        subject: id,
+        radio: true,
+        checked: chosen?.kind === "builtin" && chosen.id === id,
+        run: choose({ kind: "builtin", id }),
+      })),
+    ],
+  };
 }
 
 /** The menu of a session, on any surface. */
@@ -171,6 +208,7 @@ export function sessionItems(s: SessionSummary, ctx: SessionMenuContext): MenuIt
     ...(phone ? answer : []),
     { sep: true },
     labelMenu(ctx.store, [s.key]),
+    iconMenu(ctx.store, s.key),
     notifyMenu(ctx.store, s),
     { sep: true },
     ...arrangeItems(s, ctx.store, { inTree: ctx.inTree, onRename: ctx.onRename }),

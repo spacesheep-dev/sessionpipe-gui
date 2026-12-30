@@ -53,6 +53,10 @@ const used = () =>
       ["claude-code:one-1", true],
       ["claude-code:home-1", false],
     ]),
+    "sessionpipe-gui.session-icons.v1": JSON.stringify({
+      "https://spacesheep.test|claude-code:one-1": { tier: 2, icon: { kind: "builtin", id: "lock" } },
+      "http://127.0.0.1:7373|claude-code:home-1": { tier: 2, icon: { kind: "builtin", id: "rocket" } },
+    }),
     [readsKey("acct-one")]: '{"reads":[1]}',
     [readsKey("acct-two")]: '{"reads":[2]}',
     "sessionpipe-gui.account.device.acct-one": '{"code":"71"}',
@@ -77,12 +81,16 @@ describe("what the page keeps outside an account's cache", () => {
       "sessionpipe-gui.agentsOpen",
       "sessionpipe-gui.draft:claude-code:one-1",
       "sessionpipe-gui.hidden",
+      "sessionpipe-gui.session-icons.v1",
     ]);
     // The other account's and the receiver's: their drafts, their entries, as they were.
     for (const key of [TWO[0]!, RECEIVER[0]!])
       expect(local.m.get(`sessionpipe-gui.draft:${key}`), key).toBe(before.get(`sessionpipe-gui.draft:${key}`));
     expect(Object.keys(parsed(local, "sessionpipe-gui.hidden") as object)).toEqual([TWO[0]!, RECEIVER[1]!]);
     expect(parsed(local, "sessionpipe-gui.agentsOpen")).toEqual([["claude-code:home-1", false]]);
+    expect(Object.keys(parsed(local, "sessionpipe-gui.session-icons.v1") as object)).toEqual([
+      `http://127.0.0.1:7373|${RECEIVER[0]!}`,
+    ]);
     expect(local.m.has(readsKey("acct-two"))).toBe(true);
     // And everything that is nobody's session: untouched, the conveniences too.
     for (const k of [
@@ -126,6 +134,7 @@ describe("what the page keeps outside an account's cache", () => {
     expect(forgetLocal(["claude-code:one-1"], local).sort()).toEqual([
       "sessionpipe-gui.agentsOpen",
       "sessionpipe-gui.draft:claude-code:one-1",
+      "sessionpipe-gui.session-icons.v1",
     ]);
     expect(local.m.has("sessionpipe-gui.draft:claude-code:two-1")).toBe(true);
     // A list left empty is removed; one that is no list is left alone.
